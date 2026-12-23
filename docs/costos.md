@@ -2,7 +2,7 @@
 
 Cómo estimar la cuenta mensual. Precios en dólares, tomados el **22 de diciembre de 2026** de la documentación de Cloudflare; confírmelos en las páginas de abajo antes de presupuestar. No incluye el equipo, el internet de la oficina, la comisión del banco ni a los asesores.
 
-**En corto:** unos **$12 al mes por un tótem** con 40 visitas diarias. Casi todo es la voz de Lucía.
+**En corto:** unos **$12 al mes por un tótem** con 40 visitas diarias. Casi todo es la voz de Lucía. Un [rostro realista](#un-rostro-realista) cuesta unos $6 una sola vez, y nada por visita.
 
 ## Precios
 
@@ -50,6 +50,23 @@ Supuestos: 30 días, 40 visitas y 10 llamadas de 5 minutos por tótem al día, *
 Para sus números: `5 + visitas × 0.0089 − 3.30 + (GB − 1,000) × 0.05`, sin contar lo que dé negativo.
 
 Peticiones, base de datos y conexiones quedan, con estos volúmenes, muy por debajo de lo que incluye el plan; no se calcularon. El objeto que coordina todo duerme cuando no hay nadie, y durante una llamada despierta cada 10 segundos. Aunque pasara despierto el mes entero serían unos 332,000 GB-s, y el plan incluye 400,000.
+
+## Un rostro realista
+
+Es opcional: la Lucía en 3D no cuesta nada. El realista se filma **una vez** con Higgsfield y queda guardado; los tótems lo bajan y lo reproducen. **Nada de esto se paga por visita**, y la voz cuesta lo mismo que en la tabla de arriba.
+
+| | Cuenta | Costo |
+|---|---|---:|
+| 4 retratos para escoger | 4 × $0.0057 | $0.03 |
+| Las 4 tomas indispensables | 25 s × $0.0714 | $1.79 |
+| Las otras 13 | 60 s × $0.0714 | $4.28 |
+| **Completo** | 85 s de video | **$6.10** |
+
+Con las cuatro indispensables ya atiende; las demás le dan gestos y evitan que se note la repetición. Cuente con repetir algunas: si la mitad se filma dos veces, son unos $9. Las que Higgsfield rechaza o no logra hacer no se cobran; una que salió pero no sirve, sí.
+
+- Los precios son los que usa la consola para el estimado (`FILMING`, en `packages/core/src/humano.ts`), anotados en diciembre de 2026. Manda lo que cobre Higgsfield, y **la API se paga aparte de la suscripción**.
+- El servidor deja de pedir a los $30 por rostro y a los $40 por día (`FACE`, en `apps/api/src/config.ts`). Son estimados nuestros: no recargue allá más créditos de los que piensa usar.
+- Los archivos viven en D1. Uno publicado puede pesar hasta 60 MB y en la base ocupa un tercio más. Las tomas de ensayo pesan cerca de medio megabyte cada una, así que un rostro completo rondaría los 10 MB; las de Higgsfield pueden pesar más. No se calculó cuánto suma eso a la cuenta de Cloudflare; el tope son 140 MB por rostro y 8 rostros. **Cuide el espacio con el plan gratuito, que da menos: si la base se llena, tampoco se guardan los cobros.** Borre los que no use.
 
 ## Cómo gastar menos
 

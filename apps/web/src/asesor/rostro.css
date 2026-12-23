@@ -1,0 +1,1051 @@
+/* Crear un rostro. A la izquierda, la pared con el tótem donde va apareciendo la persona. */
+
+.dibujo {
+  width: 100%;
+  height: 100%;
+}
+.dibujo-ojos {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: parpadea 5.2s infinite;
+}
+@keyframes parpadea {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+  97.5% {
+    transform: scaleY(0.08);
+  }
+}
+
+.campo textarea {
+  width: 100%;
+  padding: 12px 16px;
+  border: 2px solid var(--piedra);
+  border-radius: var(--r2);
+  background: var(--blanco);
+  font-size: 18px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.campo textarea:hover {
+  border-color: var(--tinta-2);
+}
+.campo textarea:focus-visible {
+  border-color: var(--anil);
+}
+.seguro-calmo {
+  background: var(--anil-claro);
+}
+.seguro .seguro-nota {
+  color: var(--tinta-2);
+  font-weight: 400;
+}
+
+/* ───────── la lista ───────── */
+.hoy {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+  overflow: hidden;
+  padding: 62px 28px 0;
+  border-radius: var(--r3);
+  background: linear-gradient(var(--anil) 0 0) top / 100% calc(100% - 26px) no-repeat, var(--teja);
+  color: var(--blanco);
+}
+.hoy > svg {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.hoy-texto {
+  display: grid;
+  gap: 6px;
+  align-self: center;
+  padding-bottom: 26px;
+}
+.hoy-texto h2 {
+  font-size: 38px;
+}
+.ventana-rostro {
+  padding: 5px 5px 0;
+  border-radius: 999px 999px 0 0;
+  background: var(--blanco);
+}
+.ventana-rostro > div {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 5 / 6;
+  border-radius: 999px 999px 0 0;
+  background: var(--anil-claro);
+}
+.ventana-rostro .hojas {
+  font-size: 11px;
+}
+.ventana-rostro img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.hoy .ventana-rostro {
+  padding: 9px 9px 0;
+}
+.rostros li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px 18px;
+}
+.rostros .grupo-botones {
+  grid-column: 2;
+}
+.rostros .grupo-botones:has(.seguro) {
+  grid-column: 1 / -1;
+}
+.rostros .ventana-rostro {
+  background: var(--piedra);
+}
+.invita {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 26px 28px 28px;
+  border-radius: var(--r3);
+  background: var(--ocre-claro);
+}
+.invita h2 {
+  font-size: 26px;
+}
+.invita .boton {
+  margin-top: 8px;
+}
+
+/* ───────── el taller ───────── */
+.cajon-taller {
+  width: 100vw;
+  /* Lo que queda debajo de la cabecera fija. */
+  scroll-padding-block: 150px 24px;
+  background: var(--cal);
+}
+.cajon-taller[open] {
+  animation-name: aparece;
+}
+.taller {
+  display: grid;
+  grid-template: 'pared cabeza' auto 'pared lado' 1fr / minmax(380px, 40vw) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.taller-cabeza {
+  grid-area: cabeza;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 14px clamp(20px, 4vw, 56px) 12px;
+  border-bottom: 2px solid var(--cal-2);
+  background: var(--cal);
+}
+.taller-cabeza > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-inline: -12px;
+}
+.taller-cabeza h1 {
+  overflow: hidden;
+  font-size: 26px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.etapas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.etapas button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r2);
+  background: transparent;
+  font-weight: 620;
+  text-align: start;
+}
+.etapas button:hover:not(:disabled) {
+  background: var(--cal-2);
+}
+.etapas button:disabled {
+  color: var(--tinta-2);
+}
+.etapas i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--piedra);
+  border-radius: 50%;
+  font-style: normal;
+  line-height: 1;
+}
+.etapas button:not(:disabled) i:has(svg) {
+  border-color: var(--verde);
+  color: var(--verde);
+}
+.etapas button[aria-current] {
+  background: var(--anil-claro);
+  color: var(--anil-noche);
+}
+.etapas button[aria-current] i:nth-child(1) {
+  border-color: var(--anil);
+  background: var(--anil);
+  color: var(--blanco);
+}
+.taller-llaman {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 10px 10px 10px 18px;
+  border-radius: var(--r2);
+  background: var(--ocre);
+}
+.taller-lado {
+  grid-area: lado;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: 26px clamp(20px, 4vw, 56px) 64px;
+}
+/* Los avisos vacíos siguen ahí para el lector de pantalla, sin ocupar lugar. */
+.taller-lado > :empty,
+.taller-paso > :empty,
+.hoy ~ :empty {
+  position: absolute;
+}
+.taller-paso {
+  display: grid;
+  gap: 24px;
+  justify-items: start;
+  max-width: 820px;
+}
+.taller-paso > * {
+  width: 100%;
+}
+.taller-paso > .boton {
+  width: auto;
+}
+.taller-red {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: var(--r2);
+}
+.paso-titulo {
+  display: grid;
+  gap: 8px;
+}
+.paso-titulo h2 {
+  font-size: clamp(28px, 3vw, 38px);
+  outline: 0;
+}
+.paso-titulo p {
+  max-width: 62ch;
+  font-size: 18px;
+}
+.paso-nota {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: var(--r2);
+  background: var(--anil-claro);
+}
+.paso-nota > :first-child {
+  flex: none;
+}
+
+.taller .problema:has(.boton) {
+  align-items: center;
+}
+.taller .problema > span {
+  flex: 1;
+}
+
+/* ───────── la pared y el tótem ───────── */
+.taller-pared {
+  grid-area: pared;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  height: 100dvh;
+  padding: 64px 32px 24px;
+  background: linear-gradient(var(--teja) 0 0) bottom / 100% 14px no-repeat, var(--anil);
+  color: var(--blanco);
+}
+.taller-pared > svg {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.marco-totem {
+  flex: 1 1 0;
+  min-height: 0;
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 26px;
+  background: var(--anil-noche);
+  box-shadow: -14px 18px 0 rgb(11 24 64 / 0.35);
+}
+.pantalla {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  border-radius: 17px;
+  background: var(--anil-hondo);
+}
+.pantalla > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.pantalla-todo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: aparece-suave 0.5s;
+}
+@keyframes aparece-suave {
+  from {
+    opacity: 0;
+  }
+}
+.pantalla-falta {
+  z-index: 1;
+  display: grid;
+  gap: 12px;
+  place-content: center;
+  justify-items: center;
+  padding: 20px;
+  text-align: center;
+}
+.pantalla-viva {
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+.pantalla-viva[data-lista='true'] {
+  opacity: 1;
+}
+.pantalla-viva canvas {
+  width: 100%;
+  height: 100%;
+}
+.pantalla-bocas {
+  overflow: hidden;
+}
+.pantalla-bocas img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+.taller-pie {
+  flex: none;
+  width: 100%;
+  padding-top: 8px;
+  max-width: 46ch;
+  font-size: 18px;
+  text-align: center;
+}
+[data-paso='filmar'] .taller-pie {
+  text-align: start;
+}
+.pie-toma {
+  display: grid;
+  gap: 6px;
+}
+.pie-toma h2 {
+  font-size: 24px;
+}
+.pie-toma > p {
+  font-size: 17px;
+}
+.pie-toma > .pie-mal,
+.pie-toma > .pie-duda {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--r1);
+  color: var(--tinta);
+}
+.pie-mal {
+  background: var(--teja-claro);
+}
+.pie-duda {
+  background: var(--ocre-claro);
+}
+.pie-mal svg,
+.pie-duda svg {
+  flex: none;
+  margin-top: 2px;
+}
+.pie-toma .grupo-botones {
+  margin-top: 6px;
+}
+.pie-toma .boton {
+  min-height: 44px;
+  padding-inline: 14px;
+  border-color: transparent;
+  font-size: 16px;
+}
+.pie-toma .boton-texto {
+  color: inherit;
+}
+.pie-toma .seguro {
+  color: var(--tinta);
+}
+.dicho {
+  min-height: 3em;
+  font-size: 20px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.dicho[data-habla='true'] span {
+  opacity: 0.62;
+  transition: opacity 0.2s;
+}
+.dicho[data-habla='true'] span[data-ya='true'] {
+  opacity: 1;
+}
+
+/* Postigos verdes: cerrados mientras adentro trabajan. */
+.hojas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  perspective: 700px;
+  pointer-events: none;
+}
+.hojas > i {
+  position: absolute;
+  inset: 0 50% 0 0;
+  border: solid color-mix(in oklab, var(--verde) 78%, black);
+  border-width: 0 0.18em 0 0;
+  background: repeating-linear-gradient(var(--verde) 0 0.62em, color-mix(in oklab, var(--verde) 74%, black) 0.62em 0.78em);
+  transform: rotateY(-112deg);
+  transform-origin: 0 50%;
+  transition: transform 0.9s var(--suave), visibility 0s 0.9s;
+  visibility: hidden;
+}
+.hojas > i + i {
+  inset: 0 0 0 50%;
+  border-width: 0 0 0 0.18em;
+  transform: rotateY(112deg);
+  transform-origin: 100% 50%;
+}
+.hojas[data-cerradas='true'] > i {
+  transform: none;
+  transition: transform 0.9s var(--suave);
+  visibility: visible;
+}
+.hojas[data-cerradas='true'][data-media='true'] > i {
+  transform: rotateY(-52deg);
+}
+.hojas[data-cerradas='true'][data-media='true'] > i + i {
+  transform: rotateY(52deg);
+}
+.pantalla > .hojas {
+  font-size: 34px;
+}
+.placa-taller {
+  position: absolute;
+  inset: 44% 14% auto;
+  padding: 10px 12px;
+  border-radius: var(--r1);
+  background: var(--cal);
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 620;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.hojas[data-cerradas='true'] .placa-taller {
+  opacity: 1;
+}
+
+/* ───────── describir ───────── */
+.describe {
+  display: grid;
+  gap: 22px;
+}
+.describe fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.describe legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 620;
+}
+.sugeridos {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.sugeridos button {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 0 0 8px;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  line-height: 1.25;
+}
+.sugeridos .dibujo {
+  aspect-ratio: 1;
+  height: auto;
+  margin-bottom: 6px;
+  border-radius: 999px 999px 6px 6px;
+  transition: transform 0.25s var(--suave);
+}
+.sugeridos button:hover .dibujo {
+  transform: translateY(-3px);
+}
+.sugeridos button[aria-pressed='true'] .dibujo {
+  outline: 4px solid var(--anil);
+  outline-offset: 3px;
+}
+.sugeridos span {
+  color: var(--tinta-2);
+  font-size: 15px;
+}
+.describe-corto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 120px;
+  gap: 16px;
+  align-items: start;
+}
+.genero .turno {
+  border-radius: var(--r2);
+}
+.genero .turno button {
+  min-height: 46px;
+  border-radius: 11px;
+}
+.genero .turno button[aria-checked='true'] {
+  background: var(--anil);
+}
+.colores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.colores button {
+  width: 48px;
+  height: 48px;
+  border: 2px solid rgb(16 27 59 / 0.18);
+  border-radius: var(--r1);
+}
+.colores button[aria-pressed='true'] {
+  outline: 4px solid var(--anil);
+  outline-offset: 2px;
+}
+.paso-fin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+}
+.paso-fin p {
+  flex: 1 1 260px;
+  color: var(--tinta-2);
+}
+.descrito {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 24px;
+  font-size: 18px;
+}
+.descrito dt {
+  color: var(--tinta-2);
+}
+
+/* ───────── retrato ───────── */
+.retratos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+}
+.retratos button {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r2);
+  background: var(--anil-claro);
+}
+.retratos button[aria-pressed='true'] {
+  outline: 4px solid var(--anil);
+  outline-offset: 3px;
+}
+.retratos img {
+  transition: transform 0.4s var(--suave);
+}
+.retratos button:hover img {
+  transform: scale(1.03);
+}
+.retratos-este {
+  position: absolute;
+  inset: auto 8px 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border-radius: var(--r1);
+  background: var(--verde);
+  color: var(--blanco);
+  font-weight: 620;
+}
+.caminos {
+  display: grid;
+  gap: 22px;
+}
+.caminos > div:not(.sin-llave) {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.caminos > div + div {
+  padding-top: 22px;
+  border-top: 2px solid var(--cal-2);
+}
+.caminos h3,
+.tramo h3,
+.estreno h3 {
+  font-size: 22px;
+}
+.sin-llave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  padding: 16px 18px;
+  border-radius: var(--r2);
+  background: var(--ocre-claro);
+}
+.sin-llave p {
+  flex: 1 1 280px;
+}
+.boton-costo b {
+  padding-left: 12px;
+  border-left: 2px solid color-mix(in oklab, currentcolor 32%, transparent);
+  font-weight: 620;
+}
+.gasto {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 18px 20px;
+  border-radius: var(--r2);
+  background: var(--ocre-claro);
+  color: var(--tinta);
+}
+.gasto > p:first-child {
+  font-size: 19px;
+}
+.gasto .grupo-botones {
+  margin-top: 6px;
+}
+.receta {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid var(--piedra);
+  border-radius: var(--r1);
+  background: var(--blanco);
+  color: var(--tinta);
+  font-size: 15px;
+}
+
+/* ───────── filmar ───────── */
+.tramo {
+  display: grid;
+  gap: 14px;
+}
+.tramo-fin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tramo-fin > .gasto {
+  flex: 1 1 100%;
+}
+.tomas {
+  display: grid;
+  gap: 18px 14px;
+}
+.tomas-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tomas-13 {
+  grid-template-columns: repeat(auto-fill, minmax(94px, 1fr));
+}
+.toma {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  line-height: 1.25;
+  text-align: center;
+}
+.toma-vano {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  margin-bottom: 6px;
+  border: 5px solid var(--anil);
+  border-radius: 10px;
+  background: var(--anil-noche);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.toma:hover .toma-vano {
+  border-color: var(--anil-hondo);
+}
+.toma[aria-pressed='true'] .toma-vano {
+  box-shadow: 0 0 0 4px var(--cal), 0 0 0 8px var(--anil);
+}
+.toma-vano > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.toma-vano .hojas {
+  font-size: 13px;
+}
+.tomas-4 .toma-vano .hojas {
+  font-size: 18px;
+}
+/* Adentro hay luz: la están filmando. */
+.toma[data-tono='espera'] .toma-vano::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 2px);
+  background: var(--ocre);
+  box-shadow: 0 0 18px 7px rgb(244 173 31 / 0.75);
+  animation: enciende 2.4s ease-in-out infinite alternate;
+}
+@keyframes enciende {
+  from {
+    opacity: 0.35;
+  }
+}
+.toma-avance {
+  position: absolute;
+  inset: auto auto 0 0;
+  height: 8px;
+  background: var(--ocre);
+  transition: inline-size 0.3s;
+}
+.toma-marca {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--ocre);
+  color: var(--tinta);
+}
+.toma[data-tono='mal'] .toma-marca {
+  background: var(--teja);
+  color: var(--blanco);
+}
+.toma-estado {
+  color: var(--tinta-2);
+  font-size: 15px;
+}
+.toma[data-tono='bien'] .toma-estado {
+  color: var(--verde);
+  font-weight: 620;
+}
+.toma[data-tono='mal'] .toma-estado {
+  color: var(--teja);
+  font-weight: 620;
+}
+.toma[data-tono='duda'] .toma-estado,
+.toma[data-tono='espera'] .toma-estado {
+  color: var(--ocre-tinta);
+  font-weight: 620;
+}
+
+/* ───────── conversar ───────── */
+.frases {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.frases > button {
+  max-width: 56ch;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: var(--r3) var(--r3) var(--r3) 6px;
+  background: var(--anil-claro);
+  color: var(--anil-noche);
+  font-size: 18px;
+  text-align: start;
+  transition: background 0.2s, color 0.2s;
+}
+.frases > button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--anil-claro) 84%, var(--anil));
+}
+.frases > button:disabled {
+  opacity: 0.6;
+}
+.frases > button[aria-pressed='true']:nth-child(n) {
+  background: var(--anil);
+  color: var(--blanco);
+}
+.frases form {
+  display: flex;
+  gap: 10px;
+  align-items: end;
+  width: 100%;
+  margin-top: 6px;
+}
+.frases .campo {
+  flex: 1;
+}
+.frases form .boton {
+  min-height: 54px;
+}
+.mandos {
+  display: grid;
+  gap: 18px;
+}
+.mandos h3 {
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+.mandos > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mandos .boton {
+  padding-inline: 15px;
+}
+.mandos .boton[aria-pressed='true'] {
+  border-color: var(--anil);
+  background: var(--anil);
+  color: var(--blanco);
+}
+.estreno {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 24px 26px;
+  border-radius: var(--r3);
+  background: var(--ocre-claro);
+}
+.estreno[data-hoy='true'] {
+  background: var(--verde-claro);
+}
+.estreno h3 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* ───────── pantallas angostas ───────── */
+@media (max-width: 1080px) {
+  .sugeridos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .etapas i {
+    display: none;
+  }
+  .etapas button {
+    justify-content: center;
+  }
+}
+@media (max-width: 860px) {
+  .cajon-taller:has([data-paso='filmar']) {
+    scroll-padding-top: 330px;
+  }
+  .cajon-taller:has([data-paso='conversar']) {
+    scroll-padding-top: calc(42dvh + 100px);
+  }
+  .taller {
+    grid-template: 'cabeza' auto 'pared' auto 'lado' 1fr / minmax(0, 1fr);
+  }
+  .taller-cabeza {
+    position: static;
+    padding: 8px 16px;
+  }
+  /* Aquí la cabecera se va al bajar, y este aviso no puede perderse. */
+  .taller-llaman {
+    position: fixed;
+    inset: auto 12px 12px;
+    z-index: 5;
+    margin: 0;
+    box-shadow: var(--sombra);
+  }
+  .taller-cabeza h1 {
+    font-size: 21px;
+  }
+  .taller-cabeza header .boton:last-child span {
+    display: none;
+  }
+  .etapas {
+    margin-top: 4px;
+    gap: 2px;
+  }
+  .etapas button {
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 15px;
+  }
+  .taller-pared {
+    position: relative;
+    height: auto;
+    padding: 70px 16px 26px;
+  }
+  .marco-totem {
+    flex: none;
+    height: min(56dvh, 520px);
+    padding: 7px;
+    border-radius: 20px;
+  }
+  .pantalla {
+    border-radius: 14px;
+  }
+  [data-paso='describir'] .marco-totem {
+    height: 260px;
+  }
+  /* Se queda a la vista mientras se tocan las ventanas o las frases. */
+  [data-paso='filmar'] .taller-pared,
+  [data-paso='conversar'] .taller-pared {
+    position: sticky;
+    z-index: 3;
+  }
+  [data-paso='filmar'] .taller-pared {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+    max-height: 56dvh;
+    padding: 12px 16px 24px;
+  }
+  [data-paso='filmar'] .taller-pared > svg {
+    display: none;
+  }
+  [data-paso='filmar'] .marco-totem {
+    width: 96px;
+    height: auto;
+    padding: 4px;
+    border-radius: 12px;
+  }
+  [data-paso='filmar'] .pantalla {
+    border-radius: 9px;
+  }
+  [data-paso='filmar'] .taller-pie {
+    overflow-y: auto;
+    max-height: calc(56dvh - 36px);
+  }
+  .pie-toma h2 {
+    font-size: 20px;
+  }
+  .pie-toma > p {
+    font-size: 16px;
+  }
+  .pie-toma .grupo-botones {
+    gap: 6px;
+  }
+  .pie-toma .boton {
+    padding-inline: 10px;
+    font-size: 15px;
+  }
+  [data-paso='conversar'] .marco-totem {
+    height: 42dvh;
+  }
+  [data-paso='conversar'] .taller-pared {
+    gap: 8px;
+    padding: 16px 16px 22px;
+  }
+  [data-paso='conversar'] .taller-pared > svg {
+    display: none;
+  }
+  .dicho {
+    font-size: 17px;
+  }
+  .taller-lado {
+    padding: 22px 16px 48px;
+  }
+  .describe-corto {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+  .describe-corto > :first-child {
+    grid-column: 1 / -1;
+  }
+  .genero .turno {
+    order: 0;
+  }
+  .tomas-4 {
+    gap: 16px 8px;
+  }
+  .tomas-4 .toma b,
+  .tomas-13 .toma b {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .tomas-13 {
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  }
+  .toma-estado {
+    font-size: 14px;
+  }
+  .frases form {
+    flex-wrap: wrap;
+  }
+  .hoy {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 16px;
+    padding-inline: 18px;
+  }
+  .hoy-texto h2 {
+    font-size: 28px;
+  }
+  .rostros li {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .rostros .grupo-botones {
+    grid-column: 1 / -1;
+  }
+}

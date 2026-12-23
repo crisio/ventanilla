@@ -16,6 +16,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 | Visitas | D1: hora, tótem, motivo, código, si habló con alguien, estrellas. Sin lo conversado. | Un año |
 | Pedidos de llamada y fallas reportadas | D1: teléfono dictado, código, motivo. | Un año después de resolverse |
 | Bitácora | D1: quién buscó, abrió o cobró. Incluye lo que el asesor escribió al buscar, que puede ser un nombre. | Dos años |
+| Rostro realista de Lucía, si se usa | A Higgsfield, una sola vez al crearlo: la descripción escrita y el retrato de una persona inventada. Nada de los clientes, ni durante la atención. | En D1, hasta que un supervisor lo borre |
 | Registros técnicos | Cloudflare: ruta, hora y errores. Sin los parámetros de la dirección, donde van boletos y llaves. | Lo que retenga su plan |
 
 En la pantalla del tótem el cliente ve su primer nombre y una inicial, su plan y lo que debe. No su apellido completo, ni su teléfono, ni su dirección. Alcanza el código de 4 números para ver eso: es un compromiso consciente, y está en [SECURITY.md](../SECURITY.md).
@@ -29,7 +30,7 @@ Para no pagar dos veces la misma frase, el audio de las frases fijas ("Buenos d�
 ### Lo que no mandamos a terceros
 
 - **Deepgram** (transcribe dentro de Workers AI): se le pide con `mip_opt_out` que no use el audio para mejorar sus modelos. Falta confirmar con Cloudflare que lo respeta en su plataforma.
-- **MediaPipe** (nota si hay una cara): trae un aviso de uso a Google. La compilación se lo quita, y la política de seguridad de la página bloquea cualquier otro destino.
+- **MediaPipe** (nota si hay una cara; y al crear un rostro realista, mide el retrato y las tomas de la persona inventada en el navegador del supervisor): trae un aviso de uso a Google. La compilación se lo quita, y la política de seguridad de la página bloquea cualquier otro destino.
 
 ## Cuando alguien pide ver o borrar sus datos
 

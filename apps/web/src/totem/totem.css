@@ -168,6 +168,24 @@ body {
 .avatar[data-lista='true'] img {
   opacity: 0;
 }
+/* Un rostro filmado trae su propia pared: llena la ventana y nunca se le asoma la orilla. */
+.avatar[data-quien='humano'] {
+  transform: translateY(max((100cqh - var(--mostrador)) * 0.12 - 26cqh, -1 * var(--mostrador)));
+}
+[data-fase='reposo'] .avatar[data-quien='humano'] {
+  transform: none;
+}
+.avatar[data-quien='humano'] .avatar-3d {
+  opacity: 1;
+}
+.avatar[data-quien='humano'] canvas {
+  animation: asomarse 500ms;
+}
+@keyframes asomarse {
+  from {
+    opacity: 0;
+  }
+}
 .persona {
   background: var(--anil-noche);
   height: calc(100% - var(--mostrador));

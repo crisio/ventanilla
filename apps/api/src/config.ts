@@ -30,6 +30,20 @@ export const LIFE = {
   sttFallbackMs: 3_000,
   ttsMs: 8_000,
   turnMs: 3_000,
+  /** Comprobar la llave de Higgsfield o preguntar por una toma. */
+  higgsfieldMs: 10_000,
+  /** Hacerle un pedido. Más largo: si no se espera la respuesta, no se sabe si cobró. */
+  orderMs: 25_000,
+  /** Cada cuánto se le pregunta por la misma toma. */
+  followUpMs: 4_000,
+  /** Bajar los retratos que entregó. */
+  portraitsMs: 45_000,
+  /** Lo que tarda en darse por perdida una toma que Higgsfield no termina. */
+  takeMs: 24 * HOUR,
+  /** Lo que espera la siguiente parte de un archivo a medio subir. */
+  uploadMs: 15 * MIN,
+  /** Lo que le sirve a Higgsfield la dirección de un retrato. */
+  portraitLinkMs: 24 * HOUR,
   /** Lo que una llamada espera a la bóveda: con D1 lenta sale con la del despliegue o con STUN. */
   vaultMs: 2_000,
   /** Días que se guardan las visitas y los pendientes ya resueltos. */
@@ -54,6 +68,30 @@ export const SIZE = {
   frame: 128 * 1024,
   /** Audio que vale la pena guardar en D1 (el límite por fila es 2 MB). */
   cachedAudio: 1024 * 1024,
+  /** Una parte de un archivo. En base64 crece un tercio y sigue cabiendo en una fila de D1 (2 MB). */
+  part: 1024 * 1024,
+  /** El retrato que trae una persona, y el más grande que se acepta de Higgsfield. */
+  ownPortrait: 1.5 * 1024 * 1024,
+  portrait: 10 * 1024 * 1024,
+  /** Una toma como la entrega Higgsfield. No se guarda: pasa hacia el navegador del supervisor. */
+  take: 80 * 1024 * 1024,
+  /** El JSON que describe un rostro: casi todo son las posiciones de la cabeza. */
+  pack: 1024 * 1024,
+};
+
+/** Rostros realistas (src/humans.ts y src/filming.ts). Filmar uno completo cuesta unos 6 dólares, una sola vez. */
+export const FACE = {
+  /** Cuántos hay guardados a la vez, y retratos en cada uno. */
+  max: 8,
+  portraits: 24,
+  /** Un archivo llega hasta en 12 partes: 12 MB. Lo publicado, hasta 60. */
+  fileParts: 12,
+  packBytes: 60 * 1024 * 1024,
+  /** Lo publicado más lo que se está preparando para reemplazarlo. */
+  storedBytes: 140 * 1024 * 1024,
+  /** Techo de lo pedido a Higgsfield, en centavos: por rostro, y por día entre todos. */
+  centsEach: 30_00,
+  centsDay: 40_00,
 };
 
 /**

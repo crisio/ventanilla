@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
-    "e2e:servidor": "node e2e/servidor.mjs"
+    "e2e:servidor": "node e2e/servidor.mjs",
+    "e2e:humano": "node e2e/humano.mjs",
+    "e2e:rostro": "node e2e/rostro.mjs"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",

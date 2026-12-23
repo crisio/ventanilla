@@ -21,7 +21,7 @@ npm run dev                                                # http://localhost:87
 
 ```bash
 npm run typecheck -w @ventanilla/api
-npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; la IA, TURN y el despliegue, imitados
+npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; la IA, TURN, Higgsfield y el despliegue, imitados
 ```
 
 ## Dónde está cada cosa
@@ -35,6 +35,10 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/auth.ts`, `src/admin.ts` | Entradas, vinculación, asesores, pendientes, recibos |
 | `src/vault.ts` | La bóveda: llaves de otros servicios, cifradas en D1. Se escriben en la consola y no vuelven a salir. |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
+| `src/humans.ts` | Rostros realistas: crearlos, publicarlos, ponerlos en uso y lo que bajan los tótems |
+| `src/filming.ts` | Los retratos y las tomas que se piden a Higgsfield. **Aquí se gasta.** |
+| `src/higgsfield.ts` | Lo único que habla con Higgsfield: la llave, los pedidos y la descarga |
+| `src/human-files.ts` | Archivos en D1, en partes de 1 MB |
 | `src/config.ts` | Modelos, plazos y límites: lo que se ajusta sin tocar la lógica |
 | `src/company.ts` | Lee y revisa `COMPANY`. También la usa el despliegue. |
 | `scripts/desplegar.sh` | El despliegue completo. Se puede repetir sin riesgo. |
@@ -95,10 +99,11 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `GET /api/asesores` | supervisor | `{asesores: [{id, user, name, title, role, createdAt}]}` |
 | `POST /api/asesores` `{user, name, title, role, key}` | supervisor | 201 `{operator}` |
 | `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión |
-| `GET /api/boveda` | supervisor | `{turn: {source, hint?, savedAt?, savedBy?, unreadable?}}`; nunca la llave |
+| `GET /api/boveda` | supervisor | `{turn, higgsfield}`, cada una `{source, hint?, savedAt?, savedBy?, unreadable?}`; nunca la llave |
 | `POST /api/boveda/turn` `{id, token}` | supervisor | lo mismo, si Cloudflare la acepta; si no, 400 `llave_rechazada` o 503 `sin_respuesta` y queda la anterior |
 | `POST /api/boveda/turn/probar` | supervisor | `{ok}`, o los mismos errores; 404 si no hay llave |
 | `DELETE /api/boveda/turn` | supervisor | `{turn}`; 404 si ya no estaba |
+| `POST /api/boveda/higgsfield` `{id, secret}`, `POST …/probar`, `DELETE` | supervisor | igual que las de TURN, con `{higgsfield}`. Comprobarla no gasta créditos. |
 | `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros, total}`: hasta 200 de cada uno, los más viejos primero; `total` dice cuántos hay |
 | `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
 | `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos |
@@ -106,6 +111,35 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `POST /api/voz/decir` `{text}` | tótem | `audio/mpeg`, hasta 600 letras |
 | `POST /api/voz/escuchar` (WAV, hasta 2 MB) | tótem | `{text}` |
 | `GET /api/recibos/:id?k=…` | quien tenga el enlace | el recibo |
+
+### Rostros realistas
+
+Los tipos (`HumanProject`, `HumanPack`, `ShotId`) están en `packages/core/src/humano.ts`.
+
+| Ruta | Quién | Respuesta |
+|---|---|---|
+| `GET /api/humanos` | supervisor | `{humanos: [HumanSummary]}` |
+| `POST /api/humanos` `{persona}` | supervisor | 201 `HumanProject` |
+| `GET /api/humanos/:id` | supervisor | `HumanProject`. Antes le pregunta a Higgsfield por lo pedido, cada 4 segundos como mucho. |
+| `DELETE /api/humanos/:id` | supervisor | `{ok}` y se borra todo lo suyo; 409 `en_uso` si es el que se ve |
+| `POST /api/humanos/:id/retratos` `{cents}` | supervisor | Pide 4 retratos. **Gasta.** |
+| `GET /api/humanos/:id/retratos/:n` | supervisor, o con firma | la imagen; `n` empieza en 1 y nunca cambia de imagen |
+| `POST /api/humanos/:id/retrato` `{n}` | supervisor | Escoge uno; 409 `ya_se_filma` si ya hay tomas |
+| `POST /api/humanos/:id/retrato/propio` (PNG, JPEG o WebP, hasta 1.5 MB) | supervisor | Agrega uno hecho afuera y lo deja escogido |
+| `POST /api/humanos/:id/tomas` `{shots, cents, again?}` | supervisor | Pide esas tomas. **Gasta.** Para repetir una ya `lista` va sola, y `again` es su `at`; si no, 409 `ya_lista`. |
+| `GET /api/humanos/:id/tomas/:toma` | supervisor | el video tal como lo entregó Higgsfield, sin guardarlo |
+| `POST /api/humanos/:id/tomas/:toma/fallo` `{problem, at}` | supervisor | La consola la revisó y no sirve. `at` es el de la que revisó; si ya cambió, 409 `sin_toma`. |
+| `POST /api/humanos/:id/archivos/:nombre?parte=1&de=3&toma=…` (hasta 1 MB por parte) | supervisor | `{ok}`. Con la última parte, esa toma queda `lista`. |
+| `POST /api/humanos/:id/publicar` `{pack}` | supervisor | 409 `faltan_archivos` si alguno no está completo |
+| `POST /api/humanos/:id/usar`, `POST /api/humanos/usar-3d` | supervisor | `{humanos}`; cambia lo que muestran los tótems |
+| `GET /api/humanos/activo` | tótem o asesor | `{version, pack}`; `pack: null` es la Lucía en 3D. Con `If-None-Match`, 304 si no cambió. |
+| `GET /api/humanos/:id/archivos/:nombre?v=<version>` | tótem o asesor: solo el que está en uso | el archivo, guardable para siempre; 409 `cambio_el_rostro` si esa versión ya no está |
+
+**Un pedido no se paga dos veces.** Se anota en la base antes de llamar a Higgsfield, y mientras esté pedido o sin revisar no se puede volver a pedir: ni con dos clics, ni desde otra consola. `cents` es el estimado que vio la persona; si no coincide con el del servidor, 409 `cambio_el_estimado` y no se pide nada. El servidor nunca reintenta: si Higgsfield no contestó, la toma queda en `fallo` y dice que se revise en su cuenta antes de repetirla. Una toma que ya está `lista` solo se repite a propósito, diciendo cuál se vio: una pantalla que quedó vieja no la vuelve a pagar. Descartarla sigue la misma regla, así una consola no daña lo que otra ya guardó.
+
+**Lo que se sube no se ve hasta publicarlo.** Cada publicación sube `version` y los tótems siguen con lo anterior hasta que vuelven a preguntar.
+
+**Higgsfield tiene que ver el retrato** para filmar a partir de él. Si lo hizo Higgsfield y sigue donde lo entregó, se le da esa dirección. Si no, una de esta API con firma (`?hasta=…&firma=…`), que abre solo esa imagen y por un día. Por eso `wrangler dev` no sirve para filmar con un retrato propio.
 
 **La contraseña nunca llega.** `key` es `hex(PBKDF2-SHA256(contraseña, "ventanilla:v1:" + usuario, 600000, 256 bits))`, con el usuario en minúsculas. El servidor guarda solo un HMAC de esa clave.
 
@@ -161,6 +195,8 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 | Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |
 | Audio escuchado por tótem | 200 MB al día (unas 2 horas) |
 | Peticiones de voz | 30 por minuto y tótem, de cada tipo |
+| Pedidos a Higgsfield | $30 por rostro y $40 al día entre todos, según el estimado; 20 solicitudes por minuto y supervisor |
+| Rostros | 8 guardados, con 24 retratos cada uno. Un archivo, hasta 12 MB; el paquete publicado, hasta 60 MB. |
 
 Los de "por minuto" los lleva Cloudflare, son aproximados y se cuentan por ubicación. Los demás son exactos. En IPv6, todo el bloque de una conexión (/64) cuenta como una sola dirección.
 
@@ -168,4 +204,4 @@ Los de "por minuto" los lleva Cloudflare, son aproximados y se cuentan por ubica
 
 Agregue un archivo nuevo en `migrations/`; no edite uno que ya se aplicó. El despliegue corre las migraciones **antes** de publicar el código, así que por un momento el código viejo trabaja con las tablas nuevas: agregue columnas primero y quítelas en otro despliegue.
 
-Dos cosas de D1 que sorprenden: una consulta acepta como máximo 5 `SELECT` unidos con `UNION`, y la columna `search` de los clientes la calcula la base, no se escribe.
+Tres cosas de D1 que sorprenden: una consulta acepta como máximo 5 `SELECT` unidos con `UNION`; la columna `search` de los clientes la calcula la base, no se escribe; y un `BLOB` viaja como arreglo de números, así que leer 1 MB gasta unos 20 ms de procesador (medido en Node), contra menos de 1 ms si va como texto en base64. Por eso los archivos de los rostros son `TEXT`.

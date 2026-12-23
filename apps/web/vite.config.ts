@@ -87,6 +87,8 @@ export default defineConfig(() => {
       target: 'es2022',
       chunkSizeWarningLimit: 900,
       rollupOptions: {
+        // Si algo compartido cae dentro de una página, las otras la abrirían al cargarlo: el tótem terminaba en la consola.
+        preserveEntrySignatures: 'strict' as const,
         input: {
           portada: resolve(root, 'index.html'),
           totem: resolve(root, 'totem/index.html'),

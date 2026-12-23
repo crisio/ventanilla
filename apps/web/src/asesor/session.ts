@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { DEMO_COMPANY, type KioskInfo, type OperatorInfo, type Payment } from '@ventanilla/core';
+import { DEMO_COMPANY, type HumanPack, type HumanProject, type HumanSummary, type KioskInfo, type OperatorInfo, type Payment, type Persona, type ShotId } from '@ventanilla/core';
 import { API_URL, ApiError, api_, IS_LOCAL } from '../lib/config.ts';
 import { linkOperatorLocal, linkOperatorRemote } from '../lib/link.ts';
 import { Desk } from './desk.ts';
@@ -107,6 +107,9 @@ export function takeBack(): void {
 
 /* ───────── administración ───────── */
 
+/** Por qué no se pudo, para decírselo a la persona. */
+export const words = (e: unknown): string => (e instanceof ApiError ? e.message : 'No hay conexión con el servidor. Intente otra vez.');
+
 export interface KioskRow extends KioskInfo { paired: boolean; online: boolean; bridge: boolean; codeExpiresAt: number | null }
 export interface AgentRow extends OperatorInfo { user: string; role: Role }
 export interface Pending {
@@ -129,11 +132,51 @@ export const admin = (token: string) => ({
   removeAgent: (id: string) => api_<unknown>(`/api/asesores/${encodeURIComponent(id)}`, { token, method: 'DELETE' }),
   pending: () => api_<Pending>('/api/pendientes', { token }),
   resolve: (kind: PendingKind, id: string, charged = false) => api_<unknown>(`/api/pendientes/${kind}/${encodeURIComponent(id)}/resolver`, { token, body: { charged } }),
-  turnKey: async () => (await api_<{ turn: VaultKey }>('/api/boveda', { token })).turn,
+  /** Con un servidor que todavía no se ha actualizado, `higgsfield` no viene. */
+  vault: () => api_<{ turn: VaultKey; higgsfield?: VaultKey }>('/api/boveda', { token }),
   saveTurnKey: async (b: { id: string; token: string }) => (await api_<{ turn: VaultKey }>('/api/boveda/turn', { token, body: b })).turn,
   testTurnKey: () => api_<unknown>('/api/boveda/turn/probar', { token, method: 'POST' }),
+  saveHiggsfieldKey: async (b: { id: string; secret: string }) => (await api_<{ higgsfield: VaultKey }>('/api/boveda/higgsfield', { token, body: b })).higgsfield,
+  testHiggsfieldKey: () => api_<unknown>('/api/boveda/higgsfield/probar', { token, method: 'POST' }),
+  dropHiggsfieldKey: async () => (await api_<{ higgsfield: VaultKey }>('/api/boveda/higgsfield', { token, method: 'DELETE' })).higgsfield,
   dropTurnKey: async () => (await api_<{ turn: VaultKey }>('/api/boveda/turn', { token, method: 'DELETE' })).turn,
   bridgeSecret: async (id: string) => (await api_<{ secret: string }>(`/api/totems/${encodeURIComponent(id)}/puente`, { token, method: 'POST' })).secret,
 });
+
+/** Imágenes y videos: lo mismo que `api_`, pero con bytes en lugar de JSON. */
+async function bytes_(token: string, path: string, init: RequestInit = {}): Promise<Response> {
+  const r = await fetch(API_URL + path, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body instanceof Blob && init.body.type ? { 'content-type': init.body.type } : {}) } });
+  if (r.ok) return r;
+  const data = (await r.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+  throw new ApiError(r.status, data?.error?.code ?? 'error', data?.error?.message ?? 'No se pudo completar la solicitud.');
+}
+
+export const humans = (token: string) => {
+  const at = (id: string, rest = '') => `/api/humanos/${encodeURIComponent(id)}${rest}`;
+  const get = async (path: string, signal?: AbortSignal, cache?: RequestCache) => bytes_(token, path, { ...(signal ? { signal } : {}), ...(cache ? { cache } : {}) });
+  return {
+    list: async () => (await api_<{ humanos: HumanSummary[] }>('/api/humanos', { token })).humanos,
+    create: (persona: Persona) => api_<HumanProject>('/api/humanos', { token, body: { persona } }),
+    one: (id: string) => api_<HumanProject>(at(id), { token }),
+    remove: (id: string) => api_<unknown>(at(id), { token, method: 'DELETE' }),
+    orderPortraits: (id: string, cents: number) => api_<HumanProject>(at(id, '/retratos'), { token, body: { cents } }),
+    choose: (id: string, n: number) => api_<HumanProject>(at(id, '/retrato'), { token, body: { n } }),
+    ownPortrait: async (id: string, image: Blob) => (await bytes_(token, at(id, '/retrato/propio'), { method: 'POST', body: image })).json() as Promise<HumanProject>,
+    portrait: async (id: string, n: number, signal?: AbortSignal) => (await get(at(id, `/retratos/${n}`), signal)).blob(),
+    /** `again`: el `at` de la toma ya lista que se quiere repetir. */
+    film: (id: string, shots: ShotId[], cents: number, again?: number) => api_<HumanProject>(at(id, '/tomas'), { token, body: { shots, cents, again } }),
+    /** La toma tal como salió de Higgsfield. */
+    raw: async (id: string, shot: ShotId, signal?: AbortSignal) => get(at(id, `/tomas/${shot}`), signal),
+    unusable: (id: string, shot: ShotId, seen: number, problem: string) => api_<HumanProject>(at(id, `/tomas/${shot}/fallo`), { token, body: { problem, at: seen } }),
+    file: (id: string, name: string, o: { v?: string; signal?: AbortSignal; fresh?: boolean } = {}) => get(at(id, `/archivos/${name}${o.v ? `?v=${o.v}` : ''}`), o.signal, o.fresh ? 'no-cache' : undefined),
+    putPart: (id: string, name: string, part: number, of: number, body: Blob, shot?: ShotId, signal?: AbortSignal) =>
+      bytes_(token, at(id, `/archivos/${name}?parte=${part}&de=${of}${shot ? `&toma=${shot}` : ''}`), { method: 'POST', body, ...(signal ? { signal } : {}) }),
+    publish: (id: string, pack: HumanPack) => api_<HumanProject>(at(id, '/publicar'), { token, body: { pack } }),
+    use: async (id: string) => (await api_<{ humanos: HumanSummary[] }>(at(id, '/usar'), { token, method: 'POST' })).humanos,
+    use3d: async () => (await api_<{ humanos: HumanSummary[] }>('/api/humanos/usar-3d', { token, method: 'POST' })).humanos,
+    active: () => api_<{ pack: HumanPack | null; version?: number }>('/api/humanos/activo', { token }),
+  };
+};
+export type Humans = ReturnType<typeof humans>;
 
 export const serverHost = (): string => API_URL.replace(/^https?:\/\//, '');

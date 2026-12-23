@@ -32,6 +32,8 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 | Escuchar la llamada | Video y audio cifrados entre los dos equipos, también al pasar por TURN. | Quien controle el servidor coordina la conexión, y en teoría podría meterse en medio. |
 | Usar la API desde otro sitio | Lista de sitios permitidos, credencial en cada petición y sin cookies. | — |
 | Gastar la cuenta de Cloudflare | Voz solo para tótems vinculados, con tope diario por tótem (60,000 letras y 200 MB de audio), y límites por minuto. | Los de por minuto son aproximados. Ponga una alerta de facturación. |
+| Gastar los créditos de Higgsfield | Solo un supervisor puede pedir, con el estimado a la vista, un tope de $30 por rostro y $40 por día, y cada pedido en la bitácora. Dos clics, dos consolas a la vez o una pantalla que quedó vieja piden una sola vez. | Quien tenga abierta la sesión de un supervisor puede gastar hasta el tope diario. |
+| Meter un archivo peligroso como si fuera un rostro | Solo un supervisor sube. Se acepta video WebM o MP4, imagen WebP y JSON, se revisan los primeros bytes y se entregan con su tipo y `nosniff`; nunca como página ni SVG. El servidor solo baja lo que Higgsfield indica, por https y a un dominio: nunca una dirección que mande el navegador. | Se revisa el formato, no lo que se ve. Mírelo antes de ponerlo en los tótems. |
 | Una dependencia o acción de GitHub comprometida | Pocas dependencias, versiones fijadas en `package-lock.json`, flujos con permisos mínimos. El puente no tiene ninguna. | Las acciones van por versión mayor, no por huella. |
 
 ## Lo que no cubre
@@ -50,6 +52,7 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 | `AUTH_PEPPER` | Worker | Cámbielo. Nadie podrá entrar: hay que [instalar de nuevo](README.md#si-nadie-puede-entrar) a los usuarios, cada tótem necesita un secreto de puente nuevo y las llaves de la bóveda se escriben otra vez. |
 | `SETUP_TOKEN` | Worker | Nada, si ya existe la primera supervisora. Antes de eso, instale de una vez: quien lo tenga puede adelantarse. |
 | Llave de TURN | Bóveda (D1, cifrada). También puede venir del Worker, como `TURN_KEY_ID` y `TURN_KEY_API_TOKEN`. | Alguien gasta su TURN. Bórrela en el panel de Cloudflare, cree otra y escríbala en la consola. |
+| Llave de Higgsfield | Bóveda (D1, cifrada) | Alguien gasta sus créditos. Bórrela en su cuenta de Higgsfield, cree otra y escríbala en la consola. |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions | Alguien controla su Worker y su base. Revóquelo de inmediato. |
 | Secreto del puente | Puente y D1, cifrado | Alguien puede fabricar aprobados para ese tótem. Genere otro; el viejo deja de valer al instante. |
 | Clave del puente | Puente y tótem | Solo sirve desde ese mismo equipo. |
@@ -58,7 +61,7 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 
 Un supervisor escribe las llaves en *Administrar → Llaves*. Van a D1 cifradas con AES-256-GCM, con una clave que sale de `AUTH_PEPPER` por HKDF. La base sola no sirve para abrirlas.
 
-- **Solo recibe.** Ninguna ruta devuelve una llave, ni a quien la escribió. De la de TURN se ven los últimos 4 del identificador, que no es secreto.
+- **Solo recibe.** Ninguna ruta devuelve una llave, ni a quien la escribió. Se ven los últimos 4 del identificador, que no es secreto.
 - **Se comprueba antes de guardar.** Una llave mal copiada no reemplaza a la que sirve.
 - Guardar y borrar queda en la bitácora, sin la llave.
 
@@ -67,3 +70,10 @@ Dos secretos no pueden vivir ahí: `AUTH_PEPPER`, que es el que la abre, y `CLOU
 Lo que no evita: quien tenga abierta la sesión de un supervisor puede cambiar o borrar una llave, aunque no leerla. Quien pueda publicar el Worker puede leerlas.
 
 Las llaves nunca van en el repositorio. Para desarrollo use `apps/api/.dev.vars`, que ya está ignorado.
+
+### Lo que recibe Higgsfield
+
+Solo cuando un supervisor crea un rostro: la descripción escrita de una persona inventada y el retrato que salió de ella. **Nunca una imagen, un audio ni un dato de un cliente**: durante una atención no se le manda nada.
+
+- Para filmar, Higgsfield tiene que poder ver el retrato. Si ya no está en sus servidores, se le da una dirección de esta API con firma: abre solo esa imagen y vence en un día.
+- Un retrato hecho afuera se acepta sin saber de quién es. **No use la foto de una persona real**: el sistema no puede notarlo.

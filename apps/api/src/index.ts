@@ -1,10 +1,15 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { isShotId } from '@ventanilla/core';
 import { cleanUp, createKiosk, listKiosks, listOperators, pending, receipt, recodeKiosk, removeKiosk, resolvePending, rotateBridge } from './admin.ts';
 import { createOperator, hubOf, identify, install, isInstalled, login, logout, pair, readOperator, removeOperator, type Caller } from './auth.ts';
 import { allowedOrigins, companyOf, isSimulated, SIZE } from './config.ts';
+import { choosePortrait, isSigned, orderPortraits, orderShots, ownPortrait, portraitImage, project, rawTake, rejectTake } from './filming.ts';
+import { dropHiggsfield, higgsfieldStatus, saveHiggsfield, testHiggsfield } from './higgsfield.ts';
 import type { Who } from './hub-do.ts';
 import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, readJson, throttle, unauthorized } from './http.ts';
+import { savePart } from './human-files.ts';
+import { activePack, createHuman, listHumans, packFile, publish, removeHuman, useHuman } from './humans.ts';
 import { dropTurn, saveTurn, testTurn, turnStatus } from './ice.ts';
 import { listen, speak } from './voice.ts';
 
@@ -49,7 +54,8 @@ app.use('*', async (c, next) => {
   else if (c.req.method === 'OPTIONS') c.res = new Response(null, { status: 204 });
   else await next();
 
-  for (const [k, v] of Object.entries(SAFE)) c.res.headers.set(k, v);
+  // Solo los archivos de un rostro dicen cuánto se pueden guardar. Lo demás, nada.
+  for (const [k, v] of Object.entries(SAFE)) if (k !== 'cache-control' || !c.res.headers.has(k)) c.res.headers.set(k, v);
   if (!allowed) return;
   c.res.headers.set('access-control-allow-origin', origin);
   c.res.headers.set('access-control-expose-headers', 'retry-after');
@@ -63,7 +69,14 @@ app.use('*', async (c, next) => {
 const upTo = (maxSize: number, message: string): MiddlewareHandler => bodyLimit({ maxSize, onError: () => { throw new ApiError(413, 'muy_grande', message); } });
 const audioLimit = upTo(SIZE.audio, 'El audio es muy largo. Hable en frases más cortas.');
 const jsonLimit = upTo(SIZE.json, 'La solicitud es muy grande.');
-app.use('/api/*', (c, next) => (c.req.path === '/api/voz/escuchar' ? audioLimit : jsonLimit)(c, next));
+/** Las rutas que reciben más que una solicitud normal. */
+const LIMITS: [RegExp, MiddlewareHandler][] = [
+  [/^\/api\/voz\/escuchar$/, audioLimit],
+  [/^\/api\/humanos\/[^/]+\/archivos\//, upTo(SIZE.part, 'Cada parte del archivo puede pesar hasta 1 MB.')],
+  [/^\/api\/humanos\/[^/]+\/retrato\/propio$/, upTo(SIZE.ownPortrait, 'El retrato puede pesar hasta 1.5 MB.')],
+  [/^\/api\/humanos\/[^/]+\/publicar$/, upTo(SIZE.pack, 'El rostro trae demasiados datos.')],
+];
+app.use('/api/*', (c, next) => (LIMITS.find(([path]) => path.test(c.req.path))?.[1] ?? jsonLimit)(c, next));
 
 app.onError((e) => errorResponse(e));
 app.notFound(() => errorResponse(notFound('Esa dirección no existe.')));
@@ -188,7 +201,8 @@ app.delete('/api/asesores/:id', async (c) => {
 
 app.get('/api/boveda', async (c) => {
   await supervisor(c);
-  return c.json({ turn: await turnStatus(c.env) });
+  const [turn, higgsfield] = await Promise.all([turnStatus(c.env), higgsfieldStatus(c.env)]);
+  return c.json({ turn, higgsfield });
 });
 app.post('/api/boveda/turn', async (c) => {
   const who = await supervisor(c);
@@ -204,6 +218,117 @@ app.post('/api/boveda/turn/probar', async (c) => {
 app.delete('/api/boveda/turn', async (c) => {
   const who = await supervisor(c);
   return c.json({ turn: await dropTurn(c.env, who.operator.id) });
+});
+
+app.post('/api/boveda/higgsfield', async (c) => {
+  const who = await supervisor(c);
+  await limitDoor(c, 'boveda');
+  return c.json({ higgsfield: await saveHiggsfield(c.env, who.operator.id, await readJson(c.req.raw)) });
+});
+app.post('/api/boveda/higgsfield/probar', async (c) => {
+  await supervisor(c);
+  await limitDoor(c, 'boveda');
+  await testHiggsfield(c.env);
+  return c.json({ ok: true });
+});
+app.delete('/api/boveda/higgsfield', async (c) => {
+  const who = await supervisor(c);
+  return c.json({ higgsfield: await dropHiggsfield(c.env, who.operator.id) });
+});
+
+/* ───────── rostros ───────── */
+
+/** Freno para lo que gasta en Higgsfield. El techo en dinero lo lleva `filming.ts`. */
+const limitFilming = (c: Ctx, who: Operator): Promise<void> => throttle(c.env.RL_ACCESO, `filmar:${who.operator.id}`);
+/** Si la página se cierra, Cloudflare corta el trabajo a la mitad; un pedido pagado tiene que quedar anotado. */
+function toTheEnd<T>(c: Ctx, job: Promise<T>): Promise<T> {
+  c.executionCtx.waitUntil(job.catch(() => undefined));
+  return job;
+}
+const portraitNumber = (c: Ctx): number => (/^\d{1,3}$/.test(c.req.param('n') ?? '') ? Number(c.req.param('n')) : 0);
+
+app.get('/api/humanos', async (c) => {
+  await supervisor(c);
+  return c.json({ humanos: await listHumans(c.env) });
+});
+app.post('/api/humanos', async (c) => {
+  const who = await supervisor(c);
+  return c.json(await createHuman(c.env, who.operator.id, (await readJson(c.req.raw)).persona), 201);
+});
+app.get('/api/humanos/activo', async (c) => {
+  await caller(c);
+  return activePack(c.env, c.req.header('if-none-match'));
+});
+app.post('/api/humanos/usar-3d', async (c) => {
+  const who = await supervisor(c);
+  return c.json({ humanos: await useHuman(c.env, who.operator.id, null) });
+});
+app.get('/api/humanos/:id', async (c) => {
+  await supervisor(c);
+  return c.json(await toTheEnd(c, project(c.env, param(c, 'id'))));
+});
+app.delete('/api/humanos/:id', async (c) => {
+  const who = await supervisor(c);
+  await removeHuman(c.env, who.operator.id, param(c, 'id'));
+  return c.json({ ok: true });
+});
+app.post('/api/humanos/:id/retratos', async (c) => {
+  const who = await supervisor(c);
+  await limitFilming(c, who);
+  const { cents } = await readJson(c.req.raw);
+  return c.json(await toTheEnd(c, orderPortraits(c.env, who.operator.id, param(c, 'id'), cents)));
+});
+/** Con firma entra Higgsfield, que no tiene sesión: solo a ese retrato y por un día. */
+app.get('/api/humanos/:id/retratos/:n', async (c) => {
+  const id = param(c, 'id');
+  const n = portraitNumber(c);
+  const signature = c.req.query('firma');
+  if (!signature || !(await isSigned(c.env, id, n, c.req.query('hasta'), signature))) await supervisor(c);
+  return portraitImage(c.env, id, n);
+});
+app.post('/api/humanos/:id/retrato', async (c) => {
+  await supervisor(c);
+  return c.json(await choosePortrait(c.env, param(c, 'id'), (await readJson(c.req.raw)).n));
+});
+app.post('/api/humanos/:id/retrato/propio', async (c) => {
+  const who = await supervisor(c);
+  await limitFilming(c, who);
+  return c.json(await ownPortrait(c.env, param(c, 'id'), c.req.raw));
+});
+app.post('/api/humanos/:id/tomas', async (c) => {
+  const who = await supervisor(c);
+  await limitFilming(c, who);
+  const { shots, cents, again } = await readJson(c.req.raw);
+  return c.json(await toTheEnd(c, orderShots(c.env, who.operator.id, param(c, 'id'), shots, cents, again, new URL(c.req.url).origin)));
+});
+app.get('/api/humanos/:id/tomas/:shot', async (c) => {
+  await supervisor(c);
+  return rawTake(c.env, param(c, 'id'), c.req.param('shot'));
+});
+app.post('/api/humanos/:id/tomas/:shot/fallo', async (c) => {
+  await supervisor(c);
+  const { problem, at } = await readJson(c.req.raw);
+  return c.json(await rejectTake(c.env, param(c, 'id'), c.req.param('shot'), problem, at));
+});
+app.post('/api/humanos/:id/archivos/:name', async (c) => {
+  const who = await supervisor(c);
+  const shot = c.req.query('toma') ?? null;
+  if (shot !== null && !isShotId(shot)) throw bad('Esa toma no existe.');
+  const part = { name: c.req.param('name'), n: Number(c.req.query('parte') ?? 1), of: Number(c.req.query('de') ?? 1), upload: who.sid, shot };
+  await savePart(c.env, param(c, 'id'), part, new Uint8Array(await c.req.arrayBuffer()));
+  return c.json({ ok: true });
+});
+app.get('/api/humanos/:id/archivos/:name', async (c) => {
+  const who = await caller(c);
+  return packFile(c.env, param(c, 'id'), c.req.param('name'), c.req.query('v'), who.kind === 'asesor' && who.role === 'supervisor', c.req.header('if-none-match'));
+});
+app.post('/api/humanos/:id/publicar', async (c) => {
+  const who = await supervisor(c);
+  return c.json(await publish(c.env, who.operator.id, param(c, 'id'), (await readJson(c.req.raw)).pack));
+});
+app.post('/api/humanos/:id/usar', async (c) => {
+  const who = await supervisor(c);
+  return c.json({ humanos: await useHuman(c.env, who.operator.id, param(c, 'id')) });
 });
 
 /* ───────── pendientes ───────── */

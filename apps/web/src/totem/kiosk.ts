@@ -111,6 +111,10 @@ export class Kiosk {
   get status() {
     return this.o.link.status;
   }
+  /** `null` en la demostración: no hay servidor. */
+  get token(): string | null {
+    return this.o.token;
+  }
   now(): number {
     return this.o.link.now();
   }

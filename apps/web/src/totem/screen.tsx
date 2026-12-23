@@ -1,8 +1,10 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { useComputed, useSignal } from '@preact/signals';
+import { effect, useComputed, useSignal } from '@preact/signals';
 import { CODE_LENGTH, formatMoney, type Choice, type KioskPayment, type PublicAccount, type View } from '@ventanilla/core';
 import QRCode from 'qrcode';
+import type { AvatarStage } from '../avatar/types.ts';
+import type { Human } from '../humano/find.ts';
 import { IS_LOCAL } from '../lib/config.ts';
 
 import { receiptUrl, remoteReceiptUrl } from '../recibo/link.ts';
@@ -47,43 +49,116 @@ function Wall({ k }: { k: Kiosk }) {
   );
 }
 
+/** Cada cuánto se le vuelve a preguntar al servidor si cambió el rostro. */
+const LOOK_AGAIN = 10 * 60_000;
+
 function AvatarHost({ k }: { k: Kiosk }) {
   const el = useRef<HTMLDivElement>(null);
+  /** `null` mientras se averigua: si hay un rostro filmado, no se asoma antes la cara de otra. */
+  const [who, setWho] = useState<'humano' | '3d' | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const host = el.current;
-    // `?avatar=fijo`: para equipos sin tarjeta gráfica, el retrato en lugar del modelo 3D.
-    if (!host || new URLSearchParams(location.search).get('avatar') === 'fijo') return;
+    if (!host) return;
     let gone = false;
-    let stage: Awaited<ReturnType<(typeof import('../avatar/index.ts'))['createAvatarStage']>> | null = null;
+    let stage: AvatarStage | null = null;
+    /** El que se está mostrando: la clave del rostro, o `3d`. */
+    let shown = '';
+    let busy = true;
+    let asked = performance.now();
     const ro = new ResizeObserver(() => stage?.resize());
-    void import('../avatar/index.ts')
-      .then(async ({ createAvatarStage }) => {
-        const s = createAvatarStage();
-        await s.mount(host);
-        if (gone) return s.dispose();
-        stage = s;
-        s.setFraming('medium');
-        k.stage.value = s;
-        ro.observe(host);
+    ro.observe(host);
+
+    const put = async (human: Human | null): Promise<void> => {
+      const { createAvatarStage } = await import('../avatar/index.ts');
+      const next = await createAvatarStage(human);
+      try {
+        if (gone) return;
+        // Ya montada se le avisa la hora con cada cambio; así también su retrato sale con esta luz.
+        next.setHour(k.hour.peek());
+        await next.mount(host);
+        // Nadie cambia de cara a media conversación.
+        if (stage && !gone && k.phase.peek() !== 'reposo') {
+          next.setActive(false);
+          await until(() => gone || k.phase.value === 'reposo');
+        }
+        if (gone) return;
+        k.stage.value = null;
+        stage?.dispose();
+        stage = next;
+        shown = human?.key ?? '3d';
+        next.resize();
+        next.setFraming('medium');
+        k.stage.value = next;
+        setWho(human ? 'humano' : '3d');
         setReady(true);
-      })
+      } finally {
+        if (stage !== next) next.dispose();
+      }
+    };
+
+    const first = async () => {
+      const { chooseAvatar } = await import('../avatar/index.ts');
+      const pick = await chooseAvatar(k.token);
+      if (gone) return;
+      if (typeof pick !== 'string') {
+        // Desde ya se ve su propio retrato, que dibuja el mismo escenario.
+        setWho('humano');
+        try {
+          return await put(pick);
+        } catch (e) {
+          if (gone) return;
+          console.warn('[avatar] falló el rostro filmado; atiende Lucía en 3D', e);
+        }
+      }
+      setWho('3d');
+      // `?avatar=fijo`: para equipos sin tarjeta gráfica, el retrato en lugar del modelo 3D.
+      if (pick !== 'fijo') await put(null);
+    };
+    void first()
       // Sin WebGL queda el retrato fijo: la atención funciona igual.
-      .catch((e: unknown) => console.warn('[avatar] se usa el retrato fijo', e));
+      .catch((e: unknown) => console.warn('[avatar] se usa el retrato fijo', e))
+      .finally(() => (busy = false));
+
+    const again = async (token: string) => {
+      const { askServer } = await import('../humano/find.ts');
+      const human = await askServer(token);
+      if (!gone && (human?.key ?? '3d') !== shown) await put(human);
+    };
+    const timer = setInterval(() => {
+      const { token } = k;
+      if (busy || !token || new URLSearchParams(location.search).has('avatar') || new URLSearchParams(location.search).has('humano')) return;
+      if (k.phase.peek() !== 'reposo' || performance.now() - asked < LOOK_AGAIN) return;
+      busy = true;
+      asked = performance.now();
+      again(token)
+        .catch((e: unknown) => console.warn('[avatar] sigue el mismo rostro', e))
+        .finally(() => (busy = false));
+    }, 5000);
     return () => {
       gone = true;
+      clearInterval(timer);
       ro.disconnect();
       k.stage.value = null;
       stage?.dispose();
     };
   }, [k]);
   return (
-    <div class="avatar" data-lista={ready}>
-      <img src={`${import.meta.env.BASE_URL}avatar/lucia-poster.webp`} alt="" />
+    <div class="avatar" data-lista={ready} data-quien={who}>
+      {who === '3d' && <img src={`${import.meta.env.BASE_URL}avatar/lucia-poster.webp`} alt="" />}
       <div class="avatar-3d" ref={el} />
     </div>
   );
 }
+
+const until = (ok: () => boolean) =>
+  new Promise<void>((done) => {
+    const stop = effect(() => {
+      if (!ok()) return;
+      done();
+      queueMicrotask(() => stop());
+    });
+  });
 
 function Remote({ k }: { k: Kiosk }) {
   const v = useRef<HTMLVideoElement>(null);

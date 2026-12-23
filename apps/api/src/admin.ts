@@ -4,6 +4,7 @@ import { companyOf, LIFE } from './config.ts';
 import { randomHex, sameSecret, seal, sha256 } from './crypto.ts';
 import { auditStatement, D1DataPort, type StoredPayment } from './data-d1.ts';
 import { ApiError, notFound } from './http.ts';
+import { cleanHumans } from './humans.ts';
 
 /** Lo que administra el supervisor, los pendientes que dejan los tótems y los recibos. */
 
@@ -200,5 +201,6 @@ export async function cleanUp(env: Env, now = Date.now()): Promise<void> {
     env.DB.prepare('DELETE FROM callbacks WHERE resolved_at < ?1').bind(now - LIFE.visitDays * DAY),
     env.DB.prepare('DELETE FROM outages WHERE resolved_at < ?1').bind(now - LIFE.visitDays * DAY),
     env.DB.prepare('DELETE FROM audit WHERE at < ?1').bind(now - LIFE.auditDays * DAY),
+    ...cleanHumans(env, now),
   ]);
 }
