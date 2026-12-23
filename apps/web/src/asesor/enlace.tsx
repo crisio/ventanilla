@@ -8,6 +8,7 @@ import { Spinner } from './bits.tsx';
 import type { Desk } from './desk.ts';
 import './enlace.css';
 import { Problem, Remove } from './preguntas.tsx';
+import { Fibers } from './scene.tsx';
 import { acceptInvite, type AgentRow, closeAnyway, farewell, inside, type Invite, invite, inviteUrl, lastDoor, type Session, signOut, stay, words } from './session.ts';
 import { plural, ZONE } from './words.ts';
 
@@ -113,7 +114,8 @@ export function Elsewhere({ desk }: { desk: Desk }) {
   };
   return (
     <main class="reemplazo">
-      <Logo size={96} />
+      <Fibers tone="suave" />
+      <Logo alto={72} />
       <h1>Esta cuenta está en una llamada en otro equipo</h1>
       <p>Si la sigue aquí, el otro equipo sale de la llamada y se encienden la cámara y el micrófono de este.</p>
       <div class="enlace-botones">

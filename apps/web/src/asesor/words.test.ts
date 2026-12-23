@@ -6,7 +6,7 @@ import { accountLine, clock, dueWords, goalWords, openingLine, paymentLine, peri
 const NOON = Date.UTC(2026, 11, 22, 18, 30);
 const ramon = DEMO_CUSTOMERS[0]!;
 const pay = (over: Partial<Payment> = {}): Payment => ({
-  id: 'p1', sessionId: 's1', kioskId: 'k1', customerCode: '1002', invoiceIds: ['F-1002-202612'], amountCents: 89900, currency: 'HNL',
+  id: 'p1', sessionId: 's1', kioskId: 'k1', customerCode: '1002', invoiceIds: ['F-1002-202612'], amountCents: 99999, currency: 'HNL',
   state: 'procesando', requestedBy: 'a1', createdAt: NOON, expiresAt: NOON + 120_000, nonce: 'n', simulated: true, ...over,
 });
 const stats = { rttMs: 80, relayed: false, width: 1080, height: 1920, fps: 30, lossPct: 0 };
@@ -30,19 +30,19 @@ describe('tiempo y fechas', () => {
 });
 
 describe('lo que se dice', () => {
-  const base = { now: NOON, operator: 'Daniel Reyes', company: 'Fibra del Valle', goal: null, resumed: false };
+  const base = { now: NOON, operator: 'Daniel Reyes', company: 'ASI Network', goal: null, resumed: false };
   it('saluda según la hora, con nombre si ya se sabe', () => {
-    expect(openingLine(base)).toBe('Buenas tardes. Soy Daniel Reyes, de Fibra del Valle. ¿En qué le puedo ayudar?');
+    expect(openingLine(base)).toBe('Buenas tardes. Soy Daniel Reyes, de ASI Network. ¿En qué le puedo ayudar?');
     expect(openingLine({ ...base, customer: ramon.name, goal: 'pagar' })).toMatch(/^Buenas tardes, Ramón\. .*¿Pagamos/);
     expect(openingLine({ ...base, customer: ramon.name, resumed: true })).toMatch(/^Ya volví, Ramón/);
   });
   it('al abrir otra cuenta, la frase habla de esa cuenta', () => {
-    expect(accountLine(ramon)).toBe('Ramón, tiene una factura pendiente por L\u00a0899.00. ¿La pagamos de una vez?');
-    expect(accountLine(DEMO_CUSTOMERS[1]!)).toContain('2 facturas pendientes que suman L\u00a01,198.00');
+    expect(accountLine(ramon)).toBe('Ramón, tiene una factura pendiente por L\u00a0999.99. ¿La pagamos de una vez?');
+    expect(accountLine(DEMO_CUSTOMERS[1]!)).toContain('2 facturas pendientes que suman L\u00a01,599.98');
     expect(accountLine(DEMO_CUSTOMERS[2]!)).toBe('José, su cuenta está al día; no debe nada.');
   });
   it('cada paso del cobro tiene su frase', () => {
-    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false)).toContain('Ramón, ya le encendí el lector por L\u00a0899.00');
+    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false)).toContain('Ramón, ya le encendí el lector por L\u00a0999.99');
     expect(paymentLine(pay({ state: 'esperando_tarjeta' }), undefined, false)).toMatch(/^Ya le encendí/);
     expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true)).toContain('su internet ya está activo');
     expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, false)).not.toContain('internet');
@@ -84,6 +84,6 @@ describe('volver a medio cobro', () => {
 
 it('el resumen para copiar trae el pago y marca lo simulado', () => {
   const t = summaryText({ who: ramon.name, code: '1002', place: 'Gracias', kiosk: 'Tótem 1', ms: 192_000, payments: [pay({ state: 'aprobado', authCode: '482913', brand: 'VISA', last4: '4242' })], reactivated: true }, 'Daniel Reyes', NOON);
-  expect(t).toContain('Pago simulado aprobado: L 899.00, autorización 482913, VISA terminada en 4242');
+  expect(t).toContain('Pago simulado aprobado: L 999.99, autorización 482913, VISA terminada en 4242');
   expect(t).toContain('Servicio reactivado');
 });

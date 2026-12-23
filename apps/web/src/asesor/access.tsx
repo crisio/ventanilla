@@ -5,27 +5,25 @@ import { ApiError, IS_LOCAL } from '../lib/config.ts';
 import { Wordmark } from '../ui/logo.tsx';
 import { Alert, Refresh } from '../ui/icons.tsx';
 import { audio } from './audio.ts';
-import { Spinner } from './bits.tsx';
+import { Arrow, Spinner } from './bits.tsx';
 import { Arrival, Tick } from './enlace.tsx';
 import { deriveKey, passwordProblem } from './key.ts';
-import { Facade, FacadePerson } from './scene.tsx';
+import { Dot, Fibers, Operator } from './scene.tsx';
 import { enterLocal, farewell, inside, install, invite, savedName, server, serverHost, session, signIn } from './session.ts';
 
 export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; retry(): void }) {
   const plate = useSignal(IS_LOCAL ? savedName() : { name: '', title: '' });
   return (
     <div class="acceso">
-      <div class="acceso-pared">
-        <Facade><FacadePerson /></Facade>
-        {plate.value.name.trim() && (
-          <p class="acceso-placa" aria-hidden="true">
-            <b>{plate.value.name}</b>
-            <span>{plate.value.title}</span>
-          </p>
-        )}
+      <div class="acceso-pared" aria-hidden="true">
+        <Fibers />
+        <div class="acceso-quien">
+          <Dot><Operator /></Dot>
+          {plate.value.name.trim() && <p class="acceso-placa"><b>{plate.value.name}</b><span>{plate.value.title}</span></p>}
+        </div>
       </div>
       <main class="acceso-lado">
-        <Wordmark size={34} />
+        <Wordmark alto={38} />
         <div class="acceso-caja">
           {IS_LOCAL ? <LocalForm plate={plate} />
             : boot === 'cargando' ? <p class="acceso-carga" role="status"><Spinner /> Conectando con el servidor</p>
@@ -42,7 +40,7 @@ export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; r
 function Broken({ text, retry }: { text: string; retry(): void }) {
   return (
     <>
-      <h1>No hay conexión con el servidor</h1>
+      <h1>No hay conexión <span class="tono">con el servidor</span></h1>
       <p class="bajada">{text}</p>
       <button class="boton boton-principal" type="button" onClick={retry}><Refresh /> Intentar otra vez</button>
       <p class="nota">Servidor: {serverHost()}</p>
@@ -81,12 +79,12 @@ function LocalForm({ plate }: { plate: { value: { name: string; title: string } 
   };
   return (
     <form onSubmit={submit}>
-      <h1>¿Cómo se llama?</h1>
+      <h1>¿Cómo <span class="tono">se llama?</span></h1>
       <p class="bajada">El cliente verá su nombre debajo de su cara.</p>
-      <Field label="Nombre y apellido" value={v.name} onInput={(name) => { plate.value = { ...plate.value, name }; }} maxLength={40} autocomplete="name" autofocus />
+      <Field label="Nombre y apellido" value={v.name} onInput={(name) => { plate.value = { ...plate.value, name }; }} maxLength={40} autocomplete="name" autofocus={window.top === window} />
       <Field label="Puesto" value={v.title} onInput={(title) => { plate.value = { ...plate.value, title }; }} maxLength={30} autocomplete="organization-title" />
-      <button class="boton boton-principal boton-grande">Entrar a la consola</button>
-      <p class="nota">Esta es una demostración: los clientes son inventados, los cobros son simulados y todo se queda en este navegador.</p>
+      <button class="boton boton-principal boton-grande">Entrar a la consola <Arrow /></button>
+      <p class="nota nota-demo">Esta es una demostración: los clientes son inventados, los cobros son simulados y todo se queda en este navegador.</p>
     </form>
   );
 }
@@ -122,7 +120,7 @@ function useKeyed() {
 function KeyedButton({ phase, label }: { phase: Phase; label: string }) {
   return (
     <button class="boton boton-principal boton-grande" aria-disabled={phase !== 'quieto'}>
-      {phase === 'quieto' ? label : <><Spinner /> {phase === 'derivando' ? 'Protegiendo su contraseña' : 'Entrando'}</>}
+      {phase === 'quieto' ? <>{label} <Arrow /></> : <><Spinner /> {phase === 'derivando' ? 'Protegiendo su contraseña' : 'Entrando'}</>}
     </button>
   );
 }
@@ -136,7 +134,7 @@ function LoginForm() {
   const k = useKeyed();
   return (
     <form onSubmit={(e) => { e.preventDefault(); void k.run(user.value, password.value, (key) => signIn(user.value, key, remember.value)); }}>
-      <h1>Entre a la consola</h1>
+      <h1>Entre a <span class="tono">la consola</span></h1>
       <p class="bajada">{server.value ? `Atención remota de ${server.value.company.name}.` : ''}</p>
       <Problem text={k.error.value ?? farewell.value} />
       <Field label="Usuario o correo" value={user.value} onInput={(v) => { user.value = v; }} autocomplete="username" spellcheck={false} maxLength={60} autofocus />
@@ -168,7 +166,7 @@ function InstallForm({ onPlate }: { onPlate(name: string, title: string): void }
   };
   return (
     <form onSubmit={submit}>
-      <h1>Primera vez aquí</h1>
+      <h1>Primera vez <span class="tono">aquí</span></h1>
       <p class="bajada">Cree la cuenta de quien va a supervisar. Con ella se conectan los tótems y se agregan los asesores.</p>
       <Problem text={k.error.value} />
       <Field label="Clave de instalación" value={v.setupToken} onInput={(setupToken) => set({ setupToken })} autocomplete="off" spellcheck={false} maxLength={200} hint="La definió quien montó el servidor. Solo sirve una vez." autofocus />

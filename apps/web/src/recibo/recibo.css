@@ -1,100 +1,144 @@
-/* Un papelito que sale por la ranura de la ventanilla. */
+/* El comprobante de ASI Network en el teléfono: una tarjeta blanca sobre el azul, con un hilo de fibra que entra por detrás. */
 body {
   min-height: 100dvh;
-  background: var(--azul);
+  background: var(--fondo);
+  color: var(--tinta);
   font-size: 18px;
 }
 main {
+  position: relative;
+  /* Llena la pantalla aunque haya poco que decir: si no, la sombra de la tarjeta se corta a media página. */
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 16px 40px;
+  padding: 36px 16px 40px;
+  overflow: hidden;
 }
-/* la ranura */
+/* La franja azul termina en curva, como las tarjetas de planes. */
 main::before {
   content: '';
-  width: min(420px, 100%);
-  height: 16px;
-  margin-top: 30px;
-  border-radius: 8px;
-  background: var(--noche);
-  box-shadow: 0 3px 0 #3558c9;
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  width: max(150%, 760px);
+  height: 330px;
+  translate: -50% 0;
+  border-radius: 0 0 50% 50% / 0 0 64px 64px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 330' preserveAspectRatio='none' fill='none' stroke-linecap='round'%3E%3Cg stroke='%2333c6ff' stroke-width='1.4' opacity='.6'%3E%3Cpath d='M0 262C200 250 300 60 760 18'/%3E%3Cpath d='M0 282C220 246 320 90 760 56'/%3E%3Cpath d='M0 300C230 250 330 130 760 96'/%3E%3Cpath d='M0 236C190 236 300 30 760-20'/%3E%3C/g%3E%3Cg stroke='%23c9f1ff' stroke-width='2.4'%3E%3Cpath d='M0 272C210 248 310 74 760 36'/%3E%3Cpath d='M0 248C196 242 300 46 760-4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat,
+    var(--real);
 }
 .papel {
-  --diente: 12px;
-  position: relative;
-  width: min(376px, 100% - 24px);
-  margin-top: -9px;
-  padding: 34px 26px calc(30px + var(--diente));
-  background: linear-gradient(rgb(11 24 64 / 0.28), transparent 16px), #fffdf6;
-  text-align: center;
-  /* borde rasgado de abajo */
-  mask:
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--diente) * 2) var(--diente) repeat-x,
-    linear-gradient(#000 0 0) top / 100% calc(100% - var(--diente) + 0.5px) no-repeat;
-  animation: sale 0.9s var(--suave) both;
-  transform-origin: top;
+  width: min(420px, 100%);
+  padding: 26px 24px 28px;
+  border-top: 6px solid var(--amarillo);
+  border-radius: var(--r3);
+  background: #fff;
+  box-shadow: var(--sombra-2);
+  animation: llega 0.7s var(--suave) both;
 }
-@keyframes sale {
+@keyframes llega {
+  /* Sin desvanecer: el aviso de pago simulado se lee desde el primer cuadro. */
   from {
-    clip-path: inset(0 0 100% 0);
-    transform: translateY(-14px);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-    transform: none;
+    transform: translateY(26px);
   }
 }
-.papel > svg,
-.papel header svg {
-  margin: 0 auto 10px;
+header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
 }
-.empresa {
-  font-size: 23px;
-  font-weight: 700;
-  line-height: 1.15;
+header div {
+  text-align: right;
 }
 h1 {
-  margin-top: 2px;
-  font-size: 18px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-.monto {
-  margin-top: 26px;
-  /* un monto largo se achica para no partirse */
-  font-size: calc(clamp(42px, 13.4vw, 58px) * 11 / var(--letras));
-  white-space: nowrap;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.03em;
-}
-.fecha {
-  margin-top: 10px;
-}
-.simulado {
-  margin: 22px -26px 0;
-  padding: 13px 20px 14px;
-  background: var(--rojo);
-  color: #fff;
   font-size: 19px;
   font-weight: 700;
-  line-height: 1.25;
-  text-wrap: balance;
+  color: var(--marino);
+  white-space: nowrap;
+}
+h1 b {
+  color: var(--azul);
+}
+.empresa {
+  margin-top: 3px;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--tinta-2);
+}
+/* Lo primero que se lee, de orilla a orilla: nadie lo debe confundir con un comprobante de verdad. */
+.simulado {
+  margin: 22px -24px 0;
+  padding: 13px 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--amarillo);
+  color: var(--marino);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.simulado svg {
+  flex: none;
+}
+.simulado b {
+  display: block;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.total {
+  margin-top: 24px;
+  text-align: center;
+}
+.estado {
+  width: fit-content;
+  margin: 0 auto;
+  padding: 4px 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--pastilla);
+  background: var(--amarillo-claro);
+  color: var(--amarillo-tinta);
+  font-size: 16px;
+  font-weight: 700;
+}
+.pagado {
+  padding-left: 11px;
+  background: var(--verde-claro);
+  color: #06603c;
+}
+.monto {
+  margin-top: 8px;
+  /* un monto largo se achica para no partirse */
+  font-size: calc(clamp(46px, 14.6vw, 62px) * 9 / var(--letras));
+  white-space: nowrap;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  color: var(--marino);
+}
+.fecha {
+  margin-top: 6px;
+  font-size: 16px;
+  color: var(--tinta-2);
 }
 dl {
-  margin: 24px 0 0;
-  text-align: left;
+  margin: 22px 0 0;
 }
 dl > div {
   display: flex;
   justify-content: space-between;
   gap: 18px;
-  padding: 11px 0;
-  border-top: 2px dotted #aab3c4;
-}
-dl > div:last-child {
-  border-bottom: 2px dotted #aab3c4;
+  padding: 12px 0;
+  border-top: 1px solid var(--linea);
+  line-height: 1.35;
 }
 dt {
   flex: none;
@@ -103,61 +147,72 @@ dt {
 dd {
   min-width: 0;
   font-weight: 600;
+  color: var(--marino);
   text-align: right;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .gracias {
-  margin-top: 22px;
-  font-size: 17px;
+  padding-top: 16px;
+  border-top: 1px solid var(--linea);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--tinta-2);
+  text-align: center;
+  text-wrap: balance;
 }
 .acciones {
   display: grid;
-  gap: 10px;
-  width: min(376px, 100% - 24px);
-  margin-top: 28px;
+  gap: 12px;
+  width: min(420px, 100%);
+  margin-top: 24px;
 }
 .acciones button {
-  min-height: 56px;
+  min-height: 60px;
+  padding: 8px 20px;
   border: 0;
-  border-radius: var(--r1);
-  background: var(--amarillo);
-  color: var(--tinta);
+  border-radius: var(--pastilla);
+  background: var(--boton);
+  color: var(--marino);
   font-weight: 700;
+  box-shadow: 0 8px 22px rgb(255 184 0 / 0.35);
 }
 .acciones .segunda {
-  background: none;
-  color: #fff;
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.65);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--marino);
 }
 :focus-visible {
-  outline-color: #fff;
+  outline-color: var(--azul);
 }
 
 .fallo {
-  padding-top: 44px;
-  text-align: left;
-}
-.fallo > svg {
-  margin-left: 0;
+  padding-top: 32px;
 }
 .fallo h1 {
-  margin-top: 14px;
-  font-size: 29px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  margin-top: 24px;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  white-space: normal;
 }
 .fallo p {
   margin-top: 12px;
 }
 .vacio {
-  padding-top: 44px;
+  padding-top: 32px;
+}
+.vacio p {
+  margin-top: 22px;
+  font-weight: 600;
+  color: var(--marino);
 }
 .vacio i {
   display: block;
-  height: 12px;
-  margin-top: 18px;
-  background: #e4e3da;
+  height: 14px;
+  margin-top: 16px;
+  border-radius: 7px;
+  background: var(--fondo-2);
   animation: late 1.2s ease-in-out infinite alternate;
 }
 .vacio i:last-child {
@@ -177,45 +232,65 @@ dd {
   body {
     min-height: 0;
     background: #fff;
-    font-size: 11pt;
+    font-size: 10.5pt;
   }
   main {
+    min-height: 0;
     padding: 0;
+    overflow: visible;
   }
   main::before,
   .acciones {
     display: none;
   }
   .papel {
-    width: min(76mm, 100%);
-    margin: 0;
-    padding: 0 0 6mm;
-    background: #fff;
-    mask: none;
+    width: min(86mm, 100%);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     animation: none;
   }
-  .monto {
-    margin-top: 5mm;
-    font-size: 25pt;
-  }
-  .fecha,
-  .gracias,
   h1 {
-    font-size: 10.5pt;
-  }
-  /* sin depender de que el navegador imprima fondos */
-  .simulado {
-    margin: 4mm 0 0;
-    padding: 2.5mm;
-    border: 2pt solid #000;
-    background: none;
-    color: #000;
     font-size: 12pt;
   }
-  dl {
+  .empresa,
+  .fecha,
+  .gracias {
+    font-size: 9.5pt;
+  }
+  /* Sin depender de que el navegador imprima fondos. */
+  .simulado {
+    margin: 5mm 0 0;
+    padding: 2.5mm 4mm;
+    border: 1.6pt solid #000;
+    border-radius: 3mm;
+    background: none;
+    color: #000;
+    font-size: 10pt;
+  }
+  .simulado b {
+    font-size: 13pt;
+  }
+  .total {
     margin-top: 5mm;
   }
+  .estado {
+    padding: 0;
+    background: none;
+    font-size: 10.5pt;
+  }
+  .monto {
+    margin-top: 1mm;
+    font-size: 27pt;
+  }
+  dl {
+    margin-top: 4mm;
+  }
   dl > div {
-    padding: 1.6mm 0;
+    padding: 1.8mm 0;
+  }
+  .gracias {
+    padding-top: 3mm;
   }
 }

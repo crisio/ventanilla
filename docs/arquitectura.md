@@ -75,7 +75,7 @@ sequenceDiagram
     H-->>A: nombre, plan, facturas
     A->>H: cobrar (facturas, sin monto)
     Note over H: Suma las facturas guardadas
-    H-->>T: cobro: L 899.00, esperando tarjeta
+    H-->>T: cobro: L 999.99, esperando tarjeta
     Note over T,A: El tótem deja de enviar video
     T->>P: cobrar
     C->>P: Pone su tarjeta

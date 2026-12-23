@@ -1,38 +1,50 @@
-@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
-@import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
+@import '@fontsource/poppins/latin-400.css';
+@import '@fontsource/poppins/latin-500.css';
+@import '@fontsource/poppins/latin-600.css';
+@import '@fontsource/poppins/latin-700.css';
+@import '@fontsource/poppins/latin-800.css';
 
-/*
- * La paleta sale de las fachadas pintadas de los pueblos del occidente: pared de
- * añil, cal, zócalo de teja, postigos verdes y sol ocre.
- */
+/* La marca de ASI Network, tomada de asi.hn. Cómo se usa: docs/marca.md. */
 :root {
   color-scheme: light;
 
-  --azul: #1f3fa8;
-  --marino: #142a72;
-  --noche: #0b1840;
-  --azul-claro: #dfe6fa;
-  --fondo: #f7f9f8;
-  --fondo-2: #ebefee;
-  --linea: #ccd5d8;
-  --tinta: #101b3b;
-  --tinta-2: #46506e;
-  --amarillo: #f4ad1f;
-  --amarillo-claro: #fdeec9;
-  --amarillo-tinta: #6b4400;
-  --verde: #0b6e54;
-  --verde-claro: #d3efe5;
-  --rojo: #b83a22;
-  --rojo-claro: #fbe1da;
+  --marino: #0b1b5e;
+  --noche: #0a1444;
+  --azul: #1237d8;
+  --azul-claro: #e6ecff;
+  --cielo: #0e8df2;
+  --cian: #33c6ff;
+  --amarillo: #ffc800;
+  --amarillo-claro: #fff4cc;
+  --amarillo-tinta: #6b4a00;
+  --verde: #087a4c;
+  --verde-claro: #d8f5e7;
+  --rojo: #c8281e;
+  --rojo-claro: #ffe6e3;
+  --fondo: #f4f6fb;
+  --fondo-2: #e8ecf6;
+  --linea: #cfd6e8;
+  --tinta: #0f1a3d;
+  --tinta-2: #475067;
   --blanco: #ffffff;
 
-  --letra: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
-  --cifras: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SF Mono', Consolas, monospace;
+  /* Las del logo: solo para el logo. */
+  --logo: #00165b;
+  --logo-punto: #ffec06;
 
-  --r1: 8px;
-  --r2: 14px;
-  --r3: 22px;
-  --sombra: 0 1px 2px rgb(16 27 59 / 0.08), 0 8px 24px -8px rgb(16 27 59 / 0.18);
+  --boton: linear-gradient(135deg, #ffd200, #ffbe00);
+  --cielo-asi: linear-gradient(135deg, #0a1444 0%, #0b1b5e 45%, #1237b8 78%, #0e8df2 120%);
+  --real: linear-gradient(120deg, #0a1a6e 0%, #0f2aa8 45%, #1647e6 85%, #1a5cff 110%);
+
+  --letra: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+  --cifras: var(--letra);
+
+  --r1: 12px;
+  --r2: 18px;
+  --r3: 28px;
+  --pastilla: 999px;
+  --sombra: 0 10px 30px rgb(11 27 94 / 0.12);
+  --sombra-2: 0 24px 60px rgb(11 27 94 / 0.18);
 
   --suave: cubic-bezier(0.22, 0.8, 0.24, 1);
 }

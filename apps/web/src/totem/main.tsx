@@ -1,20 +1,21 @@
 import '../styles/base.css';
 import './totem.css';
-import { render } from 'preact';
+import { render, type ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { KioskInfo } from '@ventanilla/core';
+import { localTime, type KioskInfo } from '@ventanilla/core';
 import { api_, ApiError, IS_LOCAL } from '../lib/config.ts';
 import { linkKioskLocal, linkKioskRemote } from '../lib/link.ts';
 import { BRIDGE_HELP, BridgePinpad, loadBridgeConfig, saveBridgeConfig } from '../pinpad/driver.ts';
 import { Logo } from '../ui/logo.tsx';
 import { Kiosk } from './kiosk.ts';
-import { Screen } from './screen.tsx';
+import { Signal, Sky, skyVars } from './scene.tsx';
+import { DemoBand, Motto, Screen } from './screen.tsx';
 
 const KEY = 'ventanilla.totem';
 const q = new URLSearchParams(location.search);
 if (q.get('marco') === '0') document.body.classList.add('sin-marco');
 
-const DEMO: KioskInfo = { id: 'demo-gracias', name: 'Tótem de Gracias', place: 'Oficina de Gracias, Lempira' };
+const DEMO: KioskInfo = { id: 'demo-santa-rosa', name: 'Tótem de Santa Rosa', place: 'Oficina de Santa Rosa de Copán' };
 
 interface Paired {
   token: string;
@@ -31,6 +32,21 @@ const saved = (): Paired | null => {
 function boot(p: Paired | null): Kiosk {
   return new Kiosk({ link: p ? linkKioskRemote(p.token) : linkKioskLocal(DEMO), token: p?.token ?? null, muted: q.has('silencio') });
 }
+
+/** Antes de atender: el mismo cielo de la espera. Todas las oficinas están en Honduras. */
+function Start({ children }: { children: ComponentChildren }) {
+  return (
+    <main class="escenario" data-fase="reposo" style={skyVars(localTime(Date.now(), 'America/Tegucigalpa').hour)}>
+      <div class="encendido"><Sky />{children}</div>
+      {IS_LOCAL && <DemoBand />}
+    </main>
+  );
+}
+const Power = () => (
+  <svg viewBox="0 0 24 24" style={{ width: '1.5em' }} fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+    <path d="M12 3v8M6.6 6.6a7.6 7.6 0 1 0 10.8 0" />
+  </svg>
+);
 
 function App() {
   const [paired, setPaired] = useState<Paired | null>(saved);
@@ -57,16 +73,16 @@ function App() {
     // Un tótem ya vinculado arranca solo tras un corte de luz (Chrome en modo quiosco lo permite).
     if (!IS_LOCAL && q.has('auto')) queueMicrotask(on);
     return (
-      <main class="escenario">
-        <section class="encendido">
-          <Logo size={72} tone="claro" />
-          <h1>Encender la ventanilla</h1>
+      <Start>
+        <Motto />
+        <button class="encender" onClick={on}><Signal solid class="pulso" /><Power /><span>Encender</span></button>
+        <div class="encender-texto">
+          <h1>Esta es su <b>ventanilla</b></h1>
           <p>Vamos a pedir permiso para la cámara y el micrófono. La cámara solo nota si hay alguien enfrente; el video sale de aquí únicamente durante una llamada.</p>
-          <button class="opcion primary" onClick={on}>Encender</button>
-          <p class="nota">{IS_LOCAL ? 'Demostración: todo corre en este navegador, con clientes inventados.' : `${paired?.kiosk.name}, ${paired?.kiosk.place}`}</p>
+          <p class="nota">{IS_LOCAL ? 'Todo corre en este navegador, con clientes inventados.' : `${paired?.kiosk.name}, ${paired?.kiosk.place}`}</p>
           {!IS_LOCAL && <button class="enlace" onClick={() => setSettings(true)}>Ajustes del lector de tarjetas</button>}
-        </section>
-      </main>
+        </div>
+      </Start>
     );
   }
   if (kiosk.status.value === 'no_autorizado') {
@@ -82,12 +98,16 @@ function App() {
   }
   if (kiosk.status.value === 'reemplazado') {
     return (
-      <main class="escenario">
-        <section class="encendido">
-          <h1>Este tótem se abrió en otra pantalla</h1>
-          <button class="opcion primary" onClick={() => location.reload()}>Usar esta pantalla</button>
-        </section>
-      </main>
+      <Start>
+        <div class="encendido-hoja">
+          <Logo alto="17cqw" tone="claro" />
+          <section class="ficha">
+            <h1>Este tótem se abrió en <b>otra pantalla</b></h1>
+            <p>Solo una puede atender a la vez.</p>
+            <button class="opcion primary" onClick={() => location.reload()}>Usar esta pantalla</button>
+          </section>
+        </div>
+      </Start>
     );
   }
   return <Screen k={kiosk} />;
@@ -114,19 +134,22 @@ function ReaderSettings({ onDone }: { onDone(): void }) {
     setReader(next);
   };
   return (
-    <main class="escenario">
-      <form class="encendido" onSubmit={go}>
-        <h1>Lector de tarjetas</h1>
-        <p>El programa del lector corre en este mismo equipo. Al instalarlo muestra un puerto y una clave.</p>
-        <label class="ajuste"><span>Puerto</span><input class="cifra" inputMode="numeric" value={port} onInput={(e) => setPort(e.currentTarget.value.replace(/\D/g, ''))} maxLength={5} autocomplete="off" /></label>
-        <label class="ajuste"><span>Clave de la pantalla</span><input type="password" value={token} onInput={(e) => setToken(e.currentTarget.value)} autocomplete="off" spellcheck={false} /></label>
-        <p class={ready ? 'lector-listo' : problem ? 'fallo' : 'nota'} role="status">
-          {ready ? 'El lector contestó. Ya puede cobrar.' : problem ? BRIDGE_HELP[problem] : reader ? 'Buscando el lector…' : 'Nada de esto sale de este equipo.'}
-        </p>
-        <button class="opcion primary" disabled={!ok}>Conectar el lector</button>
-        <button type="button" class="enlace" onClick={() => { reader?.dispose(); onDone(); }}>{ready ? 'Listo' : 'Volver'}</button>
-      </form>
-    </main>
+    <Start>
+      <div class="encendido-hoja">
+        <Logo alto="17cqw" tone="claro" />
+        <form class="ficha" onSubmit={go}>
+          <h1>Lector de <b>tarjetas</b></h1>
+          <p>El programa del lector corre en este mismo equipo. Al instalarlo muestra un puerto y una clave.</p>
+          <label class="ajuste"><span>Puerto</span><input class="cifra" inputMode="numeric" value={port} onInput={(e) => setPort(e.currentTarget.value.replace(/\D/g, ''))} maxLength={5} autocomplete="off" /></label>
+          <label class="ajuste"><span>Clave de la pantalla</span><input type="password" value={token} onInput={(e) => setToken(e.currentTarget.value)} autocomplete="off" spellcheck={false} /></label>
+          <p class={ready ? 'lector-listo' : problem ? 'fallo' : 'nota'} role="status">
+            {ready ? 'El lector contestó. Ya puede cobrar.' : problem ? BRIDGE_HELP[problem] : reader ? 'Buscando el lector…' : 'Nada de esto sale de este equipo.'}
+          </p>
+          <button class="opcion primary" disabled={!ok}>Conectar el lector</button>
+          <button type="button" class="enlace" onClick={() => { reader?.dispose(); onDone(); }}>{ready ? 'Listo' : 'Volver'}</button>
+        </form>
+      </div>
+    </Start>
   );
 }
 
@@ -147,19 +170,21 @@ function Pair({ onDone, note }: { onDone(p: Paired): void; note?: string }) {
     }
   };
   return (
-    <main class="escenario">
-      <form class="encendido" onSubmit={(e) => void go(e)}>
-        <Logo size={72} tone="claro" />
-        <h1>Vincular este tótem</h1>
-        <p>En la consola del asesor, una supervisora crea el tótem y recibe un código de 8 caracteres.</p>
-        <label>
-          <span class="oculto">Código para vincular</span>
-          <input value={code} onInput={(e) => setCode(e.currentTarget.value)} maxLength={9} autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder="ABCD-2345" />
-        </label>
-        {error && <p class="fallo" role="alert">{error}</p>}
-        <button class="opcion primary" disabled={busy || clean.length !== 8}>{busy ? 'Vinculando…' : 'Vincular'}</button>
-      </form>
-    </main>
+    <Start>
+      <div class="encendido-hoja">
+        <Logo alto="17cqw" tone="claro" />
+        <form class="ficha" onSubmit={(e) => void go(e)}>
+          <h1>Vincular este <b>tótem</b></h1>
+          <p>En la consola del asesor, una supervisora crea el tótem y recibe un código de 8 caracteres.</p>
+          <label>
+            <span class="oculto">Código para vincular</span>
+            <input value={code} onInput={(e) => setCode(e.currentTarget.value)} maxLength={9} autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder="Por ejemplo: ABCD-2345" />
+          </label>
+          {error && <p class="fallo" role="alert">{error}</p>}
+          <button class="opcion primary" disabled={busy || clean.length !== 8}>{busy ? 'Vinculando…' : 'Vincular'}</button>
+        </form>
+      </div>
+    </Start>
   );
 }
 

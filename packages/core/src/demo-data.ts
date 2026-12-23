@@ -2,19 +2,36 @@ import type { AuditEntry, DataPort, SessionRecord } from './hub.ts';
 import type { CompanyConfig, CustomerAccount, CustomerHit, Payment } from './types.ts';
 import { normalize } from './numbers.ts';
 
-/** Empresa y clientes inventados para la demostración. */
+/**
+ * La empresa es ASI Network: planes, precios, oficinas, horario y teléfonos salen de
+ * asi.hn (diciembre de 2026). Los clientes y sus facturas son inventados.
+ */
 
-const WEEK = { open: 8 * 60, close: 17 * 60 };
+const OPEN = { open: 8 * 60, close: 17 * 60 };
+
+export const DEMO_PLANS = [
+  { name: 'Pareja Esencial', megas: 250, price: 'L 799.99' },
+  { name: 'Familiar Favorito', megas: 500, price: 'L 999.99' },
+  { name: 'Hogar Total Premium', megas: 900, price: 'L 1,199.99' },
+  { name: 'Gamer Elite', megas: 1000, price: 'L 2,999.99' },
+] as const;
+
+export const DEMO_OFFICES = 'Los Álamos y Mall Galerías en San Pedro Sula, Chamelecón, Santa Rosa de Copán, Tegucigalpa, Choluteca, San Marcos, Pinalejo, Sula, Azacualpa, Santa Bárbara, Cofradía, Copán Ruinas y La Esperanza';
 
 export const DEMO_COMPANY: CompanyConfig = {
-  name: 'Fibra del Valle',
+  name: 'ASI Network',
   assistantName: 'Lucía',
-  schedule: { timeZone: 'America/Tegucigalpa', days: [null, WEEK, WEEK, WEEK, WEEK, WEEK, { open: 8 * 60, close: 12 * 60 }] },
+  schedule: { timeZone: 'America/Tegucigalpa', days: [null, OPEN, OPEN, OPEN, OPEN, OPEN, OPEN] },
   knowledge: [
-    'Planes residenciales: Hogar 30 megas a L 599 al mes, Hogar 60 megas a L 899 al mes, Hogar 100 megas a L 1,199 al mes.',
-    'Las facturas vencen el día 5 de cada mes. El servicio se suspende 10 días después del vencimiento y se reactiva al pagar.',
-    'Para contratar se necesita identidad y un recibo público de la vivienda. La instalación tarda de 2 a 4 días hábiles.',
-    'Si el internet está lento: apagar el router 30 segundos y encenderlo de nuevo. Si sigue igual, se reporta la falla.',
+    'ASI Network es una empresa hondureña con más de 17 años de dar internet de fibra óptica, inalámbrico y televisión. Tiene 14 oficinas.',
+    `Planes de internet para el hogar, con impuestos incluidos: ${DEMO_PLANS.map((p) => `${p.name}, hasta ${p.megas} Mbps, ${p.price} al mes.`).join(' ')}`,
+    'Todos los planes incluyen la app ASI TV con más de 115 canales, y garantía de 30 días.',
+    'Se agregan aparte, por mes: ASI TV Premium L 60, Premium Plus L 40, los dos juntos L 79.99 y hasta 253 canales, FireStick L 125, IP pública L 125, Disney+ Standard L 319, Disney+ Premium L 469.',
+    'Para contratar: en cualquier oficina, donde el primer mes es gratis, o en asi.hn. Primero se revisa que haya cobertura en la dirección. Con cobertura confirmada, la instalación se hace en menos de 24 horas. El precio de la instalación se pregunta en ventas o en una oficina.',
+    'El servicio suspendido por falta de pago se reactiva solo al registrar el pago.',
+    'También se paga en línea, en la app ASI Connect o en cualquier oficina.',
+    `Oficinas: ${DEMO_OFFICES}. Abren de lunes a sábado, de 8 de la mañana a 5 de la tarde.`,
+    'Atención al cliente: 2544-0601. Ventas: 3270-2550. WhatsApp de ayuda: 9910-9900. WhatsApp de ventas: 3270-2550.',
     'El tótem acepta tarjetas de crédito y débito. No acepta efectivo.',
   ].join('\n'),
 };
@@ -24,10 +41,10 @@ const inv = (code: string, period: string, amountCents: number, status: 'pendien
 });
 
 export const DEMO_CUSTOMERS: CustomerAccount[] = [
-  { code: '1002', name: 'Ramón Antonio Mejía Rivera', phoneMasked: '•••• 4821', town: 'Gracias, Lempira', plan: 'Hogar 60 megas', status: 'suspendido', invoices: [inv('1002', '2026-10', 89900, 'pagada'), inv('1002', '2026-11', 89900, 'pagada'), inv('1002', '2026-12', 89900, 'pendiente')] },
-  { code: '2045', name: 'Marta Lidia Orellana Cruz', phoneMasked: '•••• 1190', town: 'La Esperanza, Intibucá', plan: 'Hogar 30 megas', status: 'suspendido', invoices: [inv('2045', '2026-10', 59900, 'pagada'), inv('2045', '2026-11', 59900, 'pendiente'), inv('2045', '2026-12', 59900, 'pendiente')] },
-  { code: '3310', name: 'José Santos Alvarado Ramos', phoneMasked: '•••• 7702', town: 'Santa Rosa de Copán', plan: 'Hogar 100 megas', status: 'activo', invoices: [inv('3310', '2026-11', 119900, 'pagada'), inv('3310', '2026-12', 119900, 'pagada')] },
-  { code: '4127', name: 'Reina Isabel Portillo Díaz', phoneMasked: '•••• 3358', town: 'Marcala, La Paz', plan: 'Hogar 60 megas', status: 'activo', invoices: [inv('4127', '2026-11', 89900, 'pagada'), inv('4127', '2026-12', 89900, 'pendiente')] },
+  { code: '1002', name: 'Ramón Antonio Mejía Rivera', phoneMasked: '•••• 4821', town: 'Santa Rosa de Copán', plan: 'Familiar Favorito 500 Mbps', status: 'suspendido', invoices: [inv('1002', '2026-10', 99999, 'pagada'), inv('1002', '2026-11', 99999, 'pagada'), inv('1002', '2026-12', 99999, 'pendiente')] },
+  { code: '2045', name: 'Marta Lidia Orellana Cruz', phoneMasked: '•••• 1190', town: 'La Esperanza, Intibucá', plan: 'Pareja Esencial 250 Mbps', status: 'suspendido', invoices: [inv('2045', '2026-10', 79999, 'pagada'), inv('2045', '2026-11', 79999, 'pendiente'), inv('2045', '2026-12', 79999, 'pendiente')] },
+  { code: '3310', name: 'José Santos Alvarado Ramos', phoneMasked: '•••• 7702', town: 'Copán Ruinas', plan: 'Hogar Total Premium 900 Mbps', status: 'activo', invoices: [inv('3310', '2026-11', 119999, 'pagada'), inv('3310', '2026-12', 119999, 'pagada')] },
+  { code: '4127', name: 'Reina Isabel Portillo Díaz', phoneMasked: '•••• 3358', town: 'Santa Bárbara', plan: 'Familiar Favorito 500 Mbps', status: 'activo', invoices: [inv('4127', '2026-11', 99999, 'pagada'), inv('4127', '2026-12', 99999, 'pendiente')] },
 ];
 
 export interface DemoStore {

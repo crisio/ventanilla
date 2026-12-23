@@ -43,7 +43,7 @@ async function charge(code: string, invoiceIds: string[]): Promise<string> {
 
 describe('la atención completa por WebSockets de verdad', () => {
   it('llega, pide una persona, paga, se reactiva el servicio y abre su recibo', async () => {
-    expect(k.last('bienvenida')).toMatchObject({ company: { name: 'Fibra del Valle', assistantName: 'Lucía' }, simulated: true, kiosk: paired.kiosk });
+    expect(k.last('bienvenida')).toMatchObject({ company: { name: 'ASI Network', assistantName: 'Lucía' }, simulated: true, kiosk: paired.kiosk });
     const { callId } = await toCall(k, o);
     expect(k.last('llamada')).toMatchObject({ operator: agent.operator, ice: [{ urls: ['stun:stun.cloudflare.com:3478'] }] });
 
@@ -53,11 +53,11 @@ describe('la atención completa por WebSockets de verdad', () => {
     expect((await k.until('rtc')).signal).toEqual({ kind: 'media', audio: true, video: false });
 
     o.send({ t: 'buscar', query: 'ramon mejia' });
-    expect((await o.until('resultados')).hits).toEqual([{ code: '1002', name: 'Ramón Antonio Mejía Rivera', town: 'Gracias, Lempira', status: 'suspendido', pendingCents: 89900 }]);
+    expect((await o.until('resultados')).hits).toEqual([{ code: '1002', name: 'Ramón Antonio Mejía Rivera', town: 'Santa Rosa de Copán', status: 'suspendido', pendingCents: 99999 }]);
 
     const id = await charge('1002', ['F-1002-202612']);
     expect(o.last('cuenta')!.account).toMatchObject({ phoneMasked: '•••• 4821', status: 'suspendido' });
-    expect(k.last('cobro')).toMatchObject({ description: 'Factura de internet', payment: { amountCents: 89900, simulated: true } });
+    expect(k.last('cobro')).toMatchObject({ description: 'Factura de internet', payment: { amountCents: 99999, simulated: true } });
     k.send({ t: 'pago_avance', paymentId: id });
     await o.until('cobro', (m) => m.payment.state === 'procesando');
     k.send({ t: 'pago_resultado', paymentId: id, outcome: { approved: true, authCode: '482913', last4: '4242', brand: 'VISA' } });
@@ -67,7 +67,7 @@ describe('la atención completa por WebSockets de verdad', () => {
 
     const r = await api<Receipt>(`/api/recibos/${id}?k=${paid.receiptKey}`);
     expect(r.data).toEqual({
-      company: 'Fibra del Valle', amountCents: 89900, currency: 'HNL', authCode: '482913', brand: 'VISA', last4: '4242', decidedAt: paid.decidedAt,
+      company: 'ASI Network', amountCents: 99999, currency: 'HNL', authCode: '482913', brand: 'VISA', last4: '4242', decidedAt: paid.decidedAt,
       customer: { code: '1002', displayName: 'Ramón M.' }, periods: ['2026-12'], simulated: true,
     });
     const refused = await Promise.all(['', '?k=', `?k=${crypto.randomUUID()}`].map((q) => api(`/api/recibos/${id}${q}`)));
@@ -135,7 +135,7 @@ describe('hibernación', () => {
     k.send({ t: 'pago_resultado', paymentId: id, outcome: { approved: true, authCode: 'TARDE' } });
     await k.until('cobro', (m) => m.payment.state === 'aprobado' && m.payment.needsReview === true);
     const p = await api<Pending>('/api/pendientes', { token: agent.token });
-    expect(p.data.cobros).toEqual([expect.objectContaining({ id, customerCode: '1002', amountCents: 89900, authCode: 'TARDE', kiosk: paired.kiosk })]);
+    expect(p.data.cobros).toEqual([expect.objectContaining({ id, customerCode: '1002', amountCents: 99999, authCode: 'TARDE', kiosk: paired.kiosk })]);
     expect(JSON.stringify(p.data)).not.toMatch(/nonce|receipt/i);
     expect((await api(`/api/pendientes/cobros/${id}/resolver`, { token: agent.token, body: { charged: false } })).status).toBe(200);
     expect((await api(`/api/pendientes/cobros/${id}/resolver`, { token: agent.token, body: { charged: false } })).error?.code).toBe('ya_resuelto');
@@ -357,7 +357,7 @@ describe('D1 con las mismas reglas que el núcleo', () => {
   });
 
   const payment = (over: Partial<Payment> = {}): Payment => ({
-    id: crypto.randomUUID(), sessionId: 's', kioskId: 'k', customerCode: '1002', invoiceIds: ['F-1002-202612'], amountCents: 89900, currency: 'HNL', state: 'esperando_tarjeta',
+    id: crypto.randomUUID(), sessionId: 's', kioskId: 'k', customerCode: '1002', invoiceIds: ['F-1002-202612'], amountCents: 99999, currency: 'HNL', state: 'esperando_tarjeta',
     requestedBy: 'avatar', createdAt: 1, expiresAt: 2, nonce: 'n', simulated: true, ...over,
   });
 

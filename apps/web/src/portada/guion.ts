@@ -31,6 +31,8 @@ export interface Track {
   notice: string | null;
   /** Lo que muestra el lector dibujado en el mueble. */
   reader: Reader | null;
+  /** Hay alguien en videollamada: los hilos de la pared se encienden. */
+  call: boolean;
 }
 
 const owed = (code: string): string => {
@@ -45,7 +47,7 @@ const chargeOn = (k: ToKiosk | null): boolean | null => {
 };
 
 const ON: Step = {
-  id: 'prende', where: 'totem', title: 'Encienda el tótem', hint: 'El navegador le pedirá permiso para la cámara y el micrófono.',
+  id: 'prende', where: 'totem', title: 'Encienda el tótem', hint: 'Se pedirá permiso de cámara y micrófono.',
   check: (k) => (k?.t === 'bienvenida' ? true : null),
 };
 /** Lo que sigue hecho aunque el cliente se vaya. */
@@ -55,11 +57,11 @@ export const SCRIPT: Record<Mode, Step[]> = {
   dia: [
     ON,
     {
-      id: 'disponible', where: 'asesor', title: 'Entre a la consola y póngase disponible', hint: 'Escriba un nombre y revise su cámara. Así el tótem ofrece hablar con una persona.',
+      id: 'disponible', where: 'asesor', title: 'Entre y póngase disponible', hint: 'Escriba un nombre y revise su cámara.',
       check: (k, o) => (o?.t === 'disponibilidad' || k?.t === 'disponibilidad' ? ((o ?? k) as { availability: { online: number } }).availability.online > 0 : o?.t === 'bienvenida' ? o.available : null),
     },
     {
-      id: 'llega', where: 'totem', title: 'Párese frente a la cámara, o toque el tótem', hint: 'Lucía nota que llegó alguien y saluda.',
+      id: 'llega', where: 'totem', title: 'Párese frente al tótem, o tóquelo', hint: 'Lucía nota que llegó alguien y saluda.',
       check: (k) => (k?.t === 'avatar' ? true : null),
     },
     {
@@ -71,7 +73,7 @@ export const SCRIPT: Record<Mode, Step[]> = {
       check: (k) => (k?.t === 'llamada' ? true : null),
     },
     {
-      id: 'busca', where: 'asesor', title: 'Busque el código 1002 y abra la cuenta', hint: `Ramón está suspendido y debe ${owed('1002')}.`, skips: true,
+      id: 'busca', where: 'asesor', title: 'Busque el 1002 y abra la cuenta', hint: `Ramón está suspendido y debe ${owed('1002')}.`, skips: true,
       check: (_k, o) => ((o?.t === 'cuenta' || o?.t === 'llamada') && o.account ? true : null),
     },
     {
@@ -79,22 +81,22 @@ export const SCRIPT: Record<Mode, Step[]> = {
       check: (k) => chargeOn(k),
     },
     {
-      id: 'paga', where: 'totem', title: 'Toque la tarjeta de prueba', hint: 'Al aprobarse, el servicio se reactiva solo.', skips: true,
+      id: 'paga', where: 'totem', title: 'Toque la tarjeta amarilla', hint: 'Es simulada. Al aprobarse, vuelve el internet.', skips: true,
       check: (k) => charged(k, 'aprobado'),
     },
     {
-      id: 'cuelga', where: 'asesor', title: 'Despídase y cuelgue', hint: 'El tótem queda libre para la siguiente persona.', skips: true,
+      id: 'cuelga', where: 'asesor', title: 'Despídase y cuelgue', hint: 'El tótem queda libre para quien sigue.', skips: true,
       check: (k) => (k?.t === 'llamada_fin' && k.reason !== 'se_corto' ? true : null),
     },
   ],
   noche: [
     ON,
     {
-      id: 'llega', where: 'totem', title: 'Párese frente a la cámara, o toque el tótem', hint: 'Deje la consola sin usar: hoy atiende Lucía sola.',
+      id: 'llega', where: 'totem', title: 'Párese frente al tótem, o tóquelo', hint: 'Deje la consola así: hoy atiende Lucía sola.',
       check: (k) => (k?.t === 'avatar' ? true : null),
     },
     {
-      id: 'pide', where: 'totem', title: 'Diga «no tengo internet»', hint: 'También puede tocar el botón.', skips: true,
+      id: 'pide', where: 'totem', title: 'Diga «no tengo internet»', hint: 'También puede tocar ese botón en la pantalla.', skips: true,
       check: (k) => (k?.t === 'avatar' && k.say.view.kind === 'teclado' && k.say.view.what === 'codigo' ? true : null),
     },
     {
@@ -102,26 +104,34 @@ export const SCRIPT: Record<Mode, Step[]> = {
       check: (k) => (k?.t === 'avatar' && k.say.view.kind === 'cuenta' ? true : null),
     },
     {
-      id: 'enciende', where: 'totem', title: 'Toque el botón de pagar', hint: `Lucía enciende el lector por el monto exacto; con Marta, ${owed('2045')}.`, skips: true,
+      id: 'enciende', where: 'totem', title: 'Toque el botón de pagar', hint: 'Lucía enciende el lector por el monto exacto.', skips: true,
       check: (k) => chargeOn(k),
     },
     {
-      id: 'paga', where: 'totem', title: 'Toque la tarjeta de prueba', hint: 'El servicio se reactiva solo.', skips: true,
+      id: 'paga', where: 'totem', title: 'Toque la tarjeta amarilla', hint: 'Es simulada. Al aprobarse, vuelve el internet.', skips: true,
       check: (k) => charged(k, 'aprobado'),
     },
     {
-      id: 'despide', where: 'totem', title: 'Muestre el recibo y toque «Eso es todo»', hint: 'El código QR abre el recibo en un teléfono.', skips: true,
+      id: 'despide', where: 'totem', title: 'Muestre el recibo y despídase', hint: 'Enseñe el código QR y toque «Eso es todo».', skips: true,
       check: (k) => (k?.t === 'avatar' && k.say.gesture === 'wave' && k.say.choices.length === 0 ? true : null),
     },
   ],
 };
 
-export const start = (mode: Mode): Track => ({ mode, done: new Set(), notice: null, reader: null });
+export const start = (mode: Mode): Track => ({ mode, done: new Set(), notice: null, reader: null, call: false });
 
-const NOTICE: Partial<Record<PaymentState, string>> = {
-  rechazado: 'La tarjeta fue rechazada y no se cobró nada. Vuelva a encender el lector.',
-  vencido: 'El lector se apagó solo después de dos minutos. Vuelva a encenderlo.',
-  cancelado: 'El cobro se canceló y no se cobró nada. Vuelva a encender el lector.',
+/** De día el lector lo enciende el asesor; de noche, el propio cliente en el tótem. */
+const NOTICE: Record<Mode, Partial<Record<PaymentState, string>>> = {
+  dia: {
+    rechazado: 'La tarjeta fue rechazada. Vuelva a encender el lector.',
+    vencido: 'El lector se apagó a los dos minutos. Enciéndalo otra vez.',
+    cancelado: 'El cobro se canceló. Vuelva a encender el lector.',
+  },
+  noche: {
+    rechazado: 'La tarjeta fue rechazada. Toque «Intentar de nuevo».',
+    vencido: 'El lector se apagó a los dos minutos. Pague otra vez.',
+    cancelado: 'El cobro se canceló. Vuelva a tocar el botón de pagar.',
+  },
 };
 
 export function follow(t: Track, f: Frame): Track {
@@ -132,8 +142,8 @@ export function follow(t: Track, f: Frame): Track {
 
   // El cliente se fue a media visita: el guion espera al siguiente.
   if (k?.t === 'sesion_fin') {
-    if (current(t) === null) return { ...t, reader: null, notice: null };
-    return { ...t, done: new Set([...t.done].filter((id) => READY.has(id))), reader: null, notice: [...t.done].some((id) => !READY.has(id)) ? 'La visita terminó antes de tiempo. Puede empezar otra.' : null };
+    if (current(t) === null) return { ...t, reader: null, notice: null, call: false };
+    return { ...t, done: new Set([...t.done].filter((id) => READY.has(id))), reader: null, call: false, notice: [...t.done].some((id) => !READY.has(id)) ? 'La visita terminó antes de tiempo. Puede empezar otra.' : null };
   }
 
   const done = new Set(t.done);
@@ -145,17 +155,19 @@ export function follow(t: Track, f: Frame): Track {
       done.add(s.id);
     }
   });
-  let { notice, reader } = t;
+  let { notice, reader, call } = t;
+  if (k?.t === 'llamada') call = true;
+  if (k?.t === 'llamada_fin') call = false;
   if (k?.t === 'cobro') {
     reader = { state: k.payment.state, amountCents: k.payment.amountCents };
-    notice = NOTICE[k.payment.state] ?? null;
+    notice = NOTICE[t.mode][k.payment.state] ?? null;
   } else if (k?.t === 'llamada_fin' && k.reason === 'se_corto') {
-    notice = 'La llamada se cortó; el cliente conserva su lugar en la fila.';
+    notice = 'Se cortó la llamada. El cliente sigue primero en la fila.';
     done.delete('contesta');
   } else if (k?.t === 'llamada') {
     notice = null;
   }
-  return { ...t, done, notice, reader };
+  return { ...t, done, notice, reader, call };
 }
 
 /** El siguiente paso, o `null` si el guion ya terminó. */
@@ -172,12 +184,12 @@ export function jump(t: Track, index: number): Track {
 export const modeOf = (clock: DemoClock): Mode => (clock === 'real' ? (isOpen(DEMO_COMPANY.schedule, Date.now()) ? 'dia' : 'noche') : clock);
 
 const NOTE: Record<string, string> = {
-  '1002': 'suspendido, un mes pendiente',
-  '2045': 'suspendida, dos meses pendientes',
-  '3310': 'al día, sirve para reportar una falla',
-  '4127': 'activa, una factura pendiente',
+  '1002': 'Para la visita de día.',
+  '2045': 'Para la visita de noche.',
+  '3310': 'Sirve para reportar una falla.',
+  '4127': 'Debe un mes, pero tiene internet.',
 };
 export const SAMPLES = DEMO_CUSTOMERS.map((c) => {
   const p = toPublic(c);
-  return { code: c.code, name: p.displayName, owed: p.pendingCents, note: NOTE[c.code] ?? '' };
+  return { code: c.code, name: p.displayName, plan: p.plan, active: p.status === 'activo', owed: p.pendingCents, note: NOTE[c.code] ?? '' };
 });

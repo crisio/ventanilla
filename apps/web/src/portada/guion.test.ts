@@ -54,7 +54,7 @@ describe('guion de día', () => {
     expect(at()).toBe('enciende');
     await agent({ t: 'cobrar', code: '1002', invoiceIds: ['F-1002-202612'] });
     expect(at()).toBe('paga');
-    expect(track.reader).toEqual({ state: 'esperando_tarjeta', amountCents: 89900 });
+    expect(track.reader).toEqual({ state: 'esperando_tarjeta', amountCents: 99999 });
     await kiosk({ t: 'pago_avance', paymentId });
     expect(track.reader?.state).toBe('procesando');
     await kiosk({ t: 'pago_resultado', paymentId, outcome: { approved: true, authCode: '1', last4: '4242' } });
@@ -113,7 +113,7 @@ describe('guion de noche', () => {
     expect(at()).toBe('enciende');
     await kiosk({ t: 'toca', id: 'si' });
     expect(at()).toBe('paga');
-    expect(track.reader?.amountCents).toBe(119800);
+    expect(track.reader?.amountCents).toBe(159998);
     await kiosk({ t: 'pago_resultado', paymentId, outcome: { approved: true } });
     expect(at()).toBe('despide');
     await kiosk({ t: 'toca', id: 'adios' });

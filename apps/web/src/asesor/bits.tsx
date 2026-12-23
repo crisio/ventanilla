@@ -67,3 +67,12 @@ export function LevelMeter({ stream, onHeard }: { stream: MediaStream | null; on
 export function Spinner() {
   return <span class="giro" aria-hidden="true" />;
 }
+
+/** La flecha de los botones de asi.hn. */
+export function Arrow() {
+  return (
+    <svg class="flecha" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4.500 12h15M13 5.500l6.500 6.500-6.500 6.500" />
+    </svg>
+  );
+}

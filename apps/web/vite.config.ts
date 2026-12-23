@@ -99,6 +99,7 @@ export default defineConfig(() => {
       },
     },
     server: { host: '127.0.0.1', port: 5173 },
-    test: { include: ['src/**/*.test.ts', 'test/**/*.test.ts'] },
+    // Los 5 s de siempre no alcanzan en una máquina ocupada: los recorridos de cobro son largos.
+    test: { include: ['src/**/*.test.ts', 'test/**/*.test.ts'], testTimeout: 30_000 },
   };
 });

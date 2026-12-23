@@ -1,90 +1,80 @@
-/** Pared a medio pintar: bloque de obra gris con la brocha detenida en el borde. */
-export const Bloques = ({ class: cls }: { class?: string }) => (
-  <svg class={cls} width="100%" height="100%" aria-hidden="true">
-    <defs>
-      <pattern id="bloques" width="152" height="112" patternUnits="userSpaceOnUse">
-        <rect width="152" height="112" fill="#d7dcdc" />
-        <path d="M0 55 H152 M0 111 H152 M75 0 V55 M1 56 V112 M151 56 V112" stroke="#cbd1d1" stroke-width="4" />
-        <path d="M78 58 h70 v50 h-70z" fill="#d3d9d9" />
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" fill="url(#bloques)" />
+import { Logo } from '../../ui/logo.tsx';
+import { DonRamonDeEspaldas } from './gente.tsx';
+
+/** El cable que todavía no llega: el conector encendido de un lado y el puerto vacío del otro. */
+export const Conector = ({ class: cls }: { class?: string }) => (
+  <svg class={cls} viewBox="0 0 220 120" aria-hidden="true">
+    <path d="M0 60 H56" stroke="#ffc800" stroke-width="10" />
+    <path d="M40 48 h26 v24 h-26z" fill="#e0a600" />
+    <rect x="62" y="30" width="62" height="60" rx="11" fill="#ffc800" />
+    <path d="M62 41 q0 -11 11 -11 h7 v60 h-7 q-11 0 -11 -11z" fill="#e0a600" />
+    <path d="M86 30 v-10 q0 -4 4 -4 h14 q4 0 4 4 v10z" fill="#e0a600" />
+    <rect x="124" y="44" width="22" height="32" rx="4" fill="#0b1b5e" />
+    <path d="M146 60 h10" stroke="#33c6ff" stroke-width="9" stroke-linecap="round" />
+    <rect x="178" y="26" width="42" height="68" rx="10" fill="#0b1b5e" />
+    <rect x="178" y="43" width="26" height="34" rx="4" fill="#8ea4de" />
   </svg>
 );
 
-/** Borde de pintura: brochazos verticales que terminan a distinta altura. */
-export const Borde = ({ class: cls, color }: { class?: string; color: string }) => (
-  <svg class={cls} viewBox="0 0 80 700" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M0 0 H52 C60 30 44 58 50 92 C58 120 74 130 66 170 C58 200 40 214 48 256 C54 290 72 300 64 342 C56 372 38 380 46 420 C52 452 70 462 62 506 C54 540 42 552 52 594 C60 628 66 640 54 700 H0z" fill={color} />
-  </svg>
-);
-
-export const Rodillo = ({ class: cls, color }: { class?: string; color: string }) => (
-  <svg class={cls} viewBox="0 0 150 210" aria-hidden="true">
-    <path d="M118 34 H134 Q142 34 142 44 V84 Q142 94 132 94 H78 Q70 94 70 104 V122" fill="none" stroke="#46506e" stroke-width="7" stroke-linecap="round" />
-    <path d="M58 120 h24 l-3 80 q-1 8 -9 8 q-8 0 -9 -8z" fill="#f4ad1f" />
-    <path d="M58 120 h9 l-1 88 q-4 -2 -5 -8z" fill="#c98509" />
-    <rect x="6" y="10" width="112" height="48" rx="12" fill={color} />
-    <path d="M18 10 h88 q12 0 12 12 v2 H6 v-2 q0 -12 12 -12z" fill="#fff" opacity="0.220" />
-  </svg>
-);
-
-/** Postigos entornados: la ventanilla cuando no está en uso. */
-export const Postigos = ({ class: cls }: { class?: string }) => (
-  <svg class={cls} viewBox="0 0 380 520" aria-hidden="true">
-    <defs><clipPath id="arco-postigo"><path d="M50 470 V190 A140 140 0 0 1 330 190 V470z" /></clipPath></defs>
-    <path d="M24 470 V190 A166 166 0 0 1 356 190 V470z" fill="#ffffff" />
-    <path d="M24 470 V190 A166 166 0 0 1 170 25 L174 51 A140 140 0 0 0 50 190 V470z" fill="#c4ddd4" />
-    <g clip-path="url(#arco-postigo)">
-      <rect x="50" y="40" width="280" height="440" fill="#1f3fa8" />
-      <rect x="50" y="40" width="138" height="440" fill="#1a3591" />
-      {[0, 142].map((x) => (
-        <g>
-          {Array.from({ length: 11 }, (_, i) => (
-            <path d={`M${x + 66} ${92 + i * 34} h106 v18 h-106z`} fill={x ? '#2c50c4' : '#2546b4'} />
-          ))}
-          {Array.from({ length: 11 }, (_, i) => <path d={`M${x + 66} ${110 + i * 34} h106 v6 h-106z`} fill="#142a72" />)}
-        </g>
-      ))}
-      <rect x="186" y="40" width="8" height="440" fill="#0b1840" />
-    </g>
-    <g transform="translate(190 286)">
-      <path d="M-17 -8 V-24 A17 17 0 0 1 17 -24 V-8" fill="none" stroke="#fdeec9" stroke-width="8" />
-      <rect x="-28" y="-10" width="56" height="46" rx="8" fill="#f4ad1f" />
-      <path d="M-28 -2 q0 -8 8 -8 h8 v46 h-8 q-8 0 -8 -8z" fill="#c98509" />
-      <circle cx="0" cy="10" r="6" fill="#101b3b" />
-      <path d="M0 12 v10" stroke="#101b3b" stroke-width="5" stroke-linecap="round" />
-    </g>
-    <rect x="4" y="468" width="372" height="26" rx="5" fill="#ffffff" />
-    <rect x="4" y="486" width="372" height="8" rx="3" fill="#c4ddd4" />
-  </svg>
-);
-
-/** La carretera: una paila con la valija atrás, camino a la siguiente oficina. */
+/** El viaje que se ahorra: la camioneta con la maleta arriba, camino a otra oficina. */
 export const Camino = ({ class: cls }: { class?: string }) => (
-  <svg class={cls} viewBox="0 0 1600 210" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <path d="M0 96 C170 34 330 40 500 92 C690 26 900 30 1080 88 C1250 40 1440 44 1600 84 V210 H0z" fill="#e69c0d" />
-    <path d="M0 142 C240 92 470 100 700 138 C960 96 1280 98 1600 140 V210 H0z" fill="#cf8805" />
-    <rect y="172" width="1600" height="38" fill="#46506e" />
-    <path d="M0 192 H1600" stroke="#fdeec9" stroke-width="4" stroke-dasharray="44 34" />
-    <g transform="translate(690 86)">
-      <path d="M4 96 h236 l-12 8 H-8z" fill="#101b3b" opacity="0.350" />
-      <rect x="22" y="14" width="46" height="34" rx="4" fill="#7f2412" />
-      <path d="M36 14 v-6 h18 v6" fill="none" stroke="#7f2412" stroke-width="5" />
-      <path d="M30 14 v34 M60 14 v34" stroke="#5a180b" stroke-width="4" />
-      <path d="M0 44 H98 L112 6 q3 -8 12 -8 h42 q8 0 13 7 l23 35 l28 8 q10 3 10 13 v23 H0z" fill="#1f3fa8" />
-      <path d="M0 44 H98 L112 6 q3 -8 12 -8 l-14 46 v40 H0z" fill="#142a72" opacity="0.550" />
-      <path d="M120 40 L130 9 h20 v31z M157 9 h8 q4 0 7 4 l18 27 h-33z" fill="#dfe6fa" />
-      <circle cx="141" cy="27" r="9" fill="#7a4a2e" />
-      <path d="M150 48 v36" stroke="#142a72" stroke-width="3" />
-      <rect x="226" y="54" width="14" height="10" rx="3" fill="#fdeec9" />
-      <rect x="0" y="78" width="240" height="8" fill="#101b3b" />
-      {[50, 194].map((x) => (
-        <g>
-          <circle cx={x} cy="82" r="21" fill="#101b3b" />
-          <circle cx={x} cy="82" r="9" fill="#ccd5d8" />
+  <svg class={cls} viewBox="0 0 1440 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <rect y="184" width="1440" height="36" fill="#0b1b5e" />
+    <path d="M0 202 H1440" stroke="#ffffff" stroke-width="4" stroke-dasharray="46 34" />
+    {/* rótulo con oficinas de verdad */}
+    <g class="via" transform="translate(1040 0)">
+      <path d="M44 96 V186 M196 96 V186" stroke="#0b1b5e" stroke-width="9" />
+      <rect x="0" y="6" width="240" height="104" rx="12" fill="#1237d8" />
+      <rect x="6" y="12" width="228" height="92" rx="8" fill="none" stroke="#ffffff" stroke-width="3" />
+      <text x="22" y="50" font-size="23" font-weight="700" fill="#ffffff">La Esperanza</text>
+      <text x="22" y="85" font-size="23" font-weight="700" fill="#ffffff">Choluteca</text>
+      <g fill="none" stroke="#ffc800" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M194 42 h22 m-9 -9 9 9 -9 9 M194 77 h22 m-9 -9 9 9 -9 9" /></g>
+    </g>
+    <g transform="translate(590 40)">
+      {/* maleta y rejilla */}
+      <path d="M84 24 h146" stroke="#0a1444" stroke-width="5" stroke-linecap="round" />
+      <path d="M104 24 v8 M210 24 v8" stroke="#0a1444" stroke-width="5" />
+      <rect x="118" y="-16" width="66" height="38" rx="7" fill="#c8281e" />
+      <path d="M138 -16 v-8 h26 v8" fill="none" stroke="#c8281e" stroke-width="5" />
+      <path d="M132 -16 v38 M170 -16 v38" stroke="#8f1a12" stroke-width="5" />
+      {/* carrocería */}
+      <path d="M8 60 q0 -28 28 -28 h194 q16 0 26 12 l28 34 30 8 q16 5 16 22 v30 q0 6 -6 6 H14 q-6 0 -6 -6z" fill="#ffffff" />
+      <path d="M8 108 h322 v30 q0 6 -6 6 H14 q-6 0 -6 -6z" fill="#1237d8" />
+      <path d="M8 60 q0 -28 28 -28 h14 q-22 4 -22 28 v84 H14 q-6 0 -6 -6z" fill="#0a1444" opacity="0.120" />
+      <path d="M214 46 h16 q9 0 15 7 l22 26 h-53z" fill="#bcdcff" />
+      <path d="M182 46 h20 v33 h-20z" fill="#bcdcff" />
+      <path d="M208 40 v98" stroke="#d5dff5" stroke-width="3" />
+      <rect x="318" y="94" width="13" height="12" rx="4" fill="#ffc800" />
+      <svg x="50" y="50" width="112" height="42"><Logo alto={42} /></svg>
+      {[72, 268].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy="142" r="25" fill="#0a1444" />
+          <circle cx={x} cy="142" r="11" fill="#cfd6e8" />
         </g>
       ))}
+    </g>
+  </svg>
+);
+
+/** Lo que alcanza a leer quien está detrás en la fila. */
+export const SobreElHombro = ({ class: cls }: { class?: string }) => (
+  <svg class={cls} viewBox="0 0 460 520" role="img" aria-label="La pantalla del tótem vista por encima del hombro de don Ramón: solo dice Ramón M. y L 999.99. El teléfono y la dirección no salen.">
+    <defs>
+      <linearGradient id="hombro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a1a6e" /><stop offset="0.500" stop-color="#1237c4" /><stop offset="1" stop-color="#1a5cff" /></linearGradient>
+      <clipPath id="hombro-c"><rect width="460" height="520" rx="28" /></clipPath>
+    </defs>
+    <g clip-path="url(#hombro-c)">
+      <rect width="460" height="520" fill="url(#hombro)" />
+      <g fill="none" stroke-linecap="round">
+        {[0, 1, 2, 3, 4].map((i) => <path key={i} d={`M-10 ${70 + i * 22} C130 ${150 + i * 8} 300 ${20 + i * 6} 470 ${110 + i * 26}`} stroke={i % 2 ? '#ffffff' : '#33c6ff'} stroke-width={i % 2 ? 1.5 : 3} opacity="0.350" />)}
+      </g>
+      <rect x="44" y="40" width="372" height="330" rx="26" fill="#ffffff" />
+      <text x="76" y="92" font-size="24" font-weight="600" fill="#475067">Buenas tardes,</text>
+      <text x="76" y="136" font-size="42" font-weight="800" letter-spacing="-1" fill="#0b1b5e">Ramón M.</text>
+      <path d="M76 162 H384" stroke="#cfd6e8" stroke-width="2" />
+      <text x="76" y="200" font-size="24" font-weight="600" fill="#475067">Debe</text>
+      <text x="76" y="254" font-size="56" font-weight="800" letter-spacing="-1.500" fill="#0b1b5e">L 999.99</text>
+      <g transform="translate(236 606)"><DonRamonDeEspaldas /></g>
     </g>
   </svg>
 );

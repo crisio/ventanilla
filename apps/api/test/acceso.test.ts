@@ -8,7 +8,7 @@ let boss: Login;
 describe('instalación', () => {
   it('sin instalar lo dice, y una clave de instalación equivocada no crea a nadie', async () => {
     const s = await api('/api/estado');
-    expect(s.data).toEqual({ ok: true, installed: false, company: { name: 'Fibra del Valle', assistantName: 'Lucía' }, simulated: true });
+    expect(s.data).toEqual({ ok: true, installed: false, company: { name: 'ASI Network', assistantName: 'Lucía' }, simulated: true });
     const bad = await api('/api/instalacion', { body: { setupToken: 'otra', user: 'jefa', name: 'X', title: 'Y', key: await key('a') } });
     expect(bad.status).toBe(403);
     expect((await api<{ installed: boolean }>('/api/estado')).data.installed).toBe(false);

@@ -2,10 +2,12 @@ import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { MediaProblem } from '../lib/media.ts';
 import { Alert, Check, Volume } from '../ui/icons.tsx';
+import { Logo } from '../ui/logo.tsx';
 import { askNotices, noticePermission } from './alerts.ts';
 import { chime } from './audio.ts';
-import { LevelMeter, SelfView, Spinner } from './bits.tsx';
+import { Arrow, LevelMeter, SelfView, Spinner } from './bits.tsx';
 import type { Desk } from './desk.ts';
+import { Fibers } from './scene.tsx';
 import { plural } from './words.ts';
 
 /** Qué falta y qué hacer, nombrando solo lo que de verdad falta. */
@@ -50,20 +52,24 @@ export function Mirror({ desk }: { desk: Desk }) {
   return (
     <main class="revision">
       <section class="revision-vista" aria-label="Su cámara">
+        <Fibers />
         <figure>
-          <SelfView stream={m.stream} guide>
-            {!desk.hasCam.value && (
-              <div class="espejo-vacio">
-                {busy || desk.status.value === 'conectando' ? <><Spinner /><p>Abriendo la cámara</p></> : <p>{help ? 'Sin imagen' : 'La cámara está apagada'}</p>}
-              </div>
-            )}
-          </SelfView>
+          <div class="revision-totem">
+            <SelfView stream={m.stream} guide>
+              {!desk.hasCam.value && (
+                <div class="espejo-vacio">
+                  {busy || desk.status.value === 'conectando' ? <><Spinner /><p>Abriendo la cámara</p></> : <p>{help ? 'Sin imagen' : 'La cámara está apagada'}</p>}
+                </div>
+              )}
+            </SelfView>
+          </div>
+          <div class="revision-base"><Logo alto="20px" /></div>
           {desk.hasCam.value && <figcaption>Se ve como en un espejo. El cliente lo verá al derecho y de tamaño natural.</figcaption>}
         </figure>
       </section>
 
       <section class="revision-lado">
-        <h1>Así lo van a ver</h1>
+        <h1>Así lo van <span class="tono">a ver</span></h1>
         <p class="bajada">Ponga los ojos sobre la línea y llene la silueta. Cuando hable, mire a la cámara: el cliente sentirá que lo mira a él.</p>
 
         {help && !busy && (
@@ -113,7 +119,7 @@ export function Mirror({ desk }: { desk: Desk }) {
 
         <div class="revision-listo">
           <button type="button" class="boton boton-principal boton-grande" disabled={!canGo} onClick={() => desk.setAvailable(true)}>
-            {desk.hasCam.value || !desk.hasMic.value ? 'Estoy disponible' : 'Atender solo con voz'}
+            {desk.hasCam.value || !desk.hasMic.value ? 'Estoy disponible' : 'Atender solo con voz'} <Arrow />
           </button>
           {waiting > 0 && <p class="espera-aviso">{plural(waiting, 'persona está esperando', 'personas están esperando')} ahora mismo.</p>}
         </div>

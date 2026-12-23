@@ -2,11 +2,12 @@ import { signal } from '@preact/signals';
 
 /** Avisos fuera de la página: título, ícono de la pestaña y notificación del sistema. */
 
-const TITLE = 'Ventanilla · Asesor';
+const TITLE = 'ASI Network · Consola del asesor';
 let original: string | null = null;
 
+/** El ícono de siempre con el punto del logo encendido: alguien espera. */
 const BUSY = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M8 39V21a16 16 0 0 1 32 0v18z" fill="#1f3fa8"/><path d="M13.5 39a10.5 10.5 0 0 1 21 0z" fill="#fff"/><circle cx="24" cy="20.5" r="5.600" fill="#fff"/><rect x="3.500" y="38" width="41" height="5.500" rx="2.200" fill="#142a72"/><circle cx="37" cy="11" r="10" fill="#f4ad1f" stroke="#fff" stroke-width="3"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="#ffc800"/><g fill="none" stroke="#0b1b5e" stroke-width="4.600" stroke-linecap="round"><circle cx="15" cy="24" r="8" fill="#0b1b5e" stroke="none"/><path d="M27.500 13.500a16 16 0 0 1 0 21M35.500 7.500a25 25 0 0 1 0 33"/></g></svg>',
 )}`;
 
 export function setBadge(count: number, title: string | null): void {

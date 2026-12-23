@@ -1,5 +1,8 @@
 import { computed, signal } from '@preact/signals';
-import { EXAMPLE, lempiras, monthsToEven, parseAmount, totals, type TripCosts } from './costos.ts';
+import { EXAMPLE, lempiras as withSpace, monthsToEven, parseAmount, totals, type TripCosts } from './costos.ts';
+
+/** La L y su cifra no se separan al final de una línea. */
+const lempiras = (n: number): string => withSpace(n).replace(' ', '\u00a0');
 
 type Field = keyof TripCosts;
 const FIELDS: { id: Field; label: string; max: number; money: boolean }[] = [
@@ -53,7 +56,7 @@ export function Calculadora() {
 
       <div class="calc-total">
         <p class="calc-pre">En viáticos se le van</p>
-        <output class="calc-monto cifra" for={FIELDS.map((f) => `costo-${f.id}`).join(' ')}>{lempiras(t.perYear)}</output>
+        <output class="calc-monto cifra" style={{ '--letras': lempiras(t.perYear).length }} for={FIELDS.map((f) => `costo-${f.id}`).join(' ')}>{lempiras(t.perYear)}</output>
         <p class="calc-post">al año, {lempiras(t.perMonth)} cada mes. Un día fuera cuesta {lempiras(t.perDay)}.</p>
 
         {t.perYear > 0 && (

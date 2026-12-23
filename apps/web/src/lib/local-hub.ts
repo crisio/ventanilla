@@ -1,7 +1,8 @@
 import {
-  DEMO_COMPANY, emptyState, freshDemoStore, Hub, MemoryData, normalize,
-  type DemoStore, type HubState, type KioskInfo, type OperatorInfo, type PeerId, type Understanding,
+  DEMO_COMPANY, emptyState, freshDemoStore, Hub, MemoryData,
+  type DemoStore, type HubState, type KioskInfo, type OperatorInfo, type PeerId,
 } from '@ventanilla/core';
+import { answerDemo } from '@ventanilla/core/demo-faq';
 
 /**
  * El mismo hub de Cloudflare corriendo en una pestaña. La pestaña que gana el
@@ -40,19 +41,6 @@ function clockOffset(): number {
   const target = c === 'dia' ? Date.UTC(2026, 11, 22, 18, 20) : Date.UTC(2026, 11, 23, 2, 15);
   return target - Date.now();
 }
-
-const FAQ: [RegExp, string][] = [
-  [/plan|precio|mega|velocidad|cuesta/, 'Tenemos tres planes: 30 megas a 599 lempiras, 60 megas a 899, y 100 megas a 1,199 al mes.'],
-  [/contrat|instal|requisito|nuevo servicio/, 'Para contratar necesita su identidad y un recibo público de la casa. La instalación tarda de dos a cuatro días hábiles.'],
-  [/efectivo|billete/, 'Aquí solo recibo tarjetas de crédito y débito; no puedo recibir efectivo.'],
-  [/vence|fecha de pago|cuando (tengo que )?pag/, 'Las facturas vencen el día cinco de cada mes. El servicio se suspende diez días después y se reactiva al pagar.'],
-  [/robot|maquina|persona real|eres real|es usted real|inteligencia/, 'Soy una asistente virtual, no una persona. Si prefiere, le busco a alguien de verdad.'],
-];
-const answerLocally = async (text: string): Promise<Understanding | null> => {
-  const t = normalize(text);
-  const hit = FAQ.find(([rx]) => rx.test(t));
-  return hit ? { intent: 'pregunta', answer: hit[1] } : null;
-};
 
 const read = <T>(k: string): T | null => {
   try {
@@ -111,7 +99,7 @@ function startHost(): void {
       },
       ice: async () => [],
       simulated: true,
-      interpret: answerLocally,
+      interpret: async (text) => answerDemo(text),
     },
     state,
   );

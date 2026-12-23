@@ -93,6 +93,20 @@ describe('decir a qué viene', () => {
   says('inicio', 'no', ['no quiero hablar con una persona', 'no ocupo a nadie']);
 });
 
+describe('preguntar por lo que se vende', () => {
+  const plans = [250, 500, 900, 1000].flatMap((n) => [`¿Cuánto cuesta el de ${n} megas?`, `¿cuánto sale el de ${n} mbps?`, `cuánto es el de ${n} megas`, `quiero el plan de ${n} megas`])
+    .concat(['doscientos cincuenta', 'quinientos', 'novecientos', 'mil'].flatMap((n) => [`¿cuánto cuesta el de ${n} megas?`, `cuánto sale el de ${n}`, `quiero el plan de ${n} megas`, `¿y el de ${n}?`]));
+  for (const step of ['inicio', 'pedir_codigo', 'ofrecer_pago', 'algo_mas']) says(step, 'pregunta', plans);
+  for (const step of ['inicio', 'pedir_codigo']) {
+    says(step, 'pregunta', ['¿Tienen WhatsApp?', '¿qué número de WhatsApp tienen?', '¿a qué número puedo llamar?', '¿dónde están?', '¿tienen oficina en Gracias?', '¿cuánto sale la IP pública?', '¿el primer mes es gratis?', '¿cuánto es el primer mes?', '¿tienen FireStick?', '¿hay cobertura en mi colonia?', '¿cuánto sale la instalación?', '¿cuánto sale instalar?']);
+    says(step, 'dato 1000', ['mi código es 1000', 'mi código es mil', 'es el mil', '1000', 'uno cero cero cero']);
+  }
+  says('inicio', 'pagar', ['quiero pagar el plan de mil megas', 'quiero pagar, tengo el de 500 megas']);
+  says('inicio', 'saldo', ['¿cuánto debo? tengo el de 500 megas', '¿cuánto debo de mi plan?']);
+  says('inicio', 'sin_servicio', ['el de 500 megas está bien lento', 'solo me llegan veinte megas', 'tengo el de 500 megas y no tengo internet']);
+  says('pedir_codigo', 'ayuda', ['¿cuál es mi código?', '¿cuál es mi número de cliente?']);
+});
+
 describe('terminar', () => {
   says('algo_mas', 'no', ['no', 'no, señorita', 'no, así está bien', 'nada', 'no, ya no']);
   says('algo_mas', 'adios', ['no gracias, eso es todo', 'nada más', 'nada más, gracias', 'ya me voy', 'eso sería todo, mi amor']);

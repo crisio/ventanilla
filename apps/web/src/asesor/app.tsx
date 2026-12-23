@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { IS_LOCAL } from '../lib/config.ts';
-import { Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
+import { Alert, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
 import { Logo, Wordmark } from '../ui/logo.tsx';
 import { Access } from './access.tsx';
 import { Admin, pendingCount, refreshPending } from './admin.tsx';
@@ -12,6 +12,7 @@ import type { Desk } from './desk.ts';
 import { Elsewhere, Leave } from './enlace.tsx';
 import { Floor, useAnswerKey } from './floor.tsx';
 import { Mirror } from './mirror.tsx';
+import { Fibers } from './scene.tsx';
 import { invite, leave, session, settle, start, takeBack, takeInvite, type Session } from './session.ts';
 
 export function App() {
@@ -74,6 +75,7 @@ function Console({ s }: { s: Session }) {
       {live ? <CallScreen desk={desk} live={live} /> : (
         <div class="oficina">
           <Bar s={s} />
+          <NetStrip desk={desk} />
           {desk.ready.value ? <Floor desk={desk} /> : <Mirror desk={desk} />}
         </div>
       )}
@@ -91,7 +93,7 @@ function Bar({ s }: { s: Session }) {
   const drawer = s.role === 'supervisor' ? 'Administrar' : 'Pendientes';
   return (
     <header class="barra">
-      <Wordmark size={30} />
+      <Wordmark alto={30} />
       {desk.ready.value && (
         <div class="turno" role="radiogroup" aria-label="Su disponibilidad">
           <button type="button" role="radio" aria-checked={on} onClick={() => desk.setAvailable(true)}>Disponible</button>
@@ -100,7 +102,7 @@ function Bar({ s }: { s: Session }) {
       )}
       {desk.simulated.value && <p class="barra-demo">Demostración, cobros simulados</p>}
       <div class="barra-fin">
-        <button type="button" class="boton boton-texto" aria-label={bell} title={bell} onClick={() => { ringOn.value = !ringOn.value; if (ringOn.value) chime(); }}>
+        <button type="button" class="boton boton-texto barra-timbre" aria-label={bell} title={bell} onClick={() => { ringOn.value = !ringOn.value; if (ringOn.value) chime(); }}>
           {ringOn.value ? <Volume /> : <VolumeOff />}<span>{bell}</span>
         </button>
         {!IS_LOCAL && (
@@ -108,7 +110,7 @@ function Bar({ s }: { s: Session }) {
             <Settings /><span>{drawer}</span>{n > 0 && <b class="cuenta-n">{n}</b>}
           </button>
         )}
-        <p class="barra-quien"><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
+        <p class="barra-quien" data-disponible={desk.ready.value && on ? '' : undefined}><i aria-hidden="true">{initials(desk.operator.name)}</i><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
         <Leave s={s} />
       </div>
       {admin.value && <Admin s={s} onClose={() => { admin.value = false; }} />}
@@ -116,21 +118,23 @@ function Bar({ s }: { s: Session }) {
   );
 }
 
+const initials = (name: string): string => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('');
+
 function Replaced() {
   return (
     <main class="reemplazo">
-      <Logo size={96} />
-      <h1>Esta cuenta se abrió en otra ventana o en otro equipo</h1>
+      <Fibers tone="suave" />
+      <Logo alto={72} />
+      <h1>Esta cuenta se abrió <span class="tono">en otra ventana o en otro equipo</span></h1>
       <p>Solo se atiende desde un lugar a la vez. Puede cerrar esta ventana, o seguir trabajando aquí.</p>
       <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir aquí</button>
     </main>
   );
 }
 
-function Messages({ desk }: { desk: Desk }) {
-  const n = desk.notice.value;
+/** Al abrir, «conectando» dura un instante: no hace falta asustar a nadie. */
+function useOffline(desk: Desk): boolean {
   const s = desk.status.value;
-  // Al abrir, "conectando" dura un instante: no hace falta asustar a nadie.
   const slow = useSignal(false);
   useEffect(() => {
     slow.value = false;
@@ -138,16 +142,29 @@ function Messages({ desk }: { desk: Desk }) {
     const t = setTimeout(() => { slow.value = true; }, 2500);
     return () => clearTimeout(t);
   }, [s]);
+  return s === 'sin_conexion' || slow.value;
+}
+
+const NetWords = ({ desk }: { desk: Desk }) => (
+  <>{desk.status.value === 'sin_conexion' ? <WifiOff /> : <Spinner />}<span><b>Sin conexión con el servidor.</b> Reintentando; {desk.live.value ? 'la videollamada puede seguir mientras tanto.' : 'no le llegarán llamadas hasta que vuelva.'}</span></>
+);
+
+/** En la sala va arriba, a todo el ancho: abajo taparía los tótems. */
+function NetStrip({ desk }: { desk: Desk }) {
+  const offline = useOffline(desk);
+  return <div role="status">{offline && <p class="franja-red"><NetWords desk={desk} /></p>}</div>;
+}
+
+function Messages({ desk }: { desk: Desk }) {
+  const n = desk.notice.value;
+  const offline = useOffline(desk);
+  const live = !!desk.live.value;
   return (
-    <div class={`mensajes ${desk.live.value ? 'mensajes-llamada' : ''}`}>
-      <div role="status">
-        {(s === 'sin_conexion' || slow.value) && (
-          <p class="mensaje mensaje-red">{s === 'sin_conexion' ? <WifiOff /> : <Spinner />}<span><b>Sin conexión con el servidor.</b> Reintentando; {desk.live.value ? 'la videollamada puede seguir mientras tanto.' : 'no le llegarán llamadas hasta que vuelva.'}</span></p>
-        )}
-      </div>
+    <div class={`mensajes ${live ? 'mensajes-llamada' : ''}`}>
+      <div role="status">{live && offline && <p class="mensaje mensaje-red"><NetWords desk={desk} /></p>}</div>
       <div role="alert">
         {n && (
-          <p key={n.id} class={`mensaje mensaje-${n.tone}`}><span>{n.text}</span><button type="button" class="mensaje-cerrar" aria-label="Cerrar mensaje" onClick={() => { desk.notice.value = null; }}><X /></button></p>
+          <p key={n.id} class={`mensaje mensaje-${n.tone}`}>{n.tone === 'error' && <Alert />}<span>{n.text}</span><button type="button" class="mensaje-cerrar" aria-label="Cerrar mensaje" onClick={() => { desk.notice.value = null; }}><X /></button></p>
         )}
       </div>
     </div>

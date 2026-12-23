@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { digitsFromSpeech, formatMoney, speakMoney, spellDigits, toWords, understand } from '../src/index.ts';
+import { aloud, digitsFromSpeech, formatMoney, megasFromSpeech, speakMoney, spellDigits, toWords, understand } from '../src/index.ts';
 
 describe('códigos dictados', () => {
   it.each([
@@ -24,6 +24,31 @@ describe('códigos dictados', () => {
   });
 });
 
+describe('los megas de un plan no son un código', () => {
+  it.each([
+    ['¿cuánto cuesta el de 500 megas?', 500, ''],
+    ['¿cuánto cuesta el de quinientos megas?', 500, ''],
+    ['quiero el plan de mil megas', 1000, ''],
+    ['el de 1,000 megas', 1000, ''],
+    ['doscientos cincuenta megas', 250, ''],
+    ['250Mbps', 250, ''],
+    ['un giga', 1000, ''],
+    ['¿y el de novecientos?', 900, ''],
+    ['el plan 500', 500, ''],
+    // Lo demás que diga sigue contando.
+    ['es el mil dos, tengo quinientos megas', 500, '1002'],
+    ['mi código es 1002 y tengo el de 500 megas', 500, '1002'],
+    ['mi código es 1000', null, '1000'],
+    ['es el mil', null, '1000'],
+    ['es el de mil dos', null, '1002'],
+    ['el plan mil dos', null, '1002'],
+    ['el recibo de mil quinientos lempiras', null, '1500'],
+    ['el de mil quinientos lempiras', null, '1500'],
+  ])('%s → %s megas y "%s"', (said, megas, digits) => {
+    expect([megasFromSpeech(said), digitsFromSpeech(said)]).toEqual([megas, digits]);
+  });
+});
+
 describe('dinero', () => {
   it('se escribe y se pronuncia bien', () => {
     expect(formatMoney(89900)).toBe('L 899.00');
@@ -32,6 +57,12 @@ describe('dinero', () => {
     expect(speakMoney(100)).toBe('un lempira');
     expect(speakMoney(2100)).toBe('veintiún lempiras');
     expect(speakMoney(119950)).toBe('mil ciento noventa y nueve lempiras con cincuenta centavos');
+  });
+  it('lee en voz alta las siglas, los precios y la velocidad', () => {
+    expect(aloud('El de 500 Mbps vale L 999.99 en asi.hn. Soy de ASI Network.')).toBe('El de 500 megas vale novecientos noventa y nueve lempiras con noventa y nueve centavos en así punto hache ene. Soy de Así Network.');
+    expect(aloud('«Listo», son L 1,200 o L 60.')).toBe('Listo, son mil doscientos lempiras o sesenta lempiras.');
+    expect(aloud('El WhatsApp de ayuda es el 9910-9900.')).toBe('El WhatsApp de ayuda es el nueve, nueve, uno, cero. nueve, nueve, cero, cero.');
+    expect(aloud('Disney+ Premium y la IP pública')).toBe('Disney plus Premium y la i pe pública');
     expect(toWords(31_000)).toBe('treinta y un mil');
     expect(spellDigits('1002')).toBe('uno, cero, cero, dos');
   });

@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Alert, Hangup, Mic, MicOff, Shield, Video, VideoOff, Volume } from '../ui/icons.tsx';
 import { AccountPanel } from './account.tsx';
 import { SelfView, Spinner, useNow } from './bits.tsx';
+import { Fibers } from './scene.tsx';
 import type { Desk, LiveCall } from './desk.ts';
 import { IncomingStrip } from './floor.tsx';
 import { mediaHelp } from './mirror.tsx';
@@ -44,7 +45,7 @@ export function CallScreen({ desk, live }: { desk: Desk; live: LiveCall }) {
       <Guidebook desk={desk} live={live} />
       <section class="ventana" aria-label="Cliente">
         <CustomerWindow desk={desk} live={live} />
-        <div class="alfeizar">
+        <div class="controles">
           {confirming.value ? (
             <HangupConfirm desk={desk} onStay={() => { confirming.value = false; }} onLeave={hangUp} />
           ) : (
@@ -69,7 +70,7 @@ function HangupConfirm({ desk, onStay, onLeave }: { desk: Desk; onStay(): void; 
   const card = desk.payment.value?.state === 'procesando';
   return (
     <div class="confirmar" role="alertdialog" aria-label="Hay un cobro en curso">
-      <p>{card ? 'La tarjeta ya está puesta. Espere el resultado antes de colgar.' : 'Si cuelga ahora, el lector se apaga y no se cobra.'}</p>
+      <p>{card ? 'Ya puso la tarjeta. Espere el resultado.' : 'Si cuelga, el lector se apaga y no se cobra.'}</p>
       <button type="button" class="mando" ref={(b) => b?.focus()} onClick={onStay}>Seguir en la llamada</button>
       <button type="button" class="mando mando-colgar" onClick={onLeave}>Colgar de todos modos</button>
     </div>
@@ -101,7 +102,8 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
   const name = desk.account.value ? firstName(desk.account.value.name) : null;
   const cover = !media.video && paying ? (
     <div class="cortina cortina-privada">
-      <Shield size={64} />
+      <Fibers />
+      <span class="cortina-escudo"><Shield size={56} /></span>
       <h2>Video en pausa para proteger la clave</h2>
       <p>{name ? `${name} está` : 'El cliente está'} usando el lector. Nadie puede ver lo que marca, tampoco usted.</p>
       <p>Al cliente sí le llegan su cara y su voz. Siga mirando a la cámara y háblele con calma.</p>
@@ -121,13 +123,13 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
   ) : null;
 
   return (
-    <div class="arco">
+    <div class="cliente">
       <video ref={ref} autoplay playsinline disablePictureInPicture onPlaying={(e) => { if (e.currentTarget.videoWidth) drawn.value = true; }} onResize={(e) => { if (e.currentTarget.videoWidth) drawn.value = true; }} />
       {cover}
-      {!cover && (state === 'inestable' || state === 'perdida') && <p class="arco-aviso" role="status"><Spinner /> {state === 'perdida' ? 'Se perdió la señal; intentando volver' : 'La señal va y viene'}</p>}
-      {!media.audio && !cover && <p class="arco-aviso" role="status"><MicOff size={20} /> El tótem no está enviando sonido</p>}
+      {!cover && (state === 'inestable' || state === 'perdida') && <p class="cliente-aviso" role="status"><Spinner /> {state === 'perdida' ? 'Se perdió la señal; intentando volver' : 'La señal va y viene'}</p>}
+      {!media.audio && !cover && <p class="cliente-aviso" role="status"><MicOff size={20} /> El tótem no está enviando sonido</p>}
       {silent.value && (
-        <button type="button" class="boton boton-principal arco-sonido" onClick={() => void ref.current?.play().then(() => { silent.value = false; })}><Volume /> Escuchar al cliente</button>
+        <button type="button" class="boton boton-principal cliente-sonido" onClick={() => void ref.current?.play().then(() => { silent.value = false; })}><Volume /> Escuchar al cliente</button>
       )}
     </div>
   );
@@ -135,8 +137,55 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
 
 /* ───────── a la izquierda: qué decir y qué ya se sabe ───────── */
 
-/** Lo último que dijo es lo que más importa. Estable a propósito: solo corre al aparecer. */
-const toEnd = (el: HTMLElement | null): void => { if (el) el.scrollTop = el.scrollHeight; };
+/** Lo que tapa el difuminado de arriba; en asesor.css es lo mismo que separa un mensaje de otro. */
+const FADE = 12;
+
+/**
+ * Lo último que dijo es lo que más importa: queda a la vista aunque un aviso le quite espacio.
+ * Arriba siempre empieza un mensaje entero; medio renglón asomado parece una letra encimada.
+ */
+function History({ brief }: { brief: LiveCall['brief'] }) {
+  const box = useRef<HTMLOListElement>(null);
+  const above = useSignal(false);
+  const cramped = useSignal(false);
+  const look = () => { above.value = (box.current?.scrollTop ?? 0) > 1; };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const size = new ResizeObserver(() => {
+      el.style.paddingBottom = '0';
+      const end = el.scrollHeight - el.clientHeight;
+      if (end > 0) {
+        const items = [...el.children] as HTMLElement[];
+        const from = (items.find((li) => li.offsetTop - FADE >= end) ?? items.at(-1)!).offsetTop - FADE;
+        el.style.paddingBottom = `${Math.max(0, from - end)}px`;
+        el.scrollTop = from;
+      }
+      // Con dos avisos en una pantalla baja no queda lugar ni para un mensaje: mejor nada que un título sin lista.
+      cramped.value = el.clientHeight < 40;
+      look();
+    });
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
+
+  const said = brief.transcript;
+  return (
+    <div class="apuntador-historia" data-sin-lugar={cramped.value ? '' : undefined}>
+      <div class="historia-titulo">
+        <h2>{said.length ? 'Lo que ya habló con Lucía' : goalWords(brief.goal)}</h2>
+        {above.value && <button type="button" onClick={() => box.current?.scrollTo({ top: 0, behavior: 'smooth' })}>Ver todo</button>}
+      </div>
+      {said.length ? (
+        <ol tabIndex={0} aria-label="Conversación con Lucía" ref={box} onScroll={look}>
+          {said.map((l, i) => (
+            <li key={i} class={`dijo-${l.who}`}><span class="oculto">{l.who === 'cliente' ? 'Cliente:' : 'Lucía:'}</span>{l.text.replace(/\bL (?=\d)/g, 'L\u00a0')}</li>
+          ))}
+        </ol>
+      ) : <p>No alcanzó a contarle nada a Lucía.</p>}
+    </div>
+  );
+}
 
 function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
   const { brief, call } = live;
@@ -158,16 +207,7 @@ function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
         <h2>{paying || other ? 'Puede decirle' : 'Para empezar'}</h2>
         <p key={line}>{line}</p>
       </div>
-      <div class="apuntador-historia">
-        <h2>{brief.transcript.length ? 'Lo que ya habló con Lucía' : goalWords(brief.goal)}</h2>
-        {brief.transcript.length ? (
-          <ol tabIndex={0} aria-label="Conversación con Lucía" ref={toEnd}>
-            {brief.transcript.map((l, i) => (
-              <li key={i} class={`dijo-${l.who}`}><span class="oculto">{l.who === 'cliente' ? 'Cliente:' : 'Lucía:'}</span>{l.text.replace(/\bL (?=\d)/g, 'L\u00a0')}</li>
-            ))}
-          </ol>
-        ) : <p>No alcanzó a contarle nada a Lucía.</p>}
-      </div>
+      <History brief={brief} />
       <IncomingStrip desk={desk} />
       <div class="apuntador-usted">
         <SelfView stream={call.camOn.value ? m.stream : null} guide>
