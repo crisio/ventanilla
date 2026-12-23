@@ -2,16 +2,17 @@
  * Una persona filmada, en el lugar de Lucía en 3D. Reproduce las tomas de su paquete,
  * las une sin que se note y le pone encima la boca que corresponde a lo que dice.
  */
-import type { Box, ClipId, HumanPack } from '@ventanilla/core';
+import type { ClipId, HumanPack } from '@ventanilla/core';
 import { approach, clamp, smooth, Spring } from '../avatar/motion.ts';
 import { type MouthFrame, Speech } from '../avatar/speech.ts';
 import type { AvatarGesture, AvatarMood, AvatarStage, SpeakInput } from '../avatar/types.ts';
-import { VISEME_COUNT, type VisemeTimeline } from '../avatar/visemes-es.ts';
+import { VISEME_COUNT } from '../avatar/visemes-es.ts';
 import { IDENTITY } from './affine.ts';
 import { Director, JOIN, type Moment } from './director.ts';
 import type { HumanSource } from './find.ts';
 import { gainOf, Painter, type Picture, type Plate, thumb } from './gl.ts';
 import { Lips } from './lips.ts';
+import { canvasSize, EYES, heightFor, LEAD, lightAt, sooner, viewFor } from './view.ts';
 
 /** Con esto basta para empezar a atender; lo demás llega mientras tanto. */
 const FIRST: readonly ClipId[] = ['reposo', 'escucha', 'habla'];
@@ -19,63 +20,10 @@ const FIRST: readonly ClipId[] = ['reposo', 'escucha', 'habla'];
 const STILL: readonly ClipId[] = ['reposo', 'reposo2', 'escucha'];
 /** La que se ve, la que se va o viene, y dos listas. Cada una ocupa un decodificador. */
 const REELS = 4;
-/** La pantalla del tótem. Más pixeles que esto no agregan nada: la toma es de 720. */
-const MAX_HEIGHT = 1920;
 /** Sin un cuadro nuevo en este tiempo, la toma se trabó y hay que poner otra. */
 const STUCK = 2.5;
-/** La boca escogida tarda un paso en verse entera y la pantalla un cuadro en mostrarla: se le pide antes. */
-const LEAD = 0.05;
-
-/** Altura de los ojos desde el borde de arriba (0–1): la misma que Lucía en 3D. */
-const EYES = { medium: 0.385, close: 0.4 } as const;
-
-/** Alto visible, en píxeles del video. La toma siempre cubre la pantalla entera. */
-export function heightFor(p: HumanPack, aspect: number, framing: keyof typeof EYES): number {
-  const eyes = EYES[framing];
-  // Un pelo menos que el máximo: al seguir a la persona no se debe asomar el borde.
-  const most = 0.985 * Math.min(p.height, p.width / aspect, p.eyes[1] / eyes, (p.height - p.eyes[1]) / (1 - eyes));
-  return framing === 'medium' ? most : Math.min(most, Math.max(p.face[3] / 0.42, (p.face[2] * 1.2) / aspect));
-}
-
-export function viewFor(p: HumanPack, aspect: number, height: number, eyes: number): Box {
-  const width = height * aspect;
-  return [
-    clamp(p.eyes[0] - width / 2, 0, Math.max(0, p.width - width)),
-    clamp(p.eyes[1] - eyes * height, 0, Math.max(0, p.height - height)),
-    width,
-    height,
-  ];
-}
-
-/** La hora se nota en la luz, pero la piel sigue siendo piel: cara y orillas, por separado. */
-const HOURS: [hour: number, near: number[], far: number[]][] = [
-  [0, [0.95, 0.91, 0.89], [0.62, 0.68, 0.84]],
-  [4.8, [0.95, 0.91, 0.89], [0.62, 0.68, 0.84]],
-  [6.4, [1.02, 0.98, 0.94], [0.95, 0.9, 0.88]],
-  [8.5, [1, 1, 1], [1, 1, 1]],
-  [16, [1, 1, 1], [1, 1, 1]],
-  [17.8, [1.04, 0.985, 0.92], [0.98, 0.9, 0.84]],
-  [19.2, [0.98, 0.93, 0.9], [0.76, 0.74, 0.84]],
-  [21, [0.95, 0.91, 0.89], [0.62, 0.68, 0.84]],
-  [24, [0.95, 0.91, 0.89], [0.62, 0.68, 0.84]],
-];
-/** Seis números: el tinte de la cara y el de las orillas. */
-export function lightAt(hour: number): number[] {
-  const h = ((hour % 24) + 24) % 24;
-  const i = HOURS.findIndex(([at]) => at > h);
-  const [a, b] = [HOURS[i - 1]!, HOURS[i]!];
-  const t = (h - a[0]) / (b[0] - a[0]);
-  const to = [...b[1], ...b[2]];
-  return [...a[1], ...a[2]].map((v, k) => v + (to[k]! - v) * t);
-}
 
 const PLAIN = [1, 1, 1] as const;
-
-/** Los mismos sonidos, un poco antes. Lo que dura la frase no cambia. */
-export function sooner(tl: VisemeTimeline, by: number): VisemeTimeline {
-  const move = <T extends { start: number; end: number }>(x: T): T => ({ ...x, start: x.start - by, end: x.end - by });
-  return { ...tl, events: tl.events.map(move), pauses: tl.pauses.map(move) };
-}
 
 /** Un reproductor con su textura. Imagen y cabeza se actualizan juntas, en el mismo cuadro. */
 class Reel {
@@ -161,7 +109,6 @@ class Reel {
 
 export class HumanStage implements AvatarStage {
   private readonly abort = new AbortController();
-  private readonly pack: HumanPack;
   private el: HTMLElement | null = null;
   private painter: Painter | null = null;
   private poster: Plate | null = null;
@@ -203,9 +150,8 @@ export class HumanStage implements AvatarStage {
   private last = 0;
   private readonly calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
-  constructor(private readonly human: HumanSource) {
-    this.pack = human.pack;
-    this.lips = human.pack.mouth && new Lips(human.pack.mouth);
+  constructor(private readonly human: HumanSource, private readonly pack: HumanPack) {
+    this.lips = pack.mouth && new Lips(pack.mouth);
   }
 
   private get calm(): boolean {
@@ -361,9 +307,7 @@ export class HumanStage implements AvatarStage {
   resize(): void {
     const { el, painter } = this;
     if (!el || !painter || !el.clientWidth || !el.clientHeight) return;
-    const scale = Math.min(window.devicePixelRatio || 1, MAX_HEIGHT / el.clientHeight);
-    const w = Math.max(1, Math.round(el.clientWidth * scale));
-    const h = Math.max(1, Math.round(el.clientHeight * scale));
+    const [w, h] = canvasSize(el);
     const { canvas } = painter;
     if (canvas.width === w && canvas.height === h && this.tall.value) return;
     canvas.width = w;

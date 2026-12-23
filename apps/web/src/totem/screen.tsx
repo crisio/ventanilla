@@ -70,7 +70,7 @@ function AvatarHost({ k }: { k: Kiosk }) {
     ro.observe(host);
 
     const put = async (human: Human | null): Promise<void> => {
-      const { createAvatarStage } = await import('../avatar/index.ts');
+      const [{ createAvatarStage }, { crownAt }] = await Promise.all([import('../avatar/index.ts'), import('../humano/view.ts')]);
       const next = await createAvatarStage(human);
       try {
         if (gone) return;
@@ -87,6 +87,7 @@ function AvatarHost({ k }: { k: Kiosk }) {
         stage?.dispose();
         stage = next;
         shown = human?.key ?? '3d';
+        if (human) host.parentElement?.style.setProperty('--coronilla', String(crownAt(human.pack, host.clientWidth / host.clientHeight || 9 / 16)));
         next.resize();
         next.setFraming('medium');
         k.stage.value = next;
@@ -108,7 +109,7 @@ function AvatarHost({ k }: { k: Kiosk }) {
           return await put(pick);
         } catch (e) {
           if (gone) return;
-          console.warn('[avatar] falló el rostro filmado; atiende Lucía en 3D', e);
+          console.warn('[avatar] falló el rostro realista; atiende Lucía en 3D', e);
         }
       }
       setWho('3d');

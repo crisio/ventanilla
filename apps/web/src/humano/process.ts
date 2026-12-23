@@ -5,6 +5,7 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import { type Affine, type Box, type ClipId, FRAME, type HumanClip, type HumanMouth, type HumanPack, shotOf } from '@ventanilla/core';
 import { apply, headAt, IDENTITY, invert, mix, type Point } from './affine.ts';
+import { OVAL } from './mesh-face.ts';
 import {
   chooseMouths, closeLoop, distance, fitHead, type HeadFit, type Lips, lipShapes, measureLips, type Point3, quantile, smoothTrack,
 } from './shape.ts';
@@ -51,8 +52,6 @@ interface Take {
   samples: Sample[];
 }
 
-/** Contorno de la cara. */
-const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 /** Quijada, de oreja a oreja por debajo de la boca. */
 const JAW = [397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172];
 /** Piel alrededor de la boca que casi no se mueve: ahí se compara el color. */
@@ -223,6 +222,12 @@ export class Studio {
   }
 
   /** Las caras de lo que haya en la hoja, de la más grande a la más chica. */
+  /** Todas las caras de una imagen, la más grande primero. `draw` la pone en un cuadro de 720 × 1280. */
+  facesIn(draw: (ctx: CanvasRenderingContext2D) => void): Point3[][] {
+    draw(this.page.ctx);
+    return this.look();
+  }
+
   private look(): Point3[][] {
     return this.model.detect(this.page.el).faceLandmarks
       .map((f) => f.map((p) => [p.x * W, p.y * H, p.z * W] as Point3))
@@ -356,7 +361,7 @@ function edges({ data, width, height }: ImageData): number {
 type Tone = readonly [number, number, number];
 
 /** Color medio de la piel en cada punto. */
-function tones({ data, width }: ImageData, spots: readonly Point[], k: number): Tone[] {
+export function tones({ data, width }: ImageData, spots: readonly Point[], k: number): Tone[] {
   const r = Math.round(3 * k);
   return spots.map(([x, y]) => {
     const sum = [0, 0, 0];
@@ -367,9 +372,9 @@ function tones({ data, width }: ImageData, spots: readonly Point[], k: number): 
 }
 
 /** Por cuánto multiplicar cada canal para que la piel sea la del retrato. Un punto raro no manda. */
-const toneGain = (now: Tone[], want: Tone[]): number[] => [0, 1, 2].map((c) => quantile(now.map((t, i) => want[i]![c]! / Math.max(1, t[c]!)), 0.5));
+export const toneGain = (now: Tone[], want: Tone[]): number[] => [0, 1, 2].map((c) => quantile(now.map((t, i) => want[i]![c]! / Math.max(1, t[c]!)), 0.5));
 
-function paint({ data }: ImageData, gain: number[]): void {
+export function paint({ data }: ImageData, gain: number[]): void {
   for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) data[i + c] = data[i + c]! * gain[c]!;
 }
 
@@ -397,7 +402,7 @@ function changed(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
   return quantile(Array.from({ length: a.length / 4 }, (_, i) => mean([0, 1, 2].map((c) => Math.abs(b[i * 4 + c]! - a[i * 4 + c]! - shift[c]!)))), 0.95);
 }
 
-function canvas(width: number, height: number): { el: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+export function canvas(width: number, height: number): { el: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const el = document.createElement('canvas');
   el.width = width;
   el.height = height;
@@ -406,7 +411,7 @@ function canvas(width: number, height: number): { el: HTMLCanvasElement; ctx: Ca
   return { el, ctx };
 }
 
-const toWebp = (el: HTMLCanvasElement, quality: number): Promise<Blob> =>
+export const toWebp = (el: HTMLCanvasElement, quality: number): Promise<Blob> =>
   new Promise((ok, bad) => el.toBlob((b) => (b?.type === 'image/webp' ? ok(b) : bad(new Error('Este navegador no guarda imágenes WebP: use Chrome.'))), 'image/webp', quality));
 
 function event(el: HTMLVideoElement, name: string, signal?: AbortSignal): Promise<void> {
@@ -426,13 +431,13 @@ function event(el: HTMLVideoElement, name: string, signal?: AbortSignal): Promis
   });
 }
 
-function boxOf(points: readonly (readonly number[])[]): Box {
+export function boxOf(points: readonly (readonly number[])[]): Box {
   const [xs, ys] = [points.map((p) => p[0]!), points.map((p) => p[1]!)];
   const [l, t] = [Math.min(...xs), Math.min(...ys)];
   return [Math.round(l), Math.round(t), Math.round(Math.max(...xs) - l), Math.round(Math.max(...ys) - t)];
 }
 
 const extension = (b: Blob): string => (b.type.includes('mp4') ? 'mp4' : 'webm');
-const mean = (v: number[]): number => v.reduce((s, x) => s + x, 0) / v.length;
-const round = (x: number, digits: number): number => Number(x.toFixed(digits));
+export const mean = (v: number[]): number => v.reduce((s, x) => s + x, 0) / v.length;
+export const round = (x: number, digits: number): number => Number(x.toFixed(digits));
 const tidy = (m: Affine): number[] => m.map((v, i) => round(v, i < 4 ? 5 : 2));

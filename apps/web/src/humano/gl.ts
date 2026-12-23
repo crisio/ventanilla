@@ -159,12 +159,12 @@ void main() {
 }`;
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
-interface Program {
+export interface Program {
   id: WebGLProgram;
   at: Uniforms;
 }
 
-function build(gl: WebGL2RenderingContext, vs: string, fs: string): Program {
+export function build(gl: WebGL2RenderingContext, vs: string, fs: string): Program {
   const id = gl.createProgram()!;
   for (const [type, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
     const s = gl.createShader(type)!;

@@ -61,7 +61,7 @@ export function LiveView({ t, pack, stage }: { t: Taller; pack: Signal<HumanPack
     void (async () => {
       const [{ HumanStage }, p] = await Promise.all([import('../humano/stage.ts'), t.pack()]);
       if (gone) return;
-      const s: AvatarStage = new HumanStage({ pack: p, load: t.load });
+      const s: AvatarStage = new HumanStage({ pack: p, load: t.load }, p);
       made = s;
       await s.mount(el.current!, (r) => { ratio.value = r; });
       if (gone) return;

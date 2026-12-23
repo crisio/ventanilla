@@ -168,9 +168,9 @@ body {
 .avatar[data-lista='true'] img {
   opacity: 0;
 }
-/* Un rostro filmado trae su propia pared: llena la ventana y nunca se le asoma la orilla. */
+/* Un rostro realista trae su propia pared: llena la ventana y nunca se le asoma la orilla. Se sube hasta su coronilla. */
 .avatar[data-quien='humano'] {
-  transform: translateY(max((100cqh - var(--mostrador)) * 0.12 - 26cqh, -1 * var(--mostrador)));
+  transform: translateY(max((100cqh - var(--mostrador)) * 0.08 - var(--coronilla, 0.2) * 100cqh, -1 * var(--mostrador)));
 }
 [data-fase='reposo'] .avatar[data-quien='humano'] {
   transform: none;

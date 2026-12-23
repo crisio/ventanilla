@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { apply, compose, IDENTITY, invert, mix } from './affine.ts';
 import { textToVisemes } from '../avatar/visemes-es.ts';
 import { gainOf, reachOf } from './gl.ts';
-import { heightFor, lightAt, sooner, viewFor } from './stage.ts';
+import { heightFor, lightAt, sooner, viewFor } from './view.ts';
 
 const PACK: HumanPack = {
   v: 1, id: 'prueba', name: 'Prueba', width: 720, height: 1280, fps: 24, poster: 'retrato.webp', eyes: [352, 452], face: [250, 330, 220, 320],

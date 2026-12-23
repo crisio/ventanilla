@@ -122,7 +122,8 @@ export const isShotId = (v: unknown): v is ShotId => (SHOTS as readonly unknown[
 export const FRAME = { width: 720, height: 1280, aspect: '9:16', eyes: 0.36 } as const;
 
 const noun = (p: Persona): string => (p.gender === 'mujer' ? 'woman' : 'man');
-const inHis = (p: Persona, text: string): string =>
+/** Las recetas están escritas en femenino. */
+export const inHis = (p: Persona, text: string): string =>
   p.gender === 'mujer' ? text : text.replace(/\bShe\b/g, 'He').replace(/\bshe\b/g, 'he').replace(/\bHer\b/g, 'His').replace(/\bin front of her\b/g, 'in front of him').replace(/\bher\b/g, 'his');
 
 export function portraitPrompt(p: Persona): string {

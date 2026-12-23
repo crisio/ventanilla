@@ -1,10 +1,11 @@
 /**
- * El tótem con un rostro filmado, en un navegador real:
+ * El tótem con un rostro realista, de fotos o filmado, en un navegador real:
  *   el rostro   → aparece, respira, mueve los labios al hablar y los descansa al callar;
  *   sin three   → nada de Lucía en 3D se descarga si no hace falta;
  *   paquete roto → atiende Lucía en 3D y la conversación sigue.
  *
- *   HUMANO=carpeta node e2e/humano.mjs   carpeta con humano.json y sus archivos
+ *   node e2e/humano.mjs                  con la Lucía de fotos que trae el sitio
+ *   HUMANO=carpeta node e2e/humano.mjs   con otro paquete: humano.json y sus archivos
  *   E2E_URL=http://…                    prueba contra algo que ya está corriendo
  *   CAPTURAS=carpeta                    guarda una imagen de cada paso
  */
@@ -23,12 +24,13 @@ try {
   console.error('Falta Playwright: npm i -D playwright && npx playwright install chromium');
   process.exit(2);
 }
-const folder = process.env.HUMANO && resolve(process.env.HUMANO);
-if (!folder || !existsSync(join(folder, 'humano.json'))) {
-  console.error('Diga dónde está el paquete: HUMANO=carpeta-con-humano.json node e2e/humano.mjs');
+const folder = resolve(process.env.HUMANO ?? join(web, 'public/humanos/lucia'));
+if (!existsSync(join(folder, 'humano.json'))) {
+  console.error(`No hay un humano.json en ${folder}.`);
   process.exit(2);
 }
 const pack = JSON.parse(readFileSync(join(folder, 'humano.json'), 'utf8'));
+const photos = pack.v === 2;
 
 const shots = process.env.CAPTURAS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -110,12 +112,18 @@ const changed = (a, b, box, slack = 0) =>
     return best;
   }, [a.toString('base64'), b.toString('base64'), box.map(Math.round), slack]);
 
+/** En el de fotos no hay caja de la boca: sale de los puntos de los labios y la barbilla. */
+function lipsBox() {
+  const at = (i) => pack.points.slice(i * 3, i * 3 + 2);
+  const [[left], [right], [, top], [, chin]] = [61, 291, 2, 152].map(at);
+  return [left, top, right - left, chin - top];
+}
 /** Dónde quedan los labios en pantalla, con la misma cuenta de `heightFor`. */
 async function mouthOnScreen(p) {
   const box = await p.locator('.avatar-3d canvas').boundingBox();
   const tall = 0.985 * Math.min(pack.height, (pack.width * box.height) / box.width, pack.eyes[1] / 0.385, (pack.height - pack.eyes[1]) / 0.615);
   const k = box.height / tall;
-  const [x, y, w, h] = pack.mouth.box;
+  const [x, y, w, h] = photos ? lipsBox() : pack.mouth.box;
   return [box.x + box.width / 2 + (x + w * 0.2 - pack.eyes[0]) * k, box.y + 0.385 * box.height + (y + h * 0.15 - pack.eyes[1]) * k, w * 0.6 * k, h * 0.5 * k];
 }
 /** Cuánto cambian los labios de una captura a la otra: la mediana de varias parejas. */
@@ -131,8 +139,8 @@ async function lips(p, pairs) {
   return out.sort((a, b) => a - b)[Math.floor(pairs / 2)];
 }
 
-async function filmed() {
-  console.log('Con un rostro filmado');
+async function real() {
+  console.log(photos ? 'Con un rostro de fotos' : 'Con un rostro filmado');
   const { ctx, p, files } = await open('prueba', 'rostro');
   await p.locator('.avatar[data-quien="humano"] canvas').waitFor();
   await p.locator('.avatar[data-lista="true"]').waitFor();
@@ -162,14 +170,14 @@ async function filmed() {
     if (/lucia\.(glb|webp)|lucia-poster/.test(r.url())) heavy.push(r.url());
     if (r.request().resourceType() === 'script' && /THREE\.|WebGLRenderer/.test(await r.text().catch(() => ''))) heavy.push(r.url());
   }
-  assert.deepEqual(heavy, [], 'con un rostro filmado no se descarga nada de Lucía en 3D');
+  assert.deepEqual(heavy, [], 'con un rostro realista no se descarga nada de Lucía en 3D');
   step('no se descargó three.js ni el modelo');
   await ctx.close();
 }
 
 async function broken() {
   console.log('Con un paquete roto');
-  const { ctx, p } = await open('roto', 'paquete roto', [pack.clips.reposo.file]);
+  const { ctx, p } = await open('roto', 'paquete roto', [photos ? pack.photos.a.file : pack.clips.reposo.file]);
   await p.locator('.avatar[data-quien="3d"]').waitFor();
   await p.locator('.invitacion').click();
   await p.locator('.subtitulo', { hasText: /ayudar/ }).waitFor();
@@ -183,10 +191,10 @@ async function broken() {
 
 let failed = false;
 try {
-  await filmed();
+  await real();
   await broken();
   assert.deepEqual(problems, [], 'errores en la consola del navegador');
-  console.log('\nEl rostro filmado funciona.');
+  console.log('\nEl rostro realista funciona.');
 } catch (e) {
   failed = true;
   console.error('\nFALLÓ:', e.message);

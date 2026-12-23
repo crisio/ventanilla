@@ -12,11 +12,12 @@ export async function chooseAvatar(token: string | null): Promise<'fijo' | '3d' 
   return (await findHuman(token)) ?? '3d';
 }
 
-/** Cada avatar se descarga solo si toca: con un rostro filmado, three.js no llega ni a pedirse. */
+/** Cada avatar se descarga solo si toca: con un rostro realista, three.js no llega ni a pedirse. */
 export async function createAvatarStage(human: Human | null): Promise<AvatarStage> {
   if (human) {
-    const { HumanStage } = await import('../humano/stage.ts');
-    return new HumanStage(human);
+    const { pack } = human;
+    if (pack.v === 2) return new (await import('../humano/photo-stage.ts')).PhotoStage(human, pack);
+    return new (await import('../humano/stage.ts')).HumanStage(human, pack);
   }
   const { LuciaStage } = await import('./stage.ts');
   return new LuciaStage();
