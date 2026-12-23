@@ -73,25 +73,26 @@ Limite la ficha a su cuenta. Si el despliegue se queja de Workers AI, agregue *A
 
 Recomendado: **Workers Paid**, $5 al mes. Con el plan gratuito, la voz de Lucía alcanza para unas pocas visitas al día.
 
-### 3. TURN, para redes cerradas
+### 3. Secretos y variables
 
-En Cloudflare: *Realtime → TURN Server → Create*. Copie el identificador (*Turn Token ID*) y la llave (*API Token*); la llave se muestra una vez. Se escriben en la consola, en el paso 6. Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
-
-### 4. Secretos y variables
-
-En GitHub: *Settings → Secrets and variables → Actions*.
+En GitHub: *Settings → Secrets and variables → Actions*. Solo dos son obligatorios:
 
 | Secreto | Valor |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | La ficha del paso 2 |
-| `CLOUDFLARE_ACCOUNT_ID` | Panel de Cloudflare. Solo hace falta si la ficha ve varias cuentas. |
-| `AUTH_PEPPER` | 40 caracteres o más al azar: `openssl rand -hex 32`, o los que genere su gestor de contraseñas. **No lo cambie después:** nadie podría entrar. |
-| `SETUP_TOKEN` | Otro igual de largo, distinto. Se usa una vez, en el paso 6. |
+| `SETUP_TOKEN` | Una clave larga que usted inventa. Se usa una sola vez, en el paso 5; después no sirve para nada. |
+
+Los demás, solo si le hacen falta:
+
+| Secreto | Valor |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Solo si la ficha ve varias cuentas. Está en el panel de Cloudflare. |
+| `AUTH_PEPPER` | Protege las contraseñas. Si no la pone, el primer despliegue inventa una que solo conoce el Worker, y es lo recomendado. **No la agregue ni la cambie después:** nadie podría entrar. |
 
 | Variable | Valor |
 |---|---|
-| `API_URL` | La dirección que da el paso 5, sin `/` al final |
 | `COMPANY` | Su empresa, en JSON. Mientras no la ponga, sale la empresa de demostración. |
+| `API_URL` | Nada: el sitio encuentra solo la dirección del paso 4. Se usa si la API lleva dominio propio, o con el valor `demo` para que el sitio siga como demostración. |
 | `ALLOWED_ORIGINS` | Nada, salvo que el sitio viva en más de una dirección: `https://uno.hn,https://dos.hn`. Solo el dominio, sin lo que va después de la `/`. |
 | `PAGES_DOMAIN` | Solo con dominio propio: `totem.su-dominio.hn` |
 | `PAYMENTS_MODE` | Nada por ahora. `puente` cuando haya pinpad real; borrarla después no regresa a simulado. |
@@ -112,15 +113,19 @@ En GitHub: *Settings → Secrets and variables → Actions*.
 
 Lo que falte sale de la empresa de demostración, precios incluidos: ponga siempre `name`, `schedule` y `knowledge`. Si algo está mal escrito, el despliegue se detiene y sigue lo publicado. Los cambios entran al volver a correr *API*. Borrar la variable no quita su empresa; para volver a la de demostración, ponga `{}`.
 
-### 5. El servidor
+### 4. El servidor
 
-*Actions → API → Run workflow*. Crea la base, las tablas y el Worker; si la cuenta es nueva, también su subdominio, con el nombre de su usuario de GitHub. Marque *Cargar los clientes de demostración* si todavía no va a usar los suyos. Al terminar, el resumen muestra la dirección, algo como `https://ventanilla-api.<subdominio>.workers.dev`: póngala en la variable `API_URL` y vuelva a correr *Sitio web*.
+*Actions → API → Run workflow*. Crea la base, las tablas y el Worker; si la cuenta es nueva, también su subdominio, con el nombre de su usuario de GitHub. Marque *Cargar los clientes de demostración* si todavía no va a usar los suyos. Al terminar, *Sitio web* se vuelve a publicar solo, ya conectado. La dirección, algo como `https://ventanilla-api.<subdominio>.workers.dev`, queda en el resumen y en el entorno *servidor* del repositorio.
 
-### 6. La primera supervisora
+### 5. La primera supervisora
 
 Abra `/asesor/` en el sitio publicado. Mientras no exista nadie, pide el `SETUP_TOKEN`, su usuario y una contraseña. Hágalo de una vez: quien tenga ese valor y llegue primero se queda con el sistema. Los demás usuarios se crean desde *Administrar*.
 
-En *Administrar → Llaves* escriba la de TURN, del paso 3. Se comprueba con Cloudflare y queda cifrada en la bóveda: después nadie la puede volver a ver.
+### 6. TURN, para redes cerradas
+
+En Cloudflare: *Realtime → TURN Server → Create*. Sin cerrar esa página, copie el identificador (*Turn Token ID*) y la llave (*API Token*) en *Administrar → Llaves*. Se comprueba con Cloudflare y queda cifrada en la bóveda: después nadie la puede volver a ver, y no hay que guardarla en otra parte. Si se pierde, se crea otra.
+
+Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
 
 ### 7. El primer tótem
 
@@ -130,7 +135,7 @@ En `/asesor/`: *Administrar → Agregar un tótem*. En el equipo del tótem, abr
 
 Todavía no hay pantalla para cargarlos ni conexión con su sistema de cobro. Mientras tanto se cargan con SQL. No hay que instalar nada: en el panel de Cloudflare, *D1 → ventanilla → Console*, se pega y se ejecuta.
 
-Si en el paso 5 cargó los clientes de demostración, quítelos antes; si no, sus códigos (1002, 2045, 3310 y 4127) chocan con los de usted y siguen abriendo cuentas inventadas:
+Si en el paso 4 cargó los clientes de demostración, quítelos antes; si no, sus códigos (1002, 2045, 3310 y 4127) chocan con los de usted y siguen abriendo cuentas inventadas:
 
 ```sql
 DELETE FROM payment_invoices WHERE payment_id IN (SELECT id FROM payments WHERE customer_code IN (SELECT code FROM customers WHERE demo = 1));
@@ -182,7 +187,7 @@ Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `git
 
 El archivo `CNAME` que genera el flujo no configura nada cuando se publica con Actions: manda *Settings → Pages*. Si los dos no coinciden, el flujo se detiene y lo explica.
 
-Para la API con dominio propio, `api.su-dominio.hn`, el dominio tiene que estar en la misma cuenta de Cloudflare: descomente `routes` en `apps/api/wrangler.jsonc` y cambie `API_URL`. Revise antes que ese nombre esté libre: el despliegue lo toma sin preguntar.
+Para la API con dominio propio, `api.su-dominio.hn`, el dominio tiene que estar en la misma cuenta de Cloudflare: descomente `routes` en `apps/api/wrangler.jsonc` y ponga esa dirección en la variable `API_URL`. Revise antes que ese nombre esté libre: el despliegue lo toma sin preguntar.
 
 ## Trabajar en el código
 
@@ -227,7 +232,7 @@ Así funciona todo menos los modelos: Lucía usa la voz del navegador y se le co
 
 ## Si nadie puede entrar
 
-Si la única supervisora olvidó su contraseña, o cambió `AUTH_PEPPER`, hay que volver al paso 6. Esto borra a los usuarios, no a los clientes ni los pagos. En el panel de Cloudflare, *D1 → ventanilla → Console*:
+Si la única supervisora olvidó su contraseña, o cambió `AUTH_PEPPER`, hay que volver al paso 5. Si ya borró el secreto `SETUP_TOKEN`, ponga otro y vuelva a correr *API*. Esto borra a los usuarios, no a los clientes ni los pagos. En el panel de Cloudflare, *D1 → ventanilla → Console*:
 
 ```sql
 DELETE FROM operator_sessions;

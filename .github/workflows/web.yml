@@ -4,7 +4,8 @@
 #   Push a main   → lo mismo y además publica en GitHub Pages.
 #
 # Variables del repositorio (Settings → Secrets and variables → Actions → Variables):
-#   API_URL       https://api.su-dominio.hn   Sin ella se publica la demostración, que corre sola en el navegador.
+#   API_URL       https://api.su-dominio.hn   Solo con dominio propio. Vacía, se usa la que publicó api.yml, y si no hay
+#                                             ninguna sale la demostración. "demo" la deja como demostración a propósito.
 #   PAGES_DOMAIN  totem.su-dominio.hn         Solo con dominio propio; hay que ponerlo también en Settings → Pages.
 name: Sitio web
 
@@ -13,6 +14,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      api_url:
+        description: Dirección de la API. La manda api.yml al publicarla; a mano, déjela vacía.
+        type: string
 
 permissions:
   contents: read
@@ -27,6 +32,9 @@ jobs:
     name: Revisar y compilar
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: read
     outputs:
       base: ${{ steps.direcciones.outputs.base }}
     env:
@@ -59,15 +67,18 @@ jobs:
       - name: Calcular direcciones
         id: direcciones
         env:
-          API_URL: ${{ vars.API_URL }}
+          API_URL: ${{ vars.API_URL || inputs.api_url }}
+          GH_TOKEN: ${{ github.token }}
           PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
           REPO: ${{ github.event.repository.name }}
           DUENO: ${{ github.repository_owner }}
         run: |
-          if [ -n "$PAGES_DOMAIN" ] && ! printf '%s' "$PAGES_DOMAIN" | grep -qxE '([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'; then
+          if [ -n "$PAGES_DOMAIN" ] && ! grep -qxE '([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}' <<<"$PAGES_DOMAIN"; then
             echo "::error::PAGES_DOMAIN debe ser solo el dominio, en minúsculas y sin https:// (por ejemplo totem.su-dominio.hn)."; exit 1
           fi
-          if [ -n "$API_URL" ] && ! printf '%s' "$API_URL" | grep -qxE 'https://[A-Za-z0-9.-]+(:[0-9]+)?/?'; then
+          if [ -z "$API_URL" ]; then API_URL=$(apps/api/scripts/direccion.sh); fi
+          if [ "$API_URL" = demo ]; then API_URL=; fi
+          if [ -n "$API_URL" ] && ! grep -qxE 'https://[A-Za-z0-9.-]+(:[0-9]+)?/?' <<<"$API_URL"; then
             echo "::error::API_URL debe ser la dirección completa del Worker, sin ruta (por ejemplo https://api.su-dominio.hn)."; exit 1
           fi
           # Con dominio propio, o en un repositorio llamado usuario.github.io, el sitio vive en la raíz.
@@ -78,7 +89,7 @@ jobs:
           { echo "VITE_BASE=$BASE"; echo "VITE_API_URL=$API_URL"; echo "VITE_SITE=$SITE"; } >> "$GITHUB_ENV"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           if [ -z "$API_URL" ]; then
-            echo "::notice::Falta la variable API_URL: el sitio sale como demostración, con clientes inventados y sin servidor."
+            echo "::notice::La API todavía no está publicada: el sitio sale como demostración, con clientes inventados y sin servidor."
           fi
 
       - name: Compilar
@@ -96,10 +107,10 @@ jobs:
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
           <title>Esta página no existe</title>
           <style>
-            body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; background: #f7f9f8; color: #101b3b; font: 400 18px/1.5 "Segoe UI", system-ui, sans-serif }
+            body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; background: #f4f6fb; color: #0f1a3d; font: 400 18px/1.5 Poppins, "Segoe UI", system-ui, sans-serif }
             h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.15 }
-            p { margin: 0 0 20px; max-width: 34ch; color: #46506e }
-            a { color: #1f3fa8; font-weight: 600 }
+            p { margin: 0 0 20px; max-width: 34ch; color: #475067 }
+            a { color: #1237d8; font-weight: 600 }
           </style>
           <main>
             <h1>Esta página no existe</h1>

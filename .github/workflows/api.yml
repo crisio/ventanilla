@@ -49,15 +49,16 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: 'false'
 
-  desplegar:
-    name: Desplegar en Cloudflare
+  cuenta:
+    name: ¿Hay cuenta de Cloudflare?
     needs: probar
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      lista: ${{ steps.ver.outputs.lista }}
     steps:
-      - name: ¿Hay cuenta de Cloudflare?
-        id: cuenta
+      - id: ver
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -69,19 +70,41 @@ jobs:
             # shellcheck disable=SC2016
             printf '### API sin desplegar\n\nLas pruebas pasaron. Falta el secreto `CLOUDFLARE_API_TOKEN`: los pasos están en `README.md`. Mientras tanto el sitio funciona en modo demostración.\n' >>"$GITHUB_STEP_SUMMARY"
           fi
-      - if: steps.cuenta.outputs.lista == 'si'
-        uses: actions/checkout@v7
+
+  desplegar:
+    name: Desplegar en Cloudflare
+    needs: cuenta
+    if: needs.cuenta.outputs.lista == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: read
+    # GitHub anota aquí la dirección de cada despliegue; web.yml la lee con scripts/direccion.sh.
+    environment:
+      name: servidor
+      url: ${{ steps.publicar.outputs.url }}
+    outputs:
+      antes: ${{ steps.antes.outputs.url }}
+      url: ${{ steps.publicar.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - if: steps.cuenta.outputs.lista == 'si'
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - if: steps.cuenta.outputs.lista == 'si'
-        run: npm ci
+      - run: npm ci
+      - name: Dirección anterior
+        id: antes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(apps/api/scripts/direccion.sh)
+          echo "url=$url" >>"$GITHUB_OUTPUT"
       - name: Base de datos, secretos y Worker
-        if: steps.cuenta.outputs.lista == 'si'
+        id: publicar
         run: apps/api/scripts/desplegar.sh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -98,3 +121,18 @@ jobs:
           COMPANY: ${{ vars.COMPANY }}
           SUBDOMINIO: ${{ github.repository_owner }}
           CARGAR_DEMO: ${{ inputs.demo }}
+
+  # El sitio se compila con la dirección adentro: si es nueva, hay que volver a publicarlo.
+  sitio:
+    name: Conectar el sitio
+    needs: desplegar
+    if: vars.API_URL == '' && needs.desplegar.outputs.url != '' && needs.desplegar.outputs.url != needs.desplegar.outputs.antes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run web.yml --repo "$GITHUB_REPOSITORY" --ref main -f api_url="$URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ needs.desplegar.outputs.url }}
