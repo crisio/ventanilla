@@ -180,7 +180,7 @@ Lo que conviene saber:
 - Para probar el enlace de otra persona, ábralo en una ventana privada. En su propio navegador, entrar con él cierra la sesión de usted; la página lo advierte antes.
 - Cada persona atiende desde una sola ventana. Si la misma cuenta se abre en dos equipos, manda el último y el otro ofrece seguir ahí. Por eso, dos personas a la vez con el mismo enlace que sirve siempre se quitan el puesto. Si el primero está en una llamada, el segundo pregunta antes de tomarla y de encender su cámara.
 - Lo recuerda el navegador, para esa dirección. Si se borran sus datos, en ventana privada o con otra dirección, hace falta un enlace que todavía sirva. Safari los borra por su cuenta si pasa una semana sin abrir la consola.
-- Cada persona puede tener hasta 20 equipos recordados. Al sumar otro, se olvida el que lleva más tiempo sin usarse.
+- Cada persona puede tener hasta 20 equipos recordados. Al sumar otro, se olvida el que lleva más días sin usarse; si todos entraron el mismo día, el primero, aunque esté en uso.
 - El navegador guarda el enlace en su historial. En una computadora ajena, ábralo en una ventana privada, sobre todo si sirve siempre.
 - Contraseña tiene quien hizo la instalación. En una computadora compartida, entre con ella y quite *Recordar este equipo*: así dura 12 horas y solo en esa pestaña.
 
