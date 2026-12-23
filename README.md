@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su navegador, sin servidor ni cuentas. Permita la cámara y el micrófono. Pruebe con el código **1002**: don Ramón, suspendido por una factura de L 899.
+Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su navegador, sin servidor ni cuentas. Permita la cámara y el micrófono. Pruebe con el código **1002**: don Ramón, suspendido por una factura de L 999.99.
 
 También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador.
 
@@ -107,7 +107,7 @@ Los demás, solo si le hacen falta:
     "timeZone": "America/Tegucigalpa",
     "days": [null, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":720}]
   },
-  "knowledge": "Plan Hogar 60 megas a L 899 al mes.\nLas facturas vencen el día 5."
+  "knowledge": "Plan Hogar 500 Mbps a L 999.99 al mes.\nLas facturas vencen el día 5."
 }
 ```
 
@@ -148,9 +148,9 @@ Después, los suyos. El código son 4 números y los montos van en **centavos**:
 
 ```sql
 INSERT INTO customers (code, name, phone, town, plan, status) VALUES
-  ('5001', 'Nombre de Prueba', '99990000', 'Gracias, Lempira', 'Hogar 60 megas', 'activo');
+  ('5001', 'Nombre de Prueba', '99990000', 'Santa Rosa de Copán', 'Familiar Favorito 500 Mbps', 'activo');
 INSERT INTO invoices (id, customer_code, period, amount_cents, due_date) VALUES
-  ('F-5001-202612', '5001', '2026-12', 89900, '2026-12-05');
+  ('F-5001-202612', '5001', '2026-12', 99999, '2026-12-05');
 ```
 
 ## Un rostro que se vea humano

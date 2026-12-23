@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { Logo, ONDAS } from '../../ui/logo.tsx';
 import { Asesor, DonRamon, Lucia, Perro, PerroAndando, type Pose } from './gente.tsx';
-import { TotemEnCalle } from './totem.tsx';
+import { HojaEnCalle, TotemEnCalle } from './totem.tsx';
 
 /** La misma cuadra de principio a fin: cuatro vanos de la tienda y la casa de don Ramón, cada uno de 400. */
 const WIDTH = 2000;
@@ -13,8 +13,11 @@ const SKY = 170;
 /** Aquí termina la tienda. */
 const CORNER = 1572;
 
-/** Del tótem donde se paga, por el borde del techo y el poste, hasta la casa. */
-const LIGHT = `M1492 ${FLOOR - 358} V${ROOF - 4} H1556 C1580 ${ROOF - 4} 1600 60 1614 40 C1650 140 1740 214 1876 206`;
+/** El tótem donde se paga. */
+const PAID = 1320;
+
+/** De ahí, por el borde del techo y el poste, hasta la casa. */
+const LIGHT = `M${PAID} ${FLOOR - 352} V${ROOF - 4} H1556 C1580 ${ROOF - 4} 1600 60 1614 40 C1650 140 1740 214 1876 206`;
 
 const Vano = ({ i, children }: { i: number; children: ComponentChildren }) => <g transform={`translate(${i * 400} 0)`}>{children}</g>;
 
@@ -93,14 +96,14 @@ export function Calle({ class: cls }: { class?: string }) {
       <rect y={ROOF} width={CORNER} height="66" fill="#ffffff" />
       <rect y={ROOF + 50} width={CORNER} height="16" fill="#dbe4f8" />
       {/* el hilo de fibra: apagado hasta que se paga, encendido hasta la casa */}
-      <path d={`M0 ${ROOF - 4} H1492`} stroke="#8ea4de" stroke-width="7" />
-      {/* rótulo de la tienda */}
+      <path d={`M0 ${ROOF - 4} H${PAID}`} stroke="#8ea4de" stroke-width="7" />
+      {/* rótulo de la tienda: el logo hace de «ASI» y debajo va el resto, al mismo ancho */}
       <g>
-        <path d={`M70 ${ROOF + 82} h250 l-10 12 h-230z`} fill="#0a1444" opacity="0.180" />
-        <rect x="62" y={ROOF - 52} width="262" height="132" rx="14" fill="url(#muro)" />
-        <svg x="102" y={ROOF - 26} width="182" height="67"><Logo alto={67} tone="claro" /></svg>
+        <path d={`M72 ${ROOF + 82} h242 l-10 12 h-222z`} fill="#0a1444" opacity="0.180" />
+        <rect x="62" y={ROOF - 64} width="262" height="146" rx="14" fill="url(#muro)" />
+        <svg x="96" y={ROOF - 48} width="194" height="72"><Logo alto={72} tone="claro" /></svg>
+        <text x="96" y={ROOF + 59} font-size="31" font-weight="800" textLength="190" fill="#ffc800">ME CONECTO</text>
       </g>
-      <text x="1000" y={ROOF + 44} text-anchor="middle" font-size="34" font-weight="800" letter-spacing="0.500" fill="#0b1b5e">ASI ME CONECTO</text>
 
       <rect x="1608" y="20" width="13" height={FLOOR - 18} rx="4" fill="#8a96bd" />
       <rect x="1608" y="20" width="5" height={FLOOR - 18} rx="2" fill="#6d7aa6" />
@@ -124,35 +127,31 @@ export function Calle({ class: cls }: { class?: string }) {
           <text x="86" y="321" text-anchor="middle" font-size="24" font-weight="700" letter-spacing="-0.400" fill="#0b1b5e">Vuelvo</text>
           <text x="86" y="349" text-anchor="middle" font-size="24" font-weight="700" letter-spacing="-0.400" fill="#0b1b5e">a la 1:00</text>
         </g>
-        <g transform={`translate(302 ${FLOOR + 6})`}><TotemEnCalle id="v1"><Lucia /></TotemEnCalle></g>
+        <g transform={`translate(294 ${FLOOR + 6})`}><TotemEnCalle id="v1"><Lucia /></TotemEnCalle></g>
         <Ramon x={106} pose="camina" />
         <path d={`M8 ${FLOOR + 46} h128 l-10 8 h-126z`} fill="#0a1444" opacity="0.160" />
         <g transform={`translate(0 ${FLOOR + 3}) scale(0.760)`}><Perro /></g>
       </Vano>
 
       <Vano i={1}>
-        <g transform={`translate(292 ${FLOOR + 6})`}><TotemEnCalle id="v2"><Lucia /></TotemEnCalle></g>
+        <g transform={`translate(294 ${FLOOR + 6})`}><TotemEnCalle id="v2"><Lucia /></TotemEnCalle></g>
         <Ramon x={56} pose="habla" />
         <Globo x={44} y={152} w={234} lines={['Quiero hablar', 'con una persona']} tail={[154, 300]} />
       </Vano>
 
       <Vano i={2}>
-        <g transform={`translate(298 ${FLOOR + 6}) scale(1.040)`}><TotemEnCalle id="v3" open waving><Asesor /></TotemEnCalle></g>
+        <g transform={`translate(294 ${FLOOR + 6})`}><TotemEnCalle id="v3" open waving><Asesor /></TotemEnCalle></g>
         <Ramon x={36} pose="recibo" />
         <Globo x={28} y={152} w={176} lines={['Con mucho', 'gusto, señor']} tail={[226, 276]} />
       </Vano>
 
       <Vano i={3}>
-        <g transform={`translate(292 ${FLOOR + 6})`}>
-          <TotemEnCalle id="v4" open reader="charging" footer={(
-            <g transform="translate(-68 -174)">
-              <rect width="136" height="44" rx="14" fill="#ffc800" />
-              <text x="68" y="31" text-anchor="middle" font-size="26" font-weight="800" letter-spacing="-0.500" fill="#0b1b5e">L 999.99</text>
-            </g>
-          )}><Asesor saluda={false} /></TotemEnCalle>
+        {/* paga del lado del lector, que ya es el de la salida */}
+        <g transform={`translate(${PAID - 1200} ${FLOOR + 6})`}>
+          <TotemEnCalle id="v4" open reader="charging" footer={<HojaEnCalle>L 999.99</HojaEnCalle>}><Asesor saluda={false} /></TotemEnCalle>
         </g>
-        <Ramon x={72} pose="tarjeta" />
-        <Globo x={30} y={166} w={176} lines={['Son L 999.99']} tail={[226, 276]} />
+        <g transform="translate(392 0) scale(-1 1)"><Ramon x={0} pose="tarjeta" /></g>
+        <Globo x={212} y={160} w={176} lines={['Son L 999.99']} tail={[188, 288]} />
       </Vano>
 
       <Vano i={4}>

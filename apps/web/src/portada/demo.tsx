@@ -90,7 +90,23 @@ function closeSoundNote(): void {
   soundNote.value = false;
 }
 
+/** «L 999.99» no se parte entre dos renglones. */
+const whole = (text: string): string => text.replace(/\bL (?=\d)/g, 'L\u00a0');
 const PLACE = { totem: 'En el tótem', asesor: 'En la consola' } as const;
+const GO = { totem: 'Ir al tótem', asesor: 'Ir a la consola' } as const;
+
+/**
+ * En un teléfono el tótem es más alto que lo que deja ver el navegador, y sus botones
+ * están abajo. Con cada paso, y al volver a esta pestaña, la página baja hasta ellos.
+ */
+effect(() => {
+  if (tab.value !== 'totem' || at.value === 0) return;
+  requestAnimationFrame(() => {
+    const { scrollHeight, clientHeight } = document.documentElement;
+    // Por unos pixeles no se mueve nada: es el margen de abajo del tótem.
+    if (scrollHeight - clientHeight > 20) scrollTo({ top: scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+});
 
 /* ───────── pantallas ───────── */
 
@@ -102,7 +118,10 @@ function Demo() {
         {layout.value === 'juntos' ? <Stage /> : <Apart />}
         {panel.value && <Panel />}
       </div>
-      <p class="simulacro"><b>Es una demostración.</b> Los clientes son inventados y los cobros, simulados. <span>El sitio oficial de ASI Network es asi.hn.</span></p>
+      <p class="simulacro">
+        <span class="largo"><b>Es una demostración.</b> Los clientes son inventados y los cobros, simulados. El sitio oficial de ASI Network es asi.hn.</span>
+        <span class="corto"><b>Clientes y cobros simulados.</b> Oficial: asi.hn</span>
+      </p>
     </div>
   );
 }
@@ -119,14 +138,15 @@ function Bar() {
         <p class="paso-titulo">{s ? s.title : 'La visita terminó bien'}</p>
         {notice
           ? <p class="paso-ayuda paso-ojo"><Alert size={20} />{notice}</p>
-          : <p class="paso-ayuda">{s?.hint ?? (mode === 'dia' ? 'Ahora véala de noche, con Lucía sola.' : 'Ahora véala de día, con una persona.')}</p>}
+          : <p class="paso-ayuda">{(s && whole(s.hint)) ?? (mode === 'dia' ? 'Ahora véala de noche, con Lucía sola.' : 'Ahora véala de día, con una persona.')}</p>}
       </div>
+      {s && s.where !== tab.value && layout.value === 'juntos' && <button type="button" class="b b-ir" onClick={() => (tab.value = s.where)}>{GO[s.where]}</button>}
       <div class="hora" data-sigue={n === null} role="group" aria-label="Hora de la demostración">
         <button type="button" aria-pressed={mode === 'dia'} onClick={() => mode !== 'dia' && restart('dia')}><Sun size={20} /><span><i>Es de </i><u>día</u></span></button>
         <button type="button" aria-pressed={mode === 'noche'} onClick={() => mode !== 'noche' && restart('noche')}><Moon size={20} /><span><i>Es de </i><u>noche</u></span></button>
       </div>
       {layout.value === 'juntos' && (
-        <button type="button" class="b b-guion" aria-expanded={panel.value} aria-controls="guion" onClick={togglePanel}><span>Guion<i> y códigos</i></span></button>
+        <button type="button" class="b b-guion" aria-expanded={panel.value} aria-controls={panel.value ? 'guion' : undefined} onClick={togglePanel}><span>Guion<i> y códigos</i></span></button>
       )}
       <button type="button" class="b b-nuevo" onClick={() => restart(mode)}><Refresh size={20} /><span>Empezar de nuevo</span></button>
       <ol class="avance" aria-hidden="true">
@@ -157,7 +177,7 @@ function Stage() {
       {soundNote.value && deskOpen.value && (
         <div class="sonido">
           <VolumeOff size={26} />
-          <p><b>Los dos lados se oyen entre sí.</b> Use audífonos o silencie el tótem.</p>
+          <p><b>Los dos lados se oyen entre sí.</b> <span>Use audífonos o silencie el tótem.</span></p>
           <button type="button" class="b b-si" onClick={() => setMuted(true)}>Silenciar el tótem</button>
           <button type="button" class="b" onClick={closeSoundNote}>Tengo audífonos</button>
         </div>
@@ -186,7 +206,7 @@ function Stage() {
         <h2>{deskOpen.value ? 'El asesor, desde donde esté' : 'El asesor ya se fue a su casa'}</h2>
         <div class="monitor" data-apagado={!deskOpen.value}>
           {deskOpen.value
-            ? mounted.value && <Fitted title="Consola del asesor" src={URLS.asesor} min={1080} max={1500} />
+            ? mounted.value && <Fitted title="Consola del asesor" src={URLS.asesor} />
             : (
               <div class="cerrada">
                 <span class="cerrada-luna"><Moon size={44} /></span>
@@ -251,8 +271,11 @@ function Fibers() {
   );
 }
 
-/** Dibuja la página a un ancho cómodo y la reduce, o la agranda en un televisor, para que llene el monitor. */
-function Fitted({ title, src, min, max }: { title: string; src: string; min: number; max: number }) {
+/** Con menos que esto la consola aprieta sus columnas o deja algo debajo del borde. */
+const DESK = { minWidth: 1120, maxWidth: 1500, minHeight: 770 };
+
+/** Dibuja la consola con el tamaño de un monitor y la reduce, o la agranda en un televisor, para que se vea completa. */
+function Fitted({ title, src }: { title: string; src: string }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useSignal({ w: 0, h: 0 });
   useEffect(() => {
@@ -263,12 +286,24 @@ function Fitted({ title, src, min, max }: { title: string; src: string; min: num
   }, []);
   const { w, h } = size.value;
   // En un teléfono la consola se acomoda sola; reducirla la haría ilegible.
-  const k = w >= 620 ? w / Math.min(max, Math.max(min, w)) : 1;
+  const k = w >= 560 ? Math.min(w / Math.min(DESK.maxWidth, Math.max(DESK.minWidth, w)), h / DESK.minHeight) : 1;
   return (
     <div class="ajuste" ref={box}>
-      {w > 0 && <iframe title={title} src={src} allow="camera; microphone; autoplay; fullscreen" style={{ width: `${w / k}px`, height: `${h / k}px`, transform: k === 1 ? 'none' : `scale(${k})` }} />}
+      {w > 0 && <iframe title={title} src={src} allow="camera; microphone; autoplay; fullscreen" onLoad={(e) => fromTop(e.currentTarget.contentWindow)} style={{ width: `${w / k}px`, height: `${h / k}px`, transform: k === 1 ? 'none' : `scale(${k})` }} />}
     </div>
   );
+}
+
+/** El primer campo de la consola pide el foco y el navegador se desplaza hasta él: mientras abre, se queda arriba. */
+function fromTop(win: Window | null): void {
+  if (!win) return;
+  const top = () => win.scrollTo(0, 0);
+  const until = new AbortController();
+  const options = { capture: true, passive: true, signal: until.signal };
+  for (const t of ['pointerdown', 'wheel', 'touchmove', 'keydown']) win.addEventListener(t, () => until.abort(), options);
+  win.addEventListener('scroll', top, options);
+  setTimeout(() => until.abort(), 1500);
+  top();
 }
 
 const READER_TEXT: Record<Reader['state'], string> = {
@@ -341,7 +376,7 @@ function Script() {
           <li key={s.id}>
             <button type="button" aria-current={i === n ? 'step' : undefined} class={n === null || i < n ? 'hecho' : ''} onClick={() => (track.value = jump(track.value, i))}>
               <span class="marca cifra">{n === null || i < n ? <Check size={18} /> : i + 1}</span>
-              <span>{s.title}<small><b>{PLACE[s.where]}.</b> {s.hint}</small></span>
+              <span>{s.title}<small><b>{PLACE[s.where]}.</b> {whole(s.hint)}</small></span>
             </button>
           </li>
         ))}

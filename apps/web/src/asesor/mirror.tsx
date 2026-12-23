@@ -60,8 +60,8 @@ export function Mirror({ desk }: { desk: Desk }) {
                 </div>
               )}
             </SelfView>
-            <Logo alto="22px" tone="claro" />
           </div>
+          <div class="revision-base"><Logo alto="20px" /></div>
           {desk.hasCam.value && <figcaption>Se ve como en un espejo. El cliente lo verá al derecho y de tamaño natural.</figcaption>}
         </figure>
       </section>

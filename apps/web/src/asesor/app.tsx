@@ -60,6 +60,7 @@ function Console({ s }: { s: Session }) {
       {live ? <CallScreen desk={desk} live={live} /> : (
         <div class="oficina">
           <Bar s={s} />
+          <NetStrip desk={desk} />
           {desk.ready.value ? <Floor desk={desk} /> : <Mirror desk={desk} />}
         </div>
       )}
@@ -116,10 +117,9 @@ function Replaced() {
   );
 }
 
-function Messages({ desk }: { desk: Desk }) {
-  const n = desk.notice.value;
+/** Al abrir, «conectando» dura un instante: no hace falta asustar a nadie. */
+function useOffline(desk: Desk): boolean {
   const s = desk.status.value;
-  // Al abrir, "conectando" dura un instante: no hace falta asustar a nadie.
   const slow = useSignal(false);
   useEffect(() => {
     slow.value = false;
@@ -127,13 +127,26 @@ function Messages({ desk }: { desk: Desk }) {
     const t = setTimeout(() => { slow.value = true; }, 2500);
     return () => clearTimeout(t);
   }, [s]);
+  return s === 'sin_conexion' || slow.value;
+}
+
+const NetWords = ({ desk }: { desk: Desk }) => (
+  <>{desk.status.value === 'sin_conexion' ? <WifiOff /> : <Spinner />}<span><b>Sin conexión con el servidor.</b> Reintentando; {desk.live.value ? 'la videollamada puede seguir mientras tanto.' : 'no le llegarán llamadas hasta que vuelva.'}</span></>
+);
+
+/** En la sala va arriba, a todo el ancho: abajo taparía los tótems. */
+function NetStrip({ desk }: { desk: Desk }) {
+  const offline = useOffline(desk);
+  return <div role="status">{offline && <p class="franja-red"><NetWords desk={desk} /></p>}</div>;
+}
+
+function Messages({ desk }: { desk: Desk }) {
+  const n = desk.notice.value;
+  const offline = useOffline(desk);
+  const live = !!desk.live.value;
   return (
-    <div class={`mensajes ${desk.live.value ? 'mensajes-llamada' : ''}`}>
-      <div role="status">
-        {(s === 'sin_conexion' || slow.value) && (
-          <p class="mensaje mensaje-red">{s === 'sin_conexion' ? <WifiOff /> : <Spinner />}<span><b>Sin conexión con el servidor.</b> Reintentando; {desk.live.value ? 'la videollamada puede seguir mientras tanto.' : 'no le llegarán llamadas hasta que vuelva.'}</span></p>
-        )}
-      </div>
+    <div class={`mensajes ${live ? 'mensajes-llamada' : ''}`}>
+      <div role="status">{live && offline && <p class="mensaje mensaje-red"><NetWords desk={desk} /></p>}</div>
       <div role="alert">
         {n && (
           <p key={n.id} class={`mensaje mensaje-${n.tone}`}>{n.tone === 'error' && <Alert />}<span>{n.text}</span><button type="button" class="mensaje-cerrar" aria-label="Cerrar mensaje" onClick={() => { desk.notice.value = null; }}><X /></button></p>

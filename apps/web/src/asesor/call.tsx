@@ -70,7 +70,7 @@ function HangupConfirm({ desk, onStay, onLeave }: { desk: Desk; onStay(): void; 
   const card = desk.payment.value?.state === 'procesando';
   return (
     <div class="confirmar" role="alertdialog" aria-label="Hay un cobro en curso">
-      <p>{card ? 'La tarjeta ya está puesta. Espere el resultado antes de colgar.' : 'Si cuelga ahora, el lector se apaga y no se cobra.'}</p>
+      <p>{card ? 'Ya puso la tarjeta. Espere el resultado.' : 'Si cuelga, el lector se apaga y no se cobra.'}</p>
       <button type="button" class="mando" ref={(b) => b?.focus()} onClick={onStay}>Seguir en la llamada</button>
       <button type="button" class="mando mando-colgar" onClick={onLeave}>Colgar de todos modos</button>
     </div>
@@ -137,13 +137,55 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
 
 /* ───────── a la izquierda: qué decir y qué ya se sabe ───────── */
 
-/** Lo último que dijo es lo que más importa: queda a la vista aunque un aviso le quite espacio. */
-const toEnd = (el: HTMLElement | null) => {
-  if (!el) return;
-  const size = new ResizeObserver(() => { el.scrollTop = el.scrollHeight; });
-  size.observe(el);
-  return () => size.disconnect();
-};
+/** Lo que tapa el difuminado de arriba; en asesor.css es lo mismo que separa un mensaje de otro. */
+const FADE = 12;
+
+/**
+ * Lo último que dijo es lo que más importa: queda a la vista aunque un aviso le quite espacio.
+ * Arriba siempre empieza un mensaje entero; medio renglón asomado parece una letra encimada.
+ */
+function History({ brief }: { brief: LiveCall['brief'] }) {
+  const box = useRef<HTMLOListElement>(null);
+  const above = useSignal(false);
+  const cramped = useSignal(false);
+  const look = () => { above.value = (box.current?.scrollTop ?? 0) > 1; };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const size = new ResizeObserver(() => {
+      el.style.paddingBottom = '0';
+      const end = el.scrollHeight - el.clientHeight;
+      if (end > 0) {
+        const items = [...el.children] as HTMLElement[];
+        const from = (items.find((li) => li.offsetTop - FADE >= end) ?? items.at(-1)!).offsetTop - FADE;
+        el.style.paddingBottom = `${Math.max(0, from - end)}px`;
+        el.scrollTop = from;
+      }
+      // Con dos avisos en una pantalla baja no queda lugar ni para un mensaje: mejor nada que un título sin lista.
+      cramped.value = el.clientHeight < 40;
+      look();
+    });
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
+
+  const said = brief.transcript;
+  return (
+    <div class="apuntador-historia" data-sin-lugar={cramped.value ? '' : undefined}>
+      <div class="historia-titulo">
+        <h2>{said.length ? 'Lo que ya habló con Lucía' : goalWords(brief.goal)}</h2>
+        {above.value && <button type="button" onClick={() => box.current?.scrollTo({ top: 0, behavior: 'smooth' })}>Ver todo</button>}
+      </div>
+      {said.length ? (
+        <ol tabIndex={0} aria-label="Conversación con Lucía" ref={box} onScroll={look}>
+          {said.map((l, i) => (
+            <li key={i} class={`dijo-${l.who}`}><span class="oculto">{l.who === 'cliente' ? 'Cliente:' : 'Lucía:'}</span>{l.text.replace(/\bL (?=\d)/g, 'L\u00a0')}</li>
+          ))}
+        </ol>
+      ) : <p>No alcanzó a contarle nada a Lucía.</p>}
+    </div>
+  );
+}
 
 function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
   const { brief, call } = live;
@@ -165,16 +207,7 @@ function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
         <h2>{paying || other ? 'Puede decirle' : 'Para empezar'}</h2>
         <p key={line}>{line}</p>
       </div>
-      <div class="apuntador-historia">
-        <h2>{brief.transcript.length ? 'Lo que ya habló con Lucía' : goalWords(brief.goal)}</h2>
-        {brief.transcript.length ? (
-          <ol tabIndex={0} aria-label="Conversación con Lucía" ref={toEnd}>
-            {brief.transcript.map((l, i) => (
-              <li key={i} class={`dijo-${l.who}`}><span class="oculto">{l.who === 'cliente' ? 'Cliente:' : 'Lucía:'}</span>{l.text.replace(/\bL (?=\d)/g, 'L\u00a0')}</li>
-            ))}
-          </ol>
-        ) : <p>No alcanzó a contarle nada a Lucía.</p>}
-      </div>
+      <History brief={brief} />
       <IncomingStrip desk={desk} />
       <div class="apuntador-usted">
         <SelfView stream={call.camOn.value ? m.stream : null} guide>

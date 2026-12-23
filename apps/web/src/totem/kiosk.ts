@@ -44,7 +44,8 @@ export class Kiosk {
   readonly hour = signal(12);
   readonly media = signal<MediaStream | null>(null);
   readonly mediaProblem = signal<MediaProblem | null>(null);
-  readonly simulated = signal(true);
+  /** Si es una demostración. Con servidor lo dice él, al conectarse. */
+  readonly simulated = signal(IS_LOCAL);
   readonly muted = signal(false);
   readonly stage = signal<AvatarStage | null>(null);
   readonly mouth: Mouth;

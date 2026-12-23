@@ -16,6 +16,12 @@ type State =
 const state = signal<State>({ s: 'buscando' });
 const fail = (title: string, text: string, retry = false) => (state.value = { s: 'fallo', title, text, retry });
 
+const show = (data: ReceiptData) => {
+  // El título sale también al imprimir. El de la página dice «demostración», y un cobro de verdad no lo es.
+  if (!data.simulated) document.title = 'Recibo de pago';
+  state.value = { s: 'listo', data };
+};
+
 const ASK = 'Si ya se retiró del tótem, pida una copia con su código de cliente.';
 
 async function load(): Promise<void> {
@@ -27,7 +33,7 @@ async function load(): Promise<void> {
   if (!id && !k) {
     if (location.hash.length < 2) return void fail('Este enlace no trae ningún recibo', `Escanee otra vez el código que aparece en el tótem después de pagar. ${ASK}`);
     const data = decodeReceipt(location.hash);
-    return void (data ? (state.value = { s: 'listo', data }) : fail('El enlace llegó incompleto', `Escanee otra vez el código del tótem, sin copiarlo a mano. ${ASK}`));
+    return void (data ? show(data) : fail('El enlace llegó incompleto', `Escanee otra vez el código del tótem, sin copiarlo a mano. ${ASK}`));
   }
   if (!id || !k) return void fail('El enlace llegó incompleto', `Escanee otra vez el código del tótem, sin copiarlo a mano. ${ASK}`);
   if (IS_LOCAL) return void fail('Aquí no se puede abrir este recibo', 'Esta copia del sitio es solo de demostración y no guarda recibos. Ábralo con el enlace completo que le dio el tótem.');
@@ -35,7 +41,7 @@ async function load(): Promise<void> {
   try {
     const raw = await api_<unknown>(`/api/recibos/${encodeURIComponent(id)}?k=${encodeURIComponent(k)}`, { signal: AbortSignal.timeout(15_000) });
     const data = parseReceipt(raw);
-    if (data) state.value = { s: 'listo', data };
+    if (data) show(data);
     else fail('No pudimos leer este recibo', `Su pago no se pierde por esto. Intente otra vez en un momento. ${ASK}`, true);
   } catch (e) {
     if (e instanceof ApiError && (e.status === 403 || e.status === 404 || e.status === 400)) fail('No encontramos este recibo', `Revise que el enlace esté completo. ${ASK}`);

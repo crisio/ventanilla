@@ -79,7 +79,7 @@ function LocalForm({ plate }: { plate: { value: { name: string; title: string } 
     <form onSubmit={submit}>
       <h1>¿Cómo <span class="tono">se llama?</span></h1>
       <p class="bajada">El cliente verá su nombre debajo de su cara.</p>
-      <Field label="Nombre y apellido" value={v.name} onInput={(name) => { plate.value = { ...plate.value, name }; }} maxLength={40} autocomplete="name" autofocus />
+      <Field label="Nombre y apellido" value={v.name} onInput={(name) => { plate.value = { ...plate.value, name }; }} maxLength={40} autocomplete="name" autofocus={window.top === window} />
       <Field label="Puesto" value={v.title} onInput={(title) => { plate.value = { ...plate.value, title }; }} maxLength={30} autocomplete="organization-title" />
       <button class="boton boton-principal boton-grande">Entrar a la consola <Arrow /></button>
       <p class="nota nota-demo">Esta es una demostración: los clientes son inventados, los cobros son simulados y todo se queda en este navegador.</p>

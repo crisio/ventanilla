@@ -26,16 +26,22 @@ body {
   overflow: clip;
   background: var(--marino);
   --abrir: 950ms cubic-bezier(0.62, 0.02, 0.18, 1);
+  /* Lo que ocupa arriba el aviso de demostración, y lo que queda para todo lo demás. */
+  --cinta: 0cqw;
+  --alto: calc(100cqh - var(--cinta));
   /* La espera se compone en 100 unidades de ancho; en una pantalla menos alta se achica entera y se centra. */
-  --u: min(1cqw, 0.5625cqh);
+  --u: min(1cqw, var(--alto) * 0.005625);
   --orilla: calc((100cqw - 100 * var(--u)) / 2);
   /* El punto de la i: dónde está el círculo de quien atiende. */
   --px: calc(var(--orilla) + 41.5 * var(--u));
-  --py: 46.2cqh;
+  --py: calc(var(--cinta) + var(--alto) * 0.462);
   --pr: calc(33.5 * var(--u));
   /* Las esquinas de la hoja: 28 px en un tótem de 540 de ancho. */
   --esquina: 5.2cqw;
   --borde: 0.42cqw solid var(--marino);
+}
+.escenario:has(> .cinta) {
+  --cinta: 11.4cqw;
 }
 /* En un monitor horizontal se dibuja el tótem de pie, con su marco. */
 @media (min-aspect-ratio: 13/20) {
@@ -46,6 +52,29 @@ body {
     border-radius: 1.6vh;
     box-shadow: 0 0 0 1.1vh #050a26, 0 0 0 1.25vh #24336f, 0 4vh 9vh rgb(0 0 0 / 0.5);
   }
+}
+
+/*
+ * ───── es una demostración ─────
+ * Fija arriba en todas las pantallas: abajo empujaría lo que se toca. Lo demás se acomoda debajo con --cinta.
+ */
+.cinta {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--cinta);
+  display: grid;
+  place-content: center;
+  background: var(--noche);
+  color: #e6ecff;
+  font-size: 3.75cqw;
+  font-weight: 500;
+  line-height: 1.28;
+  text-align: center;
+  white-space: nowrap;
+}
+.cinta b {
+  font-weight: 700;
+  color: var(--amarillo);
 }
 
 /* ───── pared: nadie enfrente ───── */
@@ -63,7 +92,8 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: var(--hilos);
+  /* Una unidad del dibujo de los hilos, que mide 1080 de ancho y cubre toda la pantalla. */
+  --k: max(100cqw / 1080, 100cqh / 1920);
 }
 .hilos svg {
   position: absolute;
@@ -71,16 +101,31 @@ body {
   width: 100%;
   height: 100%;
   overflow: visible;
-  will-change: transform;
+  opacity: var(--hilos);
 }
-.luz path {
-  stroke-dashoffset: calc(130px - var(--cola));
-  animation: correr var(--tarda) var(--sale) linear infinite;
+/* La cabeza va sobre el hilo y la cola se afina: mide 130, como LONG en scene.tsx. Solo cambia de lugar, así que no repinta la pared. */
+.luz {
+  position: absolute;
+  top: calc(50% - var(--k) * 3);
+  left: calc(50% - var(--k) * 130);
+  width: calc(var(--k) * 130);
+  height: calc(var(--k) * 6);
+  border-radius: 100% 6% 6% 100% / 50%;
+  background: linear-gradient(90deg, transparent, rgb(168 236 255 / 0.55) 55%, #fff 88%);
+  opacity: var(--hilos);
+  transform-origin: 100% 50%;
+  /* Sin movimiento no se ve: nadie dejó una luz parada a media pared. */
+  transform: translateX(-100cqw);
+  animation: var(--vuelo) var(--cada) var(--sale) linear infinite;
 }
-@keyframes correr {
-  to {
-    stroke-dashoffset: calc(-1010px - var(--cola));
-  }
+.luz::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--k) * -9);
+  right: calc(var(--k) * -8);
+  width: calc(var(--k) * 34);
+  height: calc(var(--k) * 24);
+  background: radial-gradient(closest-side, rgb(200 242 255 / 0.8), transparent);
 }
 /* El haz siempre pasa por el círculo. */
 .pared .hilos {
@@ -88,7 +133,7 @@ body {
   transition: transform var(--abrir);
 }
 /* Tapada por la persona no gasta. */
-.escenario:not([data-fase='reposo'], [data-retrato='true']) .pared .luz path {
+.escenario:not([data-fase='reposo'], [data-retrato='true']) .pared .luz {
   animation-play-state: paused;
 }
 /* Lo de la espera se quita cuando el círculo ya lo tapó. */
@@ -98,15 +143,16 @@ body {
 }
 .lema {
   --lema: calc(22.4 * var(--u));
+  --techo: calc(var(--cinta) + var(--alto) * 0.037);
   position: absolute;
-  top: 3.7cqh;
+  top: var(--techo);
   left: calc(var(--orilla) + 7.5 * var(--u));
   color: var(--amarillo);
   transform-origin: 0 0;
   transition: transform var(--abrir);
 }
 [data-retrato='true'] .lema {
-  transform: translate(calc(6cqw - var(--orilla) - 7.5 * var(--u)), calc(var(--py) - 3.7cqh - 0.74 * var(--lema) * var(--achica))) scale(var(--achica));
+  transform: translate(calc(6cqw - var(--orilla) - 7.5 * var(--u)), calc(var(--py) - var(--techo) - 0.74 * var(--lema) * var(--achica))) scale(var(--achica));
 }
 .lema span {
   display: block;
@@ -120,7 +166,7 @@ body {
 .invitacion {
   position: absolute;
   inset-inline: 0;
-  top: 68.4cqh;
+  top: calc(var(--cinta) + var(--alto) * 0.69);
   padding: 0 0 0 calc(var(--orilla) + 7 * var(--u));
   background: none;
   border: 0;
@@ -161,11 +207,11 @@ body {
   /* la zona que responde al toque es toda la pantalla, no solo el texto */
   content: '';
   position: absolute;
-  inset: -68.4cqh 0 -40cqh;
+  inset: -70cqh 0 -40cqh;
 }
 .aviso {
   position: absolute;
-  bottom: 2.7cqh;
+  bottom: calc(var(--alto) * 0.027);
   left: calc(var(--orilla) + 7.5 * var(--u));
   right: calc(var(--orilla) + 7 * var(--u));
   display: flex;
@@ -289,7 +335,7 @@ body {
  */
 .avatar {
   transform-origin: 50% 0;
-  transform: translateY(calc((100cqh - var(--mostrador)) * 0.12 - 26cqh));
+  transform: translateY(calc(var(--cinta) + (var(--alto) - var(--mostrador)) * 0.12 - 26cqh));
   transition: transform 540ms var(--suave);
 }
 [data-fase='reposo'] .avatar {
@@ -303,7 +349,8 @@ body {
 }
 .avatar img {
   object-fit: contain;
-  object-position: 50% 0;
+  /* En una pantalla más angosta que el retrato, baja lo que se encogió: la coronilla queda donde siempre. */
+  object-position: 50% max(0px, (100cqh - 177.78cqw) * 0.26);
   transition: opacity 500ms;
 }
 .avatar-3d {
@@ -321,7 +368,7 @@ body {
  * ni en las esquinas redondas de la hoja. Se sube hasta su coronilla.
  */
 .avatar[data-quien='humano'] {
-  transform: translateY(max((100cqh - var(--mostrador)) * 0.08 - var(--coronilla, 0.2) * 100cqh, -1 * var(--mostrador) + var(--esquina)));
+  transform: translateY(max(var(--cinta) + (var(--alto) - var(--mostrador)) * 0.08 - var(--coronilla, 0.2) * 100cqh, -1 * var(--mostrador) + var(--esquina)));
 }
 [data-fase='reposo'] .avatar[data-quien='humano'] {
   transform: translate(calc(var(--px) - 50cqw), calc(var(--py) - var(--pr) * 0.84 - var(--coronilla, 0.2) * 80cqh)) scale(0.8);
@@ -343,7 +390,7 @@ body {
 /* El rótulo de la casa cuelga arriba mientras alguien atiende. */
 .marca {
   position: absolute;
-  top: 0;
+  top: var(--cinta);
   left: 6cqw;
   padding: 3.4cqw 3.6cqw 3cqw;
   border-radius: 0 0 4cqw 4cqw;
@@ -358,7 +405,8 @@ body {
 }
 .persona {
   background: var(--noche);
-  height: calc(100% - var(--mostrador) + var(--esquina));
+  top: var(--cinta);
+  height: calc(var(--alto) - var(--mostrador) + var(--esquina));
 }
 .persona video {
   object-fit: cover;
@@ -378,8 +426,8 @@ body {
   overflow: hidden;
   color: #fff;
   /* Con una hoja alta abajo, el punto y el letrero se achican y suben juntos: lo que dice nunca queda detrás. */
-  --libre: calc(100cqh - var(--mostrador));
-  --medio: min(var(--libre) * 0.5, var(--libre) * 0.57 - 10.6cqw);
+  --libre: calc(var(--alto) - var(--mostrador));
+  --medio: calc(var(--cinta) + min(var(--libre) * 0.5, var(--libre) * 0.57 - 10.6cqw));
   --punto: clamp(13cqw, var(--libre) * 0.24, 24cqw);
 }
 .postigo {
@@ -398,7 +446,8 @@ body {
   height: 118.5cqw;
   translate: 0 -59.25cqw;
   transition: top 500ms var(--suave);
-  opacity: 0.85;
+  --k: calc(100cqw / 1080);
+  --hilos: 0.85;
 }
 /* La orilla por donde se juntan lleva luz mientras viajan. */
 .postigo::after {
@@ -438,11 +487,11 @@ body {
   opacity: 0;
   transition-delay: 600ms;
 }
-[data-cerrados='false'] :is(.luz path, .onda, .eco) {
+[data-cerrados='false'] :is(.luz, .onda, .eco) {
   animation: none;
 }
-.postigo .luz path {
-  animation-duration: calc(var(--tarda) / 3);
+.postigo .luz {
+  animation-duration: calc(var(--cada) / 4);
 }
 .enlazando {
   position: absolute;
@@ -654,8 +703,23 @@ body {
 .mostrador[data-fila='true'] {
   gap: 3cqw;
 }
+[data-vista='cuenta'] .subtitulo[data-largo='true'] {
+  font-size: 4.4cqw;
+}
 [data-fila='true'][data-vista='cuenta'] .subtitulo {
-  font-size: 4.2cqw;
+  font-size: 4.05cqw;
+}
+[data-fila='true'][data-vista='cuenta'] .opcion.primary {
+  min-height: 15cqw;
+}
+/* Con una frase larga arriba, el último botón tiene que seguir despegado del borde. */
+.mostrador[data-vista='teclado']:has(.subtitulo[data-largo='true']) {
+  gap: 2.5cqw;
+  padding-top: 3cqw;
+}
+[data-vista='teclado'] .subtitulo[data-largo='true'] {
+  font-size: 4.15cqw;
+  line-height: 1.24;
 }
 
 .opciones {
@@ -996,6 +1060,8 @@ body {
   }
 }
 .fila + * {
+  /* Sube sobre la orilla redonda de la hoja, que si no le tapa la punta. */
+  position: relative;
   margin-top: -2cqw;
 }
 .fila-pulso {
@@ -1022,10 +1088,16 @@ body {
 [data-vista='cuenta'] .fila,
 [data-vista='cobro'] .fila,
 [data-vista='teclado'] .fila {
-  padding-block: 2cqw 7cqw;
+  padding-block: 1.8cqw 6.6cqw;
 }
 [data-vista='teclado'] .fila {
   margin-top: -3.4cqw;
+}
+[data-vista='teclado']:has(.subtitulo[data-largo='true']) .fila {
+  margin-top: -3cqw;
+}
+:is([data-vista='cuenta'], [data-vista='teclado']) .fila + * {
+  margin-top: -3.2cqw;
 }
 [data-vista='cuenta'] .fila {
   margin-top: -4cqw;
@@ -1126,7 +1198,7 @@ body {
 }
 .yo {
   position: absolute;
-  top: 4cqw;
+  top: calc(var(--cinta) + 4cqw);
   right: 4cqw;
   width: 27cqw;
   height: 27cqw;
@@ -1614,7 +1686,7 @@ body {
 }
 .encender-texto {
   position: absolute;
-  top: 69.4cqh;
+  top: calc(var(--cinta) + var(--alto) * 0.694);
   left: calc(var(--orilla) + 7.5 * var(--u));
   right: calc(var(--orilla) + 7.5 * var(--u));
   display: grid;
@@ -1635,6 +1707,7 @@ body {
   justify-items: start;
   gap: 5cqw;
   padding: 7.5cqw;
+  padding-top: calc(var(--cinta) + 7.5cqw);
 }
 .ficha {
   width: 100%;
@@ -1674,8 +1747,14 @@ body {
   text-transform: uppercase;
   color: var(--marino);
 }
+/* Vacío, el ejemplo va en letra corriente: que nadie lo tome por un código ya escrito. */
+.ficha input:placeholder-shown {
+  font: 400 4.4cqw/1 var(--letra);
+  letter-spacing: 0;
+  text-transform: none;
+}
 .ficha input::placeholder {
-  color: #7685b3;
+  color: var(--tinta-2);
   opacity: 1;
 }
 .ficha .ajuste {

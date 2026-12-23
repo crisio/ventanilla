@@ -13,8 +13,10 @@ body,
   --franja: 176px;
   --suelo: 58px;
   --izq: 34px;
-  /* lo que ocupan el letrero, el reloj y el lector a la derecha del tótem */
+  /* lo que ocupan el letrero, el reloj y el lector a la derecha del tótem, y lo menos que aceptan */
   --cara: 216px;
+  --junto: 176px;
+  --angosta: 420px;
   /* lo que mide el mueble sin contar la pantalla */
   --cromo: 146px;
   height: 100dvh;
@@ -33,6 +35,10 @@ body,
 }
 .demo u {
   display: inline-block;
+}
+.b.b-ir,
+.corto {
+  display: none;
 }
 
 /* ───── barra de quien presenta ───── */
@@ -209,7 +215,7 @@ body,
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template: auto minmax(0, 1fr) / clamp(420px, calc((100dvh - var(--barra) - 186px) * 0.5625 + var(--izq) + var(--cara)), 48vw) minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / clamp(var(--angosta), calc((100dvh - var(--barra) - var(--cromo) - 40px) * 0.5625 + var(--izq) + var(--cara)), 48vw) minmax(0, 1fr);
 }
 .pestanas {
   display: none;
@@ -303,7 +309,7 @@ body,
   /* todo el mueble sale del alto disponible */
   container-type: size;
   grid-area: 1 / 1 / 3 / 2;
-  --a: min(calc((100cqh - var(--cromo)) * 9 / 16), calc(100cqw - var(--izq) - 176px));
+  --a: min(calc((100cqh - var(--cromo)) * 9 / 16), calc(100cqw - var(--izq) - var(--junto)));
 }
 .franja {
   position: absolute;
@@ -597,22 +603,24 @@ body,
 /* ───── el puesto del asesor ───── */
 .lado-asesor {
   grid-area: 2 / 2;
-  padding: 0 28px;
+  padding: 13px 28px 0;
   color: #fff;
 }
 .lado-asesor > h2 {
   flex: none;
   align-self: flex-start;
-  margin: 13px 0 11px -14px;
+  margin: auto 0 11px -14px;
   border-radius: var(--pastilla);
 }
 .lado-asesor[data-activo='true'] > h2 {
   margin-left: 0;
 }
+/* Con la forma de un monitor la consola reparte bien sus columnas; el alto que sobra es del cuello. */
 .monitor {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   width: 100%;
+  aspect-ratio: 1.38;
   padding: 13px;
   border-radius: 24px;
   background: linear-gradient(170deg, #fff, #e2eafa);
@@ -679,9 +687,10 @@ body,
   margin-top: 10px;
 }
 .cuello {
-  flex: none;
+  flex: 1 1 20px;
+  min-height: 11px;
+  max-height: 84px;
   width: 150px;
-  height: 20px;
   background: linear-gradient(#aebfe4, #dfe8f9);
   clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
 }
@@ -1103,16 +1112,9 @@ body,
     margin-left: 0;
     background: rgb(9 24 100 / 0.8);
   }
-  .sonido {
-    flex-wrap: wrap;
-    padding: 14px 18px 14px 20px;
-    border-radius: var(--r3);
-  }
-  .sonido p {
-    flex-basis: calc(100% - 40px);
-  }
-  .sonido .b {
-    flex: 1;
+  /* los botones ya lo dicen */
+  .sonido p span {
+    display: none;
   }
 }
 @media (max-height: 800px) {
@@ -1146,10 +1148,91 @@ body,
   .reloj figcaption {
     margin-inline: -10px;
   }
+  /* cada pixel que se le quita al mueble se lo gana la consola */
+  .lado-asesor {
+    padding: 10px 22px 0;
+  }
+  .sonido {
+    margin-inline: 22px;
+  }
+  .sonido ~ .lado-asesor > h2 {
+    display: none;
+  }
+  .sonido ~ .lado-asesor .monitor {
+    margin-top: auto;
+  }
+  .lado-asesor > h2 {
+    margin-bottom: 7px;
+  }
+  .monitor {
+    padding: 9px;
+    border-radius: 20px;
+  }
+  .cuello {
+    flex-basis: 11px;
+  }
+  .mesa {
+    height: 22px;
+    margin-inline: -22px;
+  }
+}
+
+/*
+ * Sin ancho de sobra, la consola se queda con el lugar del letrero y del reloj, y el
+ * lector se reduce a su pantalla, en la base del tótem.
+ */
+@media (max-width: 1240px) {
+  .demo {
+    --izq: 26px;
+    --cara: 50px;
+    --junto: 50px;
+    --angosta: 0px;
+  }
+  .letrero,
+  .reloj {
+    display: none;
+  }
+  /* sin letrero que encender, se enciende el marco */
+  .lado-totem[data-activo='true'] .marco {
+    z-index: 1;
+    box-shadow: 0 0 0 4px var(--amarillo);
+  }
+  .base {
+    margin: 0 8px;
+    padding-left: 22px;
+    justify-items: start;
+  }
+  .lector {
+    inset: auto 18px 19px auto;
+    width: 134px;
+  }
+  .lector-brazo,
+  .lector-luces,
+  .lector-ondas,
+  .lector-teclas {
+    display: none;
+  }
+  .lector-cuerpo {
+    margin: 0;
+    width: 100%;
+    padding: 4px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  .lector-pantalla {
+    height: 38px;
+    font-size: 12px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    gap: 0;
+  }
+  .lector-pantalla b {
+    font-size: 14px;
+  }
 }
 
 /* Una computadora portátil con las barras del navegador deja muy poco alto: todo se apretuja para que el tótem crezca. */
-@media (max-height: 700px) and (min-width: 900px) {
+@media (max-height: 700px) and (min-width: 1000px) {
   .demo {
     --cromo: 106px;
     --franja: 128px;
@@ -1170,20 +1253,18 @@ body,
   .mueble {
     margin-bottom: 12px;
   }
-  .lector {
-    top: 42%;
-  }
   .reloj {
     display: none;
   }
-  .lado-asesor > h2 {
-    margin-block: 8px 6px;
+}
+@media (max-height: 700px) and (min-width: 1241px) {
+  .lector {
+    top: 42%;
   }
-  .cuello {
-    height: 12px;
-  }
-  .mesa {
-    height: 24px;
+}
+@media (max-height: 700px) and (min-width: 1000px) and (max-width: 1240px) {
+  .lector {
+    bottom: 10px;
   }
 }
 @media (max-height: 700px) and (min-width: 1340px) {
@@ -1258,7 +1339,7 @@ body,
 }
 
 /* Se ve un lado a la vez. El que no se ve sigue encendido: solo se esconde. */
-@media (max-width: 899px) {
+@media (max-width: 999px), (max-aspect-ratio: 1/1) {
   .barra {
     flex-wrap: wrap;
   }
@@ -1312,22 +1393,61 @@ body,
   }
   .sonido {
     grid-area: 2 / 1;
-    margin: 10px 12px 0;
   }
   .lado-totem,
   .lado-asesor {
     grid-area: 3 / 1;
   }
+  .demo {
+    --cromo: 106px;
+  }
   .lado-totem {
-    --a: min(calc((100cqh - var(--cromo)) * 9 / 16), calc(100cqw - 240px));
-    --izq: calc((100cqw - var(--a) - 214px) / 2);
+    --a: min(calc((100cqh - var(--cromo)) * 9 / 16), calc(100cqw - 48px));
+    --izq: auto;
+  }
+  .marco {
+    padding: 18px 12px 10px;
+  }
+  .camara {
+    top: 4px;
+  }
+  .base {
+    height: 46px;
+  }
+  .pie {
+    height: 8px;
+  }
+  .lector {
+    bottom: 10px;
+  }
+  .mueble {
+    margin-bottom: 12px;
+  }
+  .lado-asesor > h2 {
+    align-self: center;
+  }
+  .sonido ~ .lado-asesor > h2 {
+    display: none;
+  }
+  .sonido ~ .lado-asesor .monitor {
+    margin-top: auto;
+  }
+  .mesa {
+    height: 58px;
   }
   .hilos {
     display: none;
   }
-  .demo[data-lado='totem'] :is(.lado-asesor, .fondo-puesto),
+  .demo[data-lado='totem'] :is(.lado-asesor, .fondo-puesto, .sonido),
   .demo[data-lado='asesor'] :is(.lado-totem, .fondo-tienda) {
     visibility: hidden;
+  }
+  /* se avisa donde se contesta la llamada; al tótem no le quita alto */
+  .demo[data-lado='totem'] .sonido {
+    display: none;
+  }
+  .lado-totem .marco {
+    box-shadow: 0 22px 44px rgb(11 27 94 / 0.28) !important;
   }
   .aparte {
     overflow: auto;
@@ -1348,29 +1468,62 @@ body,
   }
 }
 
-/* En un teléfono no cabe el lector a un lado: queda su pantalla en la base del tótem. */
-@media (max-width: 639px) {
+/*
+ * En un teléfono la pantalla del tótem es la del teléfono: sin mueble alrededor, a todo
+ * el ancho y con su alto completo, para que las teclas midan lo que mide un dedo. Lo de
+ * arriba se va al deslizar y solo se queda el paso que sigue.
+ */
+@media (max-width: 639px), (max-height: 500px) {
+  .demo {
+    --fila: 46px;
+    --pantalla: min(100vw, 480px);
+  }
+  .largo {
+    display: none;
+  }
+  .corto {
+    display: inline;
+  }
+  .simulacro {
+    order: -1;
+    padding: 3px 12px 0;
+    font-size: 14px;
+    line-height: 18px;
+  }
   .barra {
-    gap: 6px;
-    padding: 8px 12px 14px;
+    position: sticky;
+    top: calc(-1 * var(--fila));
+    gap: 0 6px;
+    min-height: 0;
+    padding: 0 12px 7px;
+    background: linear-gradient(100deg, var(--noche) 30%, var(--marino));
+  }
+  .barra > :not(.paso, .b-ir, .avance) {
+    margin-block: calc((var(--fila) - 44px) / 2);
   }
   .casa {
-    height: 30px;
-    margin: 0;
+    --alto: min(30px, 7vw);
+    height: var(--alto);
+    margin-right: 0;
+    margin-block: calc((var(--fila) - var(--alto)) / 2) !important;
+  }
+  .hora {
+    padding: 0;
   }
   .hora svg {
     display: none;
   }
   .hora button {
-    padding: 0 11px;
+    padding: 0 12px;
     font-size: 15px;
   }
   .b {
-    padding: 0 13px;
+    min-height: 44px;
+    padding: 0 12px;
     font-size: 15px;
   }
   .barra .b-nuevo {
-    width: 46px;
+    width: 44px;
     padding: 0;
   }
   .b-nuevo svg {
@@ -1384,82 +1537,138 @@ body,
     width: 1px;
     height: 1px;
   }
-  .simulacro {
-    padding-inline: 12px;
-    font-size: 14px;
+  .paso {
+    flex-basis: calc(100% - 152px);
+    align-self: center;
+    min-height: 40px;
+    display: grid;
+    align-content: center;
   }
-  .simulacro span,
-  .letrero,
-  .reloj {
+  .paso-lugar {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .paso-titulo {
+    margin: 0;
+    font-size: 17px;
+  }
+  .paso-ayuda {
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  /* si lo que sigue es del otro lado, el botón vale más que la explicación */
+  .b.b-ir {
+    display: inline-flex;
+    order: 6;
+    min-height: 40px;
+    border-color: transparent;
+    background: var(--boton) border-box;
+    color: var(--marino);
+  }
+  .b-ir:hover {
+    background: var(--amarillo);
+  }
+  .paso:has(~ .b-ir) .paso-ayuda:not(.paso-ojo),
+  .aqui {
     display: none;
   }
-  .franja {
-    height: 96px;
+  .avance {
+    height: 4px;
+  }
+  .avance .ahora::after {
+    left: -6px;
+    top: -4px;
+    width: 12px;
+    height: 12px;
+    box-shadow: 0 0 0 3px rgb(255 200 0 / 0.3);
+  }
+  .avance .ahora:first-child::after {
+    left: 4px;
+  }
+  .pestanas button {
+    min-height: 44px;
+    border-bottom-width: 3px;
+    font-size: 16px;
+  }
+
+  .demo[data-lado='totem'] {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .demo[data-lado='totem'] .cuerpo {
+    flex: 1 0 auto;
+  }
+  .demo[data-lado='totem'] .escenario {
+    grid-template-rows: auto auto minmax(calc(var(--pantalla) * 1.765), 1fr);
+  }
+  .escenario {
+    overflow: clip;
   }
   .lado-totem {
-    --a: min(calc((100cqh - 124px) * 9 / 16), calc(100cqw - 48px));
+    min-height: calc(var(--pantalla) * 1.765);
   }
+  .franja,
+  .camara,
+  .base,
+  .pie,
+  .lector,
+  .mueble::before,
+  .mueble::after {
+    display: none;
+  }
+  .mueble {
+    width: var(--pantalla);
+    height: 100%;
+    margin: 0 auto;
+  }
+  .marco {
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none !important;
+  }
+  .pantalla {
+    height: 100%;
+    border-radius: 0;
+  }
+
   .sonido {
+    flex-wrap: wrap;
     gap: 10px 8px;
+    margin: 0;
     padding: 12px;
+    border-radius: 0;
+    box-shadow: none;
+    border-bottom: 1px solid var(--linea);
+  }
+  .sonido p {
+    flex-basis: calc(100% - 40px);
   }
   .sonido .b {
+    flex: 1;
     padding: 0 8px;
     white-space: nowrap;
   }
-  .mueble {
-    margin: auto auto 12px;
+  .lado-asesor {
+    padding: 0;
   }
-  .base {
-    height: 52px;
-    margin: 0 8px;
-    padding-left: 18px;
-    justify-items: start;
-  }
-  .lector {
-    inset: auto 16px 16px auto;
-    width: 128px;
-  }
-  .lector-brazo,
-  .lector-luces,
-  .lector-ondas,
-  .lector-teclas {
+  .lado-asesor > h2,
+  .cuello,
+  .mesa {
     display: none;
   }
-  .lector-cuerpo {
-    margin: 0;
-    width: 100%;
-    padding: 4px;
-    border-radius: 12px;
+  .monitor {
+    flex: 1;
+    aspect-ratio: auto;
+    margin: 0 !important;
+    padding: 0;
+    border-radius: 0;
     box-shadow: none;
   }
-  .lector-pantalla {
-    height: 36px;
-    font-size: 12px;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
-    gap: 0;
-  }
-  .lector-pantalla b {
-    font-size: 14px;
-  }
-  .lado-asesor {
-    padding: 0 10px;
-  }
-  .lado-asesor > h2 {
-    margin: 8px 0 8px 0;
-    font-size: 16px;
-  }
-  .monitor {
-    padding: 6px;
-    border-radius: 16px;
-  }
-  /* a tamaño natural, Chrome pinta de negro lo que recorta en las esquinas */
-  .ajuste {
+  .ajuste,
+  .cerrada {
     border-radius: 0;
-  }
-  .mesa {
-    margin: 0 -10px;
   }
   .hojas {
     gap: 2px;
@@ -1467,6 +1676,11 @@ body,
   }
   .hojas button {
     padding: 0 15px;
+  }
+  .guion {
+    position: fixed;
+    top: 10px;
+    max-height: calc(100dvh - 20px);
   }
   .guion-hoja {
     padding: 20px 18px 24px;
@@ -1485,13 +1699,10 @@ body,
   .clientes-debe span {
     display: inline;
   }
-  /* Con el aviso del sonido abierto, el tótem queda angosto: no caben el logo y el lector. */
-  @container (max-height: 520px) {
-    .base svg {
-      display: none;
-    }
-    .lector {
-      right: calc(50% - 64px);
-    }
+}
+/* De lado, el teléfono es bajito: el tótem se queda de su ancho y se desliza. */
+@media (max-height: 500px) {
+  .demo {
+    --pantalla: min(100vw, 400px);
   }
 }

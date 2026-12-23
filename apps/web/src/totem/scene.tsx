@@ -72,17 +72,24 @@ interface Bundle {
 
 const point = (n: number): string => n.toFixed(1);
 
-/** Un hilo del haz. `u` va de -1 (el de arriba) a 1 (el de abajo). */
-function strand(u: number, seed: number, b: Bundle): string {
-  // Sobra por los dos lados: el haz se corre junto con el círculo.
-  const p = Array.from({ length: 19 }, (_, i) => {
-    const x = -420 + i * 105;
+// Sobra por los dos lados: el haz se corre junto con el círculo.
+const [FROM, TO] = [-420, 1470];
+const COUNT = 17;
+
+/** La altura del hilo `i` en cada `x`: el 0 es el de más arriba. */
+function strand(i: number, b: Bundle): (x: number) => number {
+  const u = (i / (COUNT - 1)) * 2 - 1;
+  const seed = (i * 0.618) % 1;
+  return (x) => {
     const t = (x - b.x) / 1080;
     const far = Math.min(1, Math.abs(t) * 2.4);
-    const lift = Math.tanh(t * 2.1) * b.rise;
-    return [x, b.y - lift + u * (12 + b.open * Math.abs(t) ** 1.35) + Math.sin(x / 205 + seed * 5.1) * b.sway * far] as const;
-  });
-  // Una curva que pasa por todos los puntos, sin esquinas.
+    return b.y - Math.tanh(t * 2.1) * b.rise + u * (12 + b.open * Math.abs(t) ** 1.35) + Math.sin(x / 205 + seed * 5.1) * b.sway * far;
+  };
+}
+
+/** Una curva que pasa por todos los puntos, sin esquinas. */
+function curve(y: (x: number) => number): string {
+  const p = Array.from({ length: 19 }, (_, i) => [FROM + i * 105, y(FROM + i * 105)] as const);
   let d = `M${point(p[0]![0])} ${point(p[0]![1])}`;
   for (let i = 0; i < p.length - 1; i++) {
     const [a, q, r, z] = [p[i - 1] ?? p[i]!, p[i]!, p[i + 1]!, p[i + 2] ?? p[i + 1]!];
@@ -91,26 +98,36 @@ function strand(u: number, seed: number, b: Bundle): string {
   return d;
 }
 
-const COUNT = 17;
-const bundle = (b: Bundle) =>
-  Array.from({ length: COUNT }, (_, i) => {
-    const u = (i / (COUNT - 1)) * 2 - 1;
-    return { d: strand(u, (i * 0.618) % 1, b), i };
-  });
+const bundle = (b: Bundle) => Array.from({ length: COUNT }, (_, i) => ({ d: curve(strand(i, b)), i }));
 
-/** Por estos hilos corre la luz: cuál, cuánto tarda en cruzar y cuándo sale. */
-const LIGHTS = [[2, 15, 0], [5, 11, -6.2], [8, 18, -11], [10, 12.5, -3.4], [13, 16, -8.8], [15, 13.5, -1.5]] as const;
+/** Por estos hilos corre la luz: cuál, cada cuántos segundos y cuándo sale. Cruza en una parte de ese tiempo y descansa el resto. */
+const LIGHTS = [[2, 34, -3], [5, 26, -14], [8, 38, -27], [10, 29, -22], [13, 42, -9], [15, 31, -8]] as const;
+const CROSSES = 0.38;
+/** Largo de la luz, en las mismas unidades del dibujo. En el CSS, `--k`. */
+const LONG = 130;
 
-/** Un cometa: la cabeza brilla y la cola se afina. Largo, grueso y opacidad de cada capa. */
-const TAIL = [[120, 2.6, 0.5], [60, 4, 0.7], [16, 6, 1]] as const;
+/**
+ * Cada luz es un trocito que el navegador solo cambia de lugar, sin repintar nada. Animar el
+ * trazo repintaba la pantalla entera y, sin tarjeta gráfica, la dejaba en 17 cuadros por segundo.
+ */
+function flights(name: string, b: Bundle, middle: number): string {
+  return LIGHTS.map(([i]) => {
+    const y = strand(i, b);
+    const steps = Array.from({ length: 37 }, (_, n) => {
+      const x = FROM + LONG + (n / 36) * (TO - FROM - LONG);
+      // De la cola a la cabeza: así las dos puntas van siempre sobre el hilo.
+      const turn = Math.atan2(y(x) - y(x - LONG), LONG);
+      // Al llegar a la otra orilla se queda ahí hasta que le vuelve a tocar.
+      return `${((n / 36) * CROSSES * 100).toFixed(2)}%${n === 36 ? ',100%' : ''}{transform:translate(calc(var(--k)*${point(x - 540)}),calc(var(--k)*${point(y(x) - middle)})) rotate(${turn.toFixed(4)}rad)}`;
+    });
+    return `@keyframes ${name}-${i}{${steps.join('')}}`;
+  }).join('');
+}
 
-function Fibers({ b, box }: { b: Bundle; box: string }) {
-  const strands = useMemo(() => bundle(b), [b]);
-  const frame = { viewBox: box, preserveAspectRatio: 'xMidYMid slice', fill: 'none', 'stroke-linecap': 'round' } as const;
-  // Los hilos quietos y la luz que corre van en capas aparte: mover la luz no repinta lo demás.
+function Fibers({ name, box, strands }: { name: string; box: string; strands: ReturnType<typeof bundle> }) {
   return (
     <div class="hilos" aria-hidden="true">
-      <svg {...frame}>
+      <svg viewBox={box} preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round">
         {strands.map(({ d, i }) => {
           const bright = i % 3 === 1;
           return (
@@ -122,27 +139,21 @@ function Fibers({ b, box }: { b: Bundle; box: string }) {
           );
         })}
       </svg>
-      <svg {...frame}>
-        {LIGHTS.map(([i, time, delay]) => (
-          <g key={i} class="luz" style={{ '--tarda': `${time}s`, '--sale': `${delay}s` }}>
-            {TAIL.map(([long, wide, dim]) => (
-              <path key={long} d={strands[i]!.d} pathLength="1000" stroke={wide > 4 ? '#fff' : '#a8ecff'} stroke-width={wide} stroke-dasharray={`${long} 1400`} opacity={dim} style={{ '--cola': `${120 - long}px` }} />
-            ))}
-          </g>
-        ))}
-      </svg>
+      {LIGHTS.map(([i, every, start]) => <i key={i} class="luz" style={{ '--vuelo': `${name}-${i}`, '--cada': `${every}s`, '--sale': `${start}s` }} />)}
     </div>
   );
 }
 
 const WALL: Bundle = { x: 454, y: 884, rise: 440, open: 620, sway: 34 };
 const CABLE: Bundle = { x: 540, y: 0, rise: 34, open: 560, sway: 30 };
+const [wall, cable] = [bundle(WALL), bundle(CABLE)];
+document.head.append(Object.assign(document.createElement('style'), { textContent: flights('pared', WALL, 960) + flights('cable', CABLE, 0) }));
 
 /** La pared: el degradado lo pone el CSS con `skyVars`. */
-export const Sky = () => <Fibers b={WALL} box="0 0 1080 1920" />;
+export const Sky = () => <Fibers name="pared" box="0 0 1080 1920" strands={wall} />;
 
 /** El haz que cruza las dos hojas que se cierran: cada hoja dibuja su mitad, y al juntarse el hilo queda entero. */
-export const Cable = () => <Fibers b={CABLE} box="0 -640 1080 1280" />;
+export const Cable = () => <Fibers name="cable" box="0 -640 1080 1280" strands={cable} />;
 
 /* ─────────────── el punto de la i y sus ondas ─────────────── */
 

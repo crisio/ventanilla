@@ -94,7 +94,7 @@ function Finder({ desk }: { desk: Desk }) {
         <Search size={26} />
         <input
           ref={input} type="text" role="combobox" aria-expanded={show && !!fresh?.length} aria-controls="hallazgos" aria-autocomplete="list" aria-activedescendant={show && fresh?.length ? `hallazgo-${at.value}` : undefined}
-          aria-label="Código o nombre del cliente" placeholder={desk.account.value ? 'Buscar otra cuenta' : 'Código o nombre'} autocomplete="off" spellcheck={false} maxLength={80}
+          aria-label="Código o nombre del cliente" placeholder={desk.account.value ? 'Otra cuenta' : 'Código o nombre'} autocomplete="off" spellcheck={false} maxLength={80}
           value={text.value} onInput={(e) => type(e.currentTarget.value)}
           onKeyDown={(e) => {
             const n = fresh?.length ?? 0;

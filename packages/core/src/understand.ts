@@ -1,4 +1,4 @@
-import { digitsFromSpeech, normalize } from './numbers.ts';
+import { digitsFromSpeech, megasFromSpeech, normalize } from './numbers.ts';
 
 /** Lo que puede reconocer cualquiera de los dos: las reglas de aquí o el modelo de lenguaje. */
 export type Intent =
@@ -133,7 +133,7 @@ const NO_MONEY = /\bno (tengo|ando|traigo|traje|hay)( \w+){0,2} (pisto|dinero|pl
 const LATER = /\b(ahorita|ahora|hoy|todavia|aun|mejor) no\b|\bpara nada\b|\bmanana\b|(?<!\by )\b(despues|luego)\b|\bmas tarde\b|\bal rato\b|\botr[oa] (dia|rato|semana)\b|\bla proxima semana\b|\b(vengo|vuelvo|regreso|pago) el (lunes|martes|miercoles|jueves|viernes|sabado)\b|\bquincena\b|\bcuando me paguen\b/;
 
 /** No sabe el código o no puede leerlo: no es que no quiera. */
-const NO_CODE = /\bno (me lo se|me se|lo se|se cual|se donde|me acuerdo|lo recuerdo|recuerdo|lo tengo|lo ando|lo traje|lo encuentro|lo veo|lo hallo)\b|\bno (tengo|ando|traigo|traje|encuentro|hallo|veo|se|me (llego|ha llegado))( aqui| ahorita| a mano)?( el| la| mi| ese| ningun)? (codigo|recibo|numero|factura|papel)\b|\b(olvid[oe]|perdi|perdio)\b.*\b(codigo|recibo|numero|factura|papel)\b|\bse me olvido$|\b(donde|como) (esta|sale|viene|aparece|encuentro|veo|busco) (el|ese|mi) (codigo|numero)\b|\b(cual|que) (codigo|numero)\b|^(y )?(donde|cual) (es|esta|sale|viene|aparece)( eso)?$/;
+const NO_CODE = /\bno (me lo se|me se|lo se|se cual|se donde|me acuerdo|lo recuerdo|recuerdo|lo tengo|lo ando|lo traje|lo encuentro|lo veo|lo hallo)\b|\bno (tengo|ando|traigo|traje|encuentro|hallo|veo|se|me (llego|ha llegado))( aqui| ahorita| a mano)?( el| la| mi| ese| ningun)? (codigo|recibo|numero|factura|papel)\b|\b(olvid[oe]|perdi|perdio)\b.*\b(codigo|recibo|numero|factura|papel)\b|\bse me olvido$|\b(donde|como) (esta|sale|viene|aparece|encuentro|veo|busco) (el|ese|mi) (codigo|numero)\b|\b(cual|que) (es mi )?(codigo|numero)\b|^(y )?(donde|cual) (es|esta|sale|viene|aparece)( eso)?$/;
 const HELP = /\bno (le |lo |la )?(se|entiendo|puedo|veo|miro|distingo)\b|\bayud(a|eme|enme|ame|arme)\b|\bauxilio\b/;
 const WAIT = /\b(esper(e|eme|ese|ate|enme)|per(ese|ate|eme|e)|aguard(e|eme)|aguante|un (momento|momentito|ratito|minuto|segundo)|momentito|dejeme (ver|buscar|pensar|sacar)|(estoy|ando) buscando|permitame)\b/;
 
@@ -142,7 +142,9 @@ const DEAD = '(sirve|funciona|agarra|llega|carga|cae|da|entra|conecta|abre|jala|
 const OUTAGE = new RegExp(
   `\\bno (tengo|tenemos|hay|(me |nos |se )?${DEAD})\\b.*\\b${NET}\\b|\\bsin ${NET}\\b|\\breconect|\\breactiv|\\bno (me )?carga nada\\b` +
   `|\\b${NET}\\b.*\\b(no (me |nos |se )?${DEAD}|(se|nos|me) (cayo|fue|va|arruino)|caid[oa]|lent[oa]|pesim[oa]|mal[oa]|roj[oa]|cortad[oa]|suspendid[oa]|cortaron|fall(a|as|ando|o))\\b` +
-  `|\\b(me|nos) (lo |la )?(cortaron|corto|quitaron|suspendieron|desconectaron)\\b|\\b(cayo|fue|cortaron|corto|quitaron|suspendieron|arruino|caid[oa]|lent[oa]|pesim[oa]|mal[oa]|suspendid[oa]|fall(a|ando))\\b.*\\b${NET}\\b`,
+  `|\\b(me|nos) (lo |la )?(cortaron|corto|quitaron|suspendieron|desconectaron)\\b|\\b(cayo|fue|cortaron|corto|quitaron|suspendieron|arruino|caid[oa]|lent[oa]|pesim[oa]|mal[oa]|suspendid[oa]|fall(a|ando))\\b.*\\b${NET}\\b` +
+  // "El de 500 megas está bien lento", "solo me llegan veinte megas".
+  '|\\bmegas?\\b.*\\b(esta|anda|va|sigue)( \\w+){0,2} lent[oa]\\b|\\b(no|solo|apenas) (me )?(llegan?|dan)\\b.*\\bmegas?\\b|\\bme (llegan|dan) (solo|apenas)\\b.*\\bmegas?\\b',
 );
 const BALANCE = /\bcuant[oa]s? (le |les |se )?(debo|debemos|es|son|tengo que|hay que|sale|seria|pago|me toca|me sale)\b|^(y )?cuanto$|\b(mi saldo|saldo|estado de cuenta|que debo|debo algo|por cuanto)\b/;
 // En Honduras "cancelar el recibo" es pagarlo.
@@ -168,6 +170,12 @@ const NO_PHONE = /\bno (tengo|ando|traigo|traje|uso|se usar)\b.*\b(celular|telef
 const KIN = /\bsoy (la |el |su )?(hij[oa]|espos[oa]|niet[oa]|mama|papa|herman[oa]|mujer|marido|nuera|yerno|sobrin[oa]|vecin[oa])\b/;
 // "Vivo en Gracias" es un lugar, no una cortesía.
 const THANKS = /(?<!\b(?:de|en|a|desde|hasta) )\bgracias\b|\bmuy amable\b|\bdios (la|le|lo) bendiga\b/;
+
+/** Pregunta por algo que se vende, no por su cuenta: "¿cuánto es el de 500 megas?", "¿cuánto sale la IP pública?". */
+const SHOP = /\b(plan|planes|megas?|mbps|gigas?|instal\w*|ip|fire ?stick|disney|premium|canales|primer mes)\b/;
+const MY_DEBT = /\b(deb(o|emos)|saldo|estado de cuenta)\b/;
+/** El número de la empresa, no el suyo: "¿qué número de WhatsApp tienen?", "¿a qué número llamo?". */
+const CONTACT = /\b(whats ?app?|(g?u|w)as+ap)\b|\ba que numero\b|\bnumero (de|para) (ventas|ayuda|atencion|llamar(los|les)?)\b/;
 
 const RX: [Intent, RegExp][] = [['sin_servicio', OUTAGE], ['saldo', BALANCE], ['horario', HOURS], ['pagar', PAY], ['repetir', AGAIN], ['adios', LEAVE], ['gracias', THANKS]];
 
@@ -235,11 +243,11 @@ export function understand(raw: string, step: string): Understanding {
   if (made(t, [NO], NO_ALSO) && !/\bnada mas\b/.test(t)) return { intent: 'no' };
 
   const found = RX.find(([, rx]) => rx.test(t))?.[0];
-  // "¿Cuánto es el plan de 60 megas?" no pregunta por su cuenta.
-  const hit = found === 'saldo' && /\b(plan|planes|megas?|instalacion)\b/.test(t) ? undefined : found;
+  const shopping = (SHOP.test(t) || megasFromSpeech(raw) !== null) && !MY_DEBT.test(t);
+  const hit = shopping && (found === 'saldo' || (found === 'pagar' && /\bcuant[oa]\b|\bmensualidad\b/.test(t))) ? undefined : found;
   const about = hit === 'sin_servicio' || hit === 'saldo' || hit === 'horario';
   if (yesNo && !asked && !about && (LATER.test(t) || NO_MONEY.test(t))) return { intent: 'no' };
-  if (!about && NO_CODE.test(t)) return { intent: step === 'pedir_telefono' ? 'no' : 'ayuda' };
+  if (!about && NO_CODE.test(t) && !CONTACT.test(t)) return { intent: step === 'pedir_telefono' ? 'no' : 'ayuda' };
   if (step === 'confirmar_falla' && /^(si|claro|dale|por favor)\b/.test(t) && hit !== 'pagar') return { intent: 'si' };
   if (hit && hit !== 'pagar' && hit !== 'gracias') return withCode(hit, digits);
   if (HELP.test(t) && (hit !== 'pagar' || /\bno\b/.test(t))) return { intent: 'ayuda' };

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   advance, DEMO_COMPANY, emptyState, Hub, LIMITS, MAX_LOOKUPS, MemoryData, newAssistant, toPublic, DEMO_CUSTOMERS,
   type AssistantEvent, type AssistantState, type Ctx, type HubDeps, type Payment, type ToKiosk, type ToOperator,
 } from '../src/index.ts';
+import { answerDemo } from '../src/demo-faq.ts';
 
 /** martes 22 dic 2026, 12:30 y 20:00 en Tegucigalpa */
 const NOON = Date.UTC(2026, 11, 22, 18, 30);
@@ -379,6 +380,69 @@ describe('esperar a una persona', () => {
       speech: 'Anotado. Le van a llamar al nueve, nueve, ocho, siete. seis, cinco, cuatro, tres. ¿Le ayudo con algo más?',
     });
     expect(await v.hear('me equivoqué de número')).toContain('¿A qué número le llamamos?');
+  });
+});
+
+describe('una pregunta de paso, sin servidor', () => {
+  const demo = () => visit({ over: { interpret: async (text) => answerDemo(text) } });
+
+  it.each(['¿Cuánto cuesta el de mil megas?', 'Quiero el plan de 1000 megas', '¿y el de mil?', '¿cuánto sale el de 1000 mbps?'])('"%s" no se busca como código, ni al llegar ni con el teclado abierto', async (said) => {
+    const v = await demo();
+    const look = vi.spyOn(v.data, 'findCustomer');
+    expect(await v.hear(said)).toContain('Gamer Elite y cuesta L 2,999.99');
+    await v.tap('pagar');
+    for (let i = 0; i < MAX_LOOKUPS + 1; i++) expect(await v.hear(said)).toContain('Gamer Elite');
+    expect(look).not.toHaveBeenCalled();
+    // Los intentos siguen completos, y el código se busca a la primera.
+    expect(Object.values(v.hub.state.sessions)[0]!.assistant).toMatchObject({ lookups: 0, misses: 0 });
+    expect(await v.hear('mi código es mil dos')).toContain('Ramón');
+  });
+
+  it('una respuesta larga no empuja los botones fuera de la pantalla', async () => {
+    const v = await demo();
+    await v.tap('sin_servicio');
+    // La corta cabe arriba del teclado.
+    await v.hear('¿Tienen WhatsApp?');
+    expect(v.say().view).toMatchObject({ kind: 'teclado', what: 'codigo' });
+    // La lista de oficinas va sola, y con un toque se vuelve al teclado.
+    expect(await v.hear('¿Dónde hay oficinas?')).toContain('Hay 14 oficinas');
+    expect([v.say().view.kind, v.buttons()]).toEqual(['ninguna', ['pagar', 'sin_servicio', 'que_me_llamen']]);
+    await v.tap('sin_servicio');
+    expect(v.say().view).toMatchObject({ kind: 'teclado', what: 'codigo' });
+    // Y el código también vale sin volver.
+    await v.hear('¿Dónde hay oficinas?');
+    expect(await v.hear('mil dos')).toContain('Ramón');
+    expect(v.say().view.kind).toBe('cuenta');
+    await v.hear('¿Dónde hay oficinas?');
+    expect([v.say().view.kind, v.buttons()]).toEqual(['ninguna', ['si', 'no', 'que_me_llamen']]);
+    await v.tap('si');
+    await v.result(true);
+    // El recibo se queda: es el único comprobante que tiene enfrente.
+    await v.hear('quiero el plan de mil megas');
+    expect([v.say().view.kind, v.buttons()]).toEqual(['recibo', ['adios']]);
+  });
+
+  it('ninguna frase con el teclado abierto pasa de lo que cabe, tampoco en el silencio', () => {
+    for (const goal of ['pagar', 'sin_servicio', 'saldo'] as const) {
+      const start = { ...newAssistant(), step: 'pedir_codigo' as const, goal };
+      const says: AssistantEvent[] = [{ type: 'busqueda_fallo' }, { type: 'cuenta', account: null }, ...([{ intent: goal }, { intent: 'otra_cuenta' }, { intent: 'reclamo' }, { intent: 'dato', digits: '100' }] as const).map((heard) => ({ type: 'dice' as const, heard }))];
+      for (const ev of says) {
+        let r = advance(start, ev, ctx());
+        for (let i = 0; i < 2; i++) {
+          expect(r.say!.view.kind).toBe('teclado');
+          expect(r.say!.text.length, r.say!.text).toBeLessThanOrEqual(140);
+          r = advance(r.state, { type: 'silencio' }, ctx());
+        }
+      }
+    }
+  });
+
+  it('un código que es un número redondo sigue siendo un código', async () => {
+    const v = await demo();
+    const look = vi.spyOn(v.data, 'findCustomer');
+    await v.tap('pagar');
+    expect(await v.hear('mi código es 1000')).toContain('No encontré ese código');
+    expect(look).toHaveBeenCalledWith('1000');
   });
 });
 

@@ -45,10 +45,16 @@ export function speakMoney(cents: number): string {
   return c ? `${head} con ${toWords(c, true)} ${c === 1 ? 'centavo' : 'centavos'}` : head;
 }
 
-/** Cómo se dice en voz alta lo que en la pantalla va abreviado. "ASI" se lee como palabra: «así». */
+/**
+ * Cómo se dice en voz alta lo que en la pantalla va abreviado. "ASI" se lee como palabra: «así».
+ * Los teléfonos van número por número, con un respiro a la mitad para poder apuntarlos.
+ */
 export function aloud(text: string): string {
   return text
     .replace(/[«»]/g, '')
+    .replace(/\b(\d{4})-(\d{4})\b/g, (_, a: string, b: string) => `${spellDigits(a)}. ${spellDigits(b)}`)
+    .replace(/(?<=\p{L})\+/gu, ' plus')
+    .replace(/\bIP\b/g, 'i pe')
     .replace(/\basi\.hn\b/gi, 'así punto hache ene')
     .replace(/\bASI\b/g, 'Así')
     .replace(/\bL\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)/g, (_, whole: string, cents?: string) => speakMoney(Number(whole.replace(/,/g, '')) * 100 + Number(cents ?? 0)))
@@ -74,11 +80,42 @@ const T = new Map(TENS.map((w, i) => [w, i * 10] as const).filter(([w]) => w));
 const H = new Map(HUNDREDS.map((w, i) => [w, i * 100] as const).filter(([w]) => w));
 H.set('cien', 100);
 
+const SAID = [...W.keys(), ...T.keys(), ...H.keys(), 'mil'].join('|');
+const NUMBER = `(?:\\d+(?: 000)?|(?:${SAID})(?: (?:y|${SAID}))*)`;
+/** "Quinientos megas", "un giga", "1,000 Mbps". */
+const MEGAS = new RegExp(`\\b(${NUMBER}) ?(?:de )?(?:mega(?:s|bits?|bytes?)?|mbps|mb|(gigas?))\\b`, 'g');
+/** "El plan de quinientos", "¿y el de mil?": sin decir megas, solo vale un número redondo. */
+const PLAN_OF = new RegExp(`\\b(?:(?:el|al|del|uno|otro) de|plan(?:es)?(?: de| del)?) (${NUMBER})\\b(?! (?:\\d|y |(?:${SAID}|lempiras?|pesos)\\b))`, 'g');
+
+/** Aparta la velocidad de un plan de lo demás que se dijo: 500 megas no es un código. */
+function apart(text: string): { megas: number | null; rest: string } {
+  let megas: number | null = null;
+  // Una coma separa: "es el mil dos, quinientos megas".
+  const rest = text.split(/[^\p{L}\p{N}]+(?=\s|$)/u).map(normalize).join(' | ')
+    .replace(MEGAS, (_, n: string, giga?: string) => {
+      megas = (Number(joined(n)) || 1) * (giga ? 1000 : 1); // "un" suelto no suma: es el 1 de "un giga"
+      return '|';
+    })
+    .replace(PLAN_OF, (all: string, n: string) => {
+      const v = Number(joined(n));
+      if (v < 50 || v > 1000 || v % 50 !== 0) return all;
+      megas ??= v;
+      return '|';
+    });
+  return { megas, rest: rest.replace(/\|/g, ' ') };
+}
+
+/** Los megas del plan del que habla, si los dijo: "¿cuánto cuesta el de quinientos?" → 500. */
+export const megasFromSpeech = (text: string): number | null => apart(text).megas;
+
 /**
  * Saca los dígitos de algo dicho en voz alta. La gente dicta un código de mil
  * maneras: "uno cero cero dos", "diez cero dos", "mil dos", "10 02", "doble cero".
+ * La velocidad de un plan no cuenta.
  */
-export function digitsFromSpeech(text: string): string {
+export const digitsFromSpeech = (text: string): string => joined(apart(text).rest);
+
+function joined(text: string): string {
   const tk = normalize(text).split(' ').filter(Boolean);
   let i = 0;
   let out = '';

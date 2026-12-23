@@ -159,10 +159,10 @@ function Cara({ piel, sombra }: { piel: string; sombra: string }) {
 const Diadema = () => (
   <g fill="none" stroke-linecap="round">
     <path d="M-37 -4 C-46 -82 48 -82 37 -4" stroke="#ffc800" stroke-width="6" />
-    <path d="M-36 10 C-34 28 -26 34 -16 35" stroke="#0a1444" stroke-width="3.500" />
+    <path d="M-36 10 C-34 28 -26 34 -16 35" stroke="#0a1444" stroke-width="3.5" />
     <rect x="-43" y="-12" width="13" height="26" rx="6" fill="#ffc800" />
     <rect x="30" y="-12" width="13" height="26" rx="6" fill="#ffc800" />
-    <circle cx="-13" cy="35" r="4.500" fill="#0a1444" />
+    <circle cx="-13" cy="35" r="4.5" fill="#0a1444" />
   </g>
 );
 
@@ -225,21 +225,32 @@ export const PerroAndando = () => (
   </g>
 );
 
-/** Don Ramón de espaldas, de los hombros para arriba. Centro en x=0, base en y=0. */
+/**
+ * Don Ramón de espaldas, de los hombros para arriba. Centro en x=0, base en y=0. El
+ * cabello sale de debajo del ala, sin piel encima, y se afina sobre una nuca
+ * ancha: con piel arriba o el cuello angosto parecería una mascarilla.
+ */
 export const DonRamonDeEspaldas = () => {
   const [piel, sombra] = PIEL.viejo;
   return (
     <g>
       <path d="M-196 0 C-196 -66 -150 -92 -62 -104 H62 C150 -92 196 -66 196 0z" fill="#ffffff" />
       <path d="M-196 0 C-196 -66 -150 -92 -62 -104 h30 C-90 -84 -118 -50 -120 0z" fill="#cfd9ee" />
-      <path d="M0 -92 V0" stroke="#dfe6f4" stroke-width="5" />
-      <path d="M-46 -176 h92 l10 76 C30 -84 -30 -84 -56 -100z" fill={piel} />
-      <path d="M-46 -176 h34 C-26 -146 -28 -112 -22 -89 C-36 -91 -48 -95 -56 -100z" fill={sombra} />
-      <path d="M-64 -100 C-30 -82 30 -82 64 -100 l10 12 C34 -64 -34 -64 -74 -88z" fill="#eef2fb" />
-      <ellipse cx="-68" cy="-186" rx="11" ry="19" fill={sombra} />
-      <ellipse cx="68" cy="-186" rx="11" ry="19" fill={piel} />
-      <path d="M-64 -226 H64 C70 -184 60 -152 44 -140 C16 -130 -16 -130 -44 -140 C-60 -152 -70 -184 -64 -226z" fill={CANAS} />
-      <path d="M-64 -226 H-24 C-34 -190 -34 -158 -22 -134 C-30 -135 -38 -137 -44 -140 C-60 -152 -70 -184 -64 -226z" fill="#d5d6dc" />
+      <path d="M0 -84 V0" stroke="#dfe6f4" stroke-width="5" />
+      {/* nuca: casi tan ancha como la cabeza, con sus dos pliegues */}
+      <path d="M-58 -190 H58 L56 -130 C57 -116 64 -106 74 -100 L56 -70 H-56 L-74 -100 C-64 -106 -57 -116 -56 -130z" fill={piel} />
+      <path d="M-58 -190 H-24 C-32 -150 -32 -108 -26 -70 H-56 L-74 -100 C-64 -106 -57 -116 -56 -130z" fill={sombra} />
+      <path d="M-32 -113 C-12 -107 14 -107 34 -113 M-22 -100 C-8 -96 10 -96 24 -100" fill="none" stroke="#8a4f33" stroke-width="3.5" stroke-linecap="round" opacity="0.6" />
+      <path d="M-78 -108 C-38 -84 38 -84 78 -108 l14 20 C40 -54 -40 -54 -92 -88z" fill="#f7f9fe" />
+      <path d="M-78 -108 C-62 -98 -46 -93 -30 -91 L-38 -65 C-58 -70 -76 -78 -92 -88z" fill="#cfd9ee" />
+      {/* orejas, detrás del cabello */}
+      <ellipse cx="-72" cy="-190" rx="13" ry="22" fill={sombra} />
+      <ellipse cx="72" cy="-190" rx="13" ry="22" fill={piel} />
+      {/* cabello corto: nace bajo el ala, rodea las orejas y se afina hacia la nuca */}
+      <path d="M-70 -234 H70 C73 -210 70 -190 61 -174 C60 -160 57 -150 50 -142 C38 -134 24 -138 14 -130 C8 -125 -8 -125 -14 -130 C-24 -138 -38 -134 -50 -142 C-57 -150 -60 -160 -61 -174 C-70 -190 -73 -210 -70 -234z" fill="#dcdfe8" />
+      <path d="M-70 -234 H-26 C-38 -204 -38 -168 -27 -136 C-35 -136 -43 -137 -50 -142 C-57 -150 -60 -160 -61 -174 C-70 -190 -73 -210 -70 -234z" fill="#b1b7ca" />
+      <path d="M-12 -194 C-16 -174 -14 -156 -8 -142 M8 -188 C9 -170 8 -158 5 -146 M30 -194 C31 -174 27 -158 19 -146 M50 -190 C50 -174 46 -162 38 -152" fill="none" stroke="#b9bfd0" stroke-width="3.5" stroke-linecap="round" />
+      {/* sombrero de junco, inclinado un poco hacia adelante */}
       <path d="M-74 -226 C-76 -290 -54 -326 -22 -328 C-10 -318 10 -318 22 -328 C54 -326 76 -290 74 -226z" fill={PAJA[0]} />
       <path d="M-74 -226 C-76 -290 -54 -326 -22 -328 C-18 -325 -14 -323 -10 -321 C-34 -302 -40 -268 -36 -226z" fill={PAJA[1]} />
       <path d="M-74 -226 C-75 -238 -74 -248 -73 -258 C-40 -246 40 -246 73 -258 C74 -248 75 -238 74 -226z" fill="#0b1b5e" />

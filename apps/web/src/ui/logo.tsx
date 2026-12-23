@@ -28,9 +28,9 @@ export function Logo({ alto = 32, tone = 'color', class: cls }: { alto?: number 
 /** El logo con el nombre del producto. `alto` es la altura del logo. */
 export function Wordmark({ alto = 30, tone = 'color' }: { alto?: number; tone?: Tone }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'flex-end', gap: alto * 0.42, lineHeight: 1 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'flex-end', gap: `${alto * 0.42}px`, lineHeight: 1 }}>
       <Logo alto={alto} tone={tone} />
-      <span style={{ paddingLeft: alto * 0.42, borderLeft: `${Math.max(1, alto / 22)}px solid ${tone === 'claro' ? 'rgb(255 255 255 / .4)' : 'var(--linea)'}`, fontWeight: 600, fontSize: alto * 0.56, letterSpacing: '-0.01em', color: tone === 'claro' ? '#fff' : 'var(--marino)' }}>Ventanilla</span>
+      <span style={{ paddingLeft: `${alto * 0.42}px`, borderLeft: `${Math.max(1, alto / 22)}px solid ${tone === 'claro' ? 'rgb(255 255 255 / .4)' : 'var(--linea)'}`, fontWeight: 600, fontSize: `${alto * 0.56}px`, letterSpacing: '-0.01em', color: tone === 'claro' ? '#fff' : 'var(--marino)' }}>Ventanilla</span>
     </span>
   );
 }

@@ -169,14 +169,6 @@ h2 {
   min-height: 48px;
   text-decoration: none;
 }
-/* El Wordmark pone estas medidas sin unidad y se pierden; si allá se corrige, gana lo suyo. */
-.marca > span {
-  gap: 16px;
-}
-.marca > span > span {
-  padding-left: 16px;
-  font-size: 21px;
-}
 .barra ul {
   display: flex;
   gap: 6px;
@@ -212,6 +204,8 @@ h2 {
 
 /* ───────── entrada ───────── */
 .hero {
+  --curva: clamp(44px, 6vw, 92px);
+  --ficha: 274px;
   position: relative;
   overflow: hidden;
   background: var(--real);
@@ -224,13 +218,14 @@ h2 {
   left: -10%;
   right: -10%;
   bottom: 0;
-  height: clamp(44px, 6vw, 92px);
+  height: var(--curva);
   background: #fff;
   clip-path: ellipse(50% 100% at 50% 100%);
 }
 .hero-dentro {
   /* ancho de la pantalla del tótem; de aquí sale todo el dibujo */
-  --q: clamp(214px, min(24vw, 34svh), 330px);
+  /* en pantallas bajas se encoge para que el pago aprobado se vea sin bajar */
+  --q: clamp(214px, min(22.5vw, 47.8svh - 106px), 330px);
   position: relative;
   z-index: 1;
   display: grid;
@@ -241,24 +236,27 @@ h2 {
   padding-inline: var(--lado);
 }
 .rotulo {
+  container-type: inline-size;
   align-self: center;
   padding: 40px 0 clamp(90px, 9vw, 130px);
 }
 h1 {
-  font-size: clamp(44px, min(5.5vw, 9.4svh), 88px);
+  /* «La ventanilla, no.» cabe entera en un renglón: mide 8.3 veces el tamaño de la letra */
+  font-size: min(11.9cqw, max(9.4svh, 60px), 88px);
   font-weight: 800;
   line-height: 1.02;
   letter-spacing: -0.035em;
 }
 h1 span {
   display: block;
+  white-space: nowrap;
 }
 .entrada {
   max-width: 27em;
   margin-top: 22px;
   font-size: clamp(19px, 1.55vw, 24px);
   line-height: 1.45;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .acciones {
   display: flex;
@@ -282,45 +280,51 @@ h1 span {
 }
 .vitrina {
   position: relative;
-  padding: 34px clamp(0px, 4.6vw, 44px) 22px clamp(60px, 9vw, 130px);
+  /* parado sobre la curva: la base es blanca y encima de lo blanco no se vería */
+  padding: 34px 0 calc(var(--curva) * 0.84);
+  /* la ficha sale por la derecha del tótem: se le guarda su lugar para que no se salga del margen */
+  padding-right: max(0px, var(--ficha) - var(--q) * 0.705);
 }
 /* ───────── el tótem ───────── */
+/* 1em es el ancho de su pantalla. */
 .totem {
   position: relative;
   display: block;
-  width: calc(var(--q) * 1.09);
+  width: 1.44em;
+  padding-right: 0.37em;
   color: inherit;
+  font-size: var(--q);
   text-decoration: none;
 }
 .totem:focus-visible {
   outline-offset: 10px;
-  border-radius: calc(var(--q) * 0.11);
+  border-radius: 0.09em;
 }
-.totem-cuerpo {
+.totem-marco {
   position: relative;
-  z-index: 1;
-  padding: calc(var(--q) * 0.085) calc(var(--q) * 0.045) 0;
-  border-radius: calc(var(--q) * 0.11) calc(var(--q) * 0.11) calc(var(--q) * 0.07) calc(var(--q) * 0.07);
-  background: linear-gradient(100deg, #c9d4ef 0 2.5%, #ffffff 5% 88%, #e4eaf8 100%);
-  box-shadow: 0 40px 70px rgb(5 12 60 / 0.42);
+  padding: 0.07em 0.035em 0.045em;
+  border-radius: 0.085em 0.085em 0.045em 0.045em;
+  background: linear-gradient(90deg, #22358c, var(--noche) 10% 90%, #1f3288);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.2), 0 0.11em 0.2em rgb(5 12 60 / 0.42);
 }
 .totem-camara {
   position: absolute;
-  top: calc(var(--q) * 0.03);
+  top: 0.021em;
   left: 50%;
-  width: calc(var(--q) * 0.034);
+  width: 0.029em;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #5b74c9, var(--noche) 60%);
+  background: #03071d;
+  box-shadow: 0 0 0 0.006em #3d55b5;
   translate: -50% 0;
 }
 .totem-pantalla {
   position: relative;
   container-type: inline-size;
   overflow: hidden;
-  width: var(--q);
-  aspect-ratio: 9 / 14.9;
-  border-radius: calc(var(--q) * 0.07);
+  width: 1em;
+  aspect-ratio: 9 / 16;
+  border-radius: 0.024em;
   background: radial-gradient(120% 60% at 80% 100%, #1a5cff 0%, transparent 70%), linear-gradient(150deg, #0a1a6e 0%, #0f2aa8 55%, #1237d8 100%);
   color: #fff;
 }
@@ -341,7 +345,7 @@ h1 span {
 }
 .totem-punto {
   position: absolute;
-  top: 45cqw;
+  top: 49cqw;
   left: 5.6cqw;
   width: 69cqw;
   aspect-ratio: 1;
@@ -373,7 +377,7 @@ h1 span {
 }
 .totem-ayudo {
   position: absolute;
-  top: 121.5cqw;
+  top: 127cqw;
   left: 6.6cqw;
   font-size: 16.6cqw;
   font-weight: 800;
@@ -383,7 +387,7 @@ h1 span {
 }
 .totem-acerquese {
   position: absolute;
-  top: 143.5cqw;
+  top: 149cqw;
   left: 7cqw;
   padding: 0 5.4cqw;
   border-radius: 9cqw;
@@ -395,52 +399,74 @@ h1 span {
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.totem-mostrador {
-  display: flex;
-  justify-content: flex-end;
-  height: calc(var(--q) * 0.24);
-  padding: calc(var(--q) * 0.045) calc(var(--q) * 0.06) 0;
-}
-.totem-lector {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--q) * 0.03);
-  width: calc(var(--q) * 0.36);
-  height: calc(var(--q) * 0.145);
-  padding: 0 calc(var(--q) * 0.035);
-  border-radius: calc(var(--q) * 0.03);
-  background: var(--noche);
-  color: var(--amarillo);
-}
-.totem-lector i {
-  flex: none;
-  width: calc(var(--q) * 0.09);
-}
-.totem-lector u {
-  flex: 1;
-  height: 32%;
-  border-radius: 4px;
-  background: #3650b8;
-}
-.totem-pie {
+.totem-base {
   position: relative;
-  width: 52%;
-  height: calc(var(--q) * 0.34);
-  margin: -2px auto 0;
-  background: linear-gradient(90deg, #a9b7dc 0 12%, #e4eaf8 26% 80%, #cfd9ee);
-  clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+  display: grid;
+  place-items: center;
+  height: 0.17em;
+  margin: 0 0.085em;
+  background: linear-gradient(90deg, #c6d2ee, #fff 14% 78%, #dbe4f5);
 }
-.totem::after {
+.totem-base::before {
   content: '';
   position: absolute;
-  z-index: 1;
-  left: 12%;
-  right: 12%;
-  bottom: -8px;
-  height: 14px;
-  border-radius: 8px 8px 4px 4px;
-  background: var(--marino);
-  box-shadow: 0 14px 22px rgb(11 27 94 / 0.35);
+  inset: 0 0 auto;
+  height: 0.035em;
+  background: linear-gradient(rgb(11 27 94 / 0.34), transparent);
+}
+.totem-pie {
+  height: 0.036em;
+  border-radius: 0.024em 0.024em 0.01em 0.01em;
+  background: linear-gradient(#fff, #c3cfeb);
+  box-shadow: 0 0.05em 0.07em rgb(11 27 94 / 0.38);
+}
+.totem-lector {
+  position: absolute;
+  top: 46%;
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 0.058em);
+  gap: 0.018em 0.026em;
+  justify-content: center;
+  width: 0.325em;
+  padding: 0.026em 0.026em 0.042em;
+  border-radius: 0.046em 0.046em 0.064em 0.064em;
+  background: linear-gradient(100deg, #1f3288, var(--noche) 40%);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.2), 0 0.05em 0.09em rgb(5 12 60 / 0.42);
+}
+/* el brazo que lo sujeta al marco */
+.totem-lector::before {
+  content: '';
+  position: absolute;
+  left: -0.045em;
+  top: 36%;
+  width: 0.05em;
+  height: 0.085em;
+  background: linear-gradient(#3a52b4, #16297d);
+}
+.totem-lector span {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  height: 0.19em;
+  margin: 0 -0.026em 0.026em;
+  border-radius: 0.026em;
+  background: #dbe6fb;
+  color: var(--marino);
+}
+.totem-lector i {
+  height: 0.028em;
+  border-radius: 0.014em;
+  background: #c3d0f2;
+}
+.totem-lector i:nth-of-type(10) {
+  background: #e2574c;
+}
+.totem-lector i:nth-of-type(11) {
+  background: var(--amarillo);
+}
+.totem-lector i:nth-of-type(12) {
+  background: #2cb67d;
 }
 .turno .onda {
   animation: onda 3.6s ease-in-out infinite;
@@ -458,12 +484,12 @@ h1 span {
     opacity: 0.55;
   }
 }
+/* debajo del lector: lo que acaba de pasar ahí. El logo de la base queda a la vista. */
 .ficha {
   position: absolute;
   z-index: 2;
-  left: 0;
-  /* arriba de ella siempre queda libre el botón de la pantalla */
-  bottom: calc(var(--q) * 0.677 - 137px);
+  left: calc(var(--q) * 0.735);
+  bottom: calc(var(--curva) * 0.84 - 30px);
   display: flex;
   align-items: center;
   gap: 18px;
@@ -471,7 +497,7 @@ h1 span {
   border-radius: 24px;
   background: #fff;
   color: var(--marino);
-  box-shadow: 0 24px 50px rgb(5 12 60 / 0.34);
+  box-shadow: 0 12px 30px rgb(5 12 60 / 0.34);
 }
 .ficha-visto {
   flex: none;
@@ -506,6 +532,7 @@ h1 span {
   font-size: 16px;
   font-style: normal;
   font-weight: 700;
+  white-space: nowrap;
 }
 .saludo {
   transform-origin: 74px 214px;
@@ -1019,6 +1046,21 @@ footer h2 {
 
 /* ───────── pantallas medianas y teléfonos ───────── */
 @media (max-width: 1180px) {
+  .hero {
+    --ficha: 242px;
+  }
+  .ficha {
+    gap: 12px;
+    padding: 14px 18px 14px 14px;
+    border-radius: 20px;
+  }
+  .ficha-visto {
+    width: 48px;
+    padding: 9px;
+  }
+  .ficha b {
+    font-size: 28px;
+  }
   .turno {
     grid-template-columns: minmax(0, 1fr);
     align-content: space-between;
@@ -1051,24 +1093,20 @@ footer h2 {
     display: none;
   }
   .hero-dentro {
-    --q: clamp(212px, 40vw, 330px);
+    --q: clamp(206px, 40vw, 330px);
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 0;
   }
   .rotulo {
-    justify-self: start;
+    justify-self: stretch;
     padding: 44px 0 0;
   }
   h1 {
-    font-size: clamp(40px, 11.6vw, 92px);
+    font-size: min(11.9cqw, 92px);
   }
   .vitrina {
-    margin-left: clamp(0px, 14vw, 120px);
-    padding: 40px 0 22px;
-  }
-  .ficha {
-    left: calc(var(--q) * -0.36);
+    padding: 40px 0 calc(var(--curva) * 0.84);
   }
   .hilos-hero {
     mask-image: linear-gradient(rgb(0 0 0 / 0.14) 0 38%, #000 60%);
@@ -1190,16 +1228,32 @@ footer h2 {
     font-size: 20px;
   }
   .ficha {
-    bottom: calc(var(--q) * 0.677 - 122px);
-    gap: 12px;
-    padding: 14px 18px 14px 14px;
+    left: min(var(--q) * 0.735, 100vw - 2 * var(--lado) - 205px);
+    gap: 10px;
+    padding: 12px 14px 12px 12px;
   }
   .ficha-visto {
-    width: 48px;
-    padding: 9px;
+    width: 40px;
+    padding: 8px;
+  }
+  .ficha p span {
+    font-size: 15px;
   }
   .ficha b {
-    font-size: 28px;
+    font-size: 26px;
+  }
+  .ficha em {
+    margin-top: 4px;
+    padding: 3px 11px;
+    font-size: 14px;
+  }
+  .vitrina {
+    justify-self: start;
+  }
+  /* en lo angosto la ficha entra más sobre la base: el logo se corre a la izquierda, como en la demo */
+  .totem-base {
+    justify-items: start;
+    padding-left: 0.07em;
   }
   .calc-barra {
     flex-direction: column;

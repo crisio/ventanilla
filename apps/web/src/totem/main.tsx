@@ -9,7 +9,7 @@ import { BRIDGE_HELP, BridgePinpad, loadBridgeConfig, saveBridgeConfig } from '.
 import { Logo } from '../ui/logo.tsx';
 import { Kiosk } from './kiosk.ts';
 import { Signal, Sky, skyVars } from './scene.tsx';
-import { Motto, Screen } from './screen.tsx';
+import { DemoBand, Motto, Screen } from './screen.tsx';
 
 const KEY = 'ventanilla.totem';
 const q = new URLSearchParams(location.search);
@@ -38,6 +38,7 @@ function Start({ children }: { children: ComponentChildren }) {
   return (
     <main class="escenario" data-fase="reposo" style={skyVars(localTime(Date.now(), 'America/Tegucigalpa').hour)}>
       <div class="encendido"><Sky />{children}</div>
+      {IS_LOCAL && <DemoBand />}
     </main>
   );
 }
@@ -78,7 +79,7 @@ function App() {
         <div class="encender-texto">
           <h1>Esta es su <b>ventanilla</b></h1>
           <p>Vamos a pedir permiso para la cámara y el micrófono. La cámara solo nota si hay alguien enfrente; el video sale de aquí únicamente durante una llamada.</p>
-          <p class="nota">{IS_LOCAL ? 'Demostración: todo corre en este navegador, con clientes inventados.' : `${paired?.kiosk.name}, ${paired?.kiosk.place}`}</p>
+          <p class="nota">{IS_LOCAL ? 'Todo corre en este navegador, con clientes inventados.' : `${paired?.kiosk.name}, ${paired?.kiosk.place}`}</p>
           {!IS_LOCAL && <button class="enlace" onClick={() => setSettings(true)}>Ajustes del lector de tarjetas</button>}
         </div>
       </Start>
@@ -177,7 +178,7 @@ function Pair({ onDone, note }: { onDone(p: Paired): void; note?: string }) {
           <p>En la consola del asesor, una supervisora crea el tótem y recibe un código de 8 caracteres.</p>
           <label>
             <span class="oculto">Código para vincular</span>
-            <input value={code} onInput={(e) => setCode(e.currentTarget.value)} maxLength={9} autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder="ABCD-2345" />
+            <input value={code} onInput={(e) => setCode(e.currentTarget.value)} maxLength={9} autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder="Por ejemplo: ABCD-2345" />
           </label>
           {error && <p class="fallo" role="alert">{error}</p>}
           <button class="opcion primary" disabled={busy || clean.length !== 8}>{busy ? 'Vinculando…' : 'Vincular'}</button>

@@ -50,7 +50,7 @@ function Portada() {
           <Hilos class="hilos-hero" box={[1440, 800]} curve={[[1500, 40], [1120, 260], [760, 560], [-60, 700]]} spread={[190, 120]} count={22} />
           <div class="hero-dentro">
             <div class="rotulo">
-              <h1 id="t-inicio"><span>La oficina</span> <span>está sola.</span> <span class="amarillo">La ventanilla,</span> <span class="amarillo">no.</span></h1>
+              <h1 id="t-inicio"><span>La oficina</span> <span>está sola.</span> <span class="amarillo">La ventanilla, no.</span></h1>
               <p class="entrada">Su cliente habla por video con una persona de su equipo, paga con tarjeta y se va con el internet de vuelta.</p>
               <div class="acciones">
                 <a class="boton" href={DEMO}>Ver la demostración <Flecha /></a>

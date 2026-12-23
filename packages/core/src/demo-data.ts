@@ -3,11 +3,20 @@ import type { CompanyConfig, CustomerAccount, CustomerHit, Payment } from './typ
 import { normalize } from './numbers.ts';
 
 /**
- * La empresa es ASI Network: planes, precios, horario y teléfonos salen de asi.hn
- * (diciembre de 2026). Los clientes y sus facturas son inventados.
+ * La empresa es ASI Network: planes, precios, oficinas, horario y teléfonos salen de
+ * asi.hn (diciembre de 2026). Los clientes y sus facturas son inventados.
  */
 
 const OPEN = { open: 8 * 60, close: 17 * 60 };
+
+export const DEMO_PLANS = [
+  { name: 'Pareja Esencial', megas: 250, price: 'L 799.99' },
+  { name: 'Familiar Favorito', megas: 500, price: 'L 999.99' },
+  { name: 'Hogar Total Premium', megas: 900, price: 'L 1,199.99' },
+  { name: 'Gamer Elite', megas: 1000, price: 'L 2,999.99' },
+] as const;
+
+export const DEMO_OFFICES = 'Los Álamos y Mall Galerías en San Pedro Sula, Chamelecón, Santa Rosa de Copán, Tegucigalpa, Choluteca, San Marcos, Pinalejo, Sula, Azacualpa, Santa Bárbara, Cofradía, Copán Ruinas y La Esperanza';
 
 export const DEMO_COMPANY: CompanyConfig = {
   name: 'ASI Network',
@@ -15,15 +24,14 @@ export const DEMO_COMPANY: CompanyConfig = {
   schedule: { timeZone: 'America/Tegucigalpa', days: [null, OPEN, OPEN, OPEN, OPEN, OPEN, OPEN] },
   knowledge: [
     'ASI Network es una empresa hondureña con más de 17 años de dar internet de fibra óptica, inalámbrico y televisión. Tiene 14 oficinas.',
-    'Planes de internet para el hogar, con impuestos incluidos: Pareja Esencial, hasta 250 Mbps, L 799.99 al mes. Familiar Favorito, hasta 500 Mbps, L 999.99 al mes. Hogar Total Premium, hasta 900 Mbps, L 1,199.99 al mes. Gamer Elite, hasta 1000 Mbps, L 2,999.99 al mes.',
+    `Planes de internet para el hogar, con impuestos incluidos: ${DEMO_PLANS.map((p) => `${p.name}, hasta ${p.megas} Mbps, ${p.price} al mes.`).join(' ')}`,
     'Todos los planes incluyen la app ASI TV con más de 115 canales, y garantía de 30 días.',
-    'Se agregan aparte, por mes: ASI TV Premium L 60, Premium Plus L 40, los dos juntos L 79.99, FireStick L 125, IP pública L 125, Disney+ Standard L 319, Disney+ Premium L 469.',
-    'Para contratar: en cualquier oficina, donde el primer mes es gratis, o en asi.hn. Primero se revisa que haya cobertura en la dirección. Con cobertura confirmada, la instalación se hace en menos de 24 horas.',
-    'El servicio suspendido por falta de pago se reactiva solo al registrar el pago. La fecha de vencimiento viene en la factura.',
+    'Se agregan aparte, por mes: ASI TV Premium L 60, Premium Plus L 40, los dos juntos L 79.99 y hasta 253 canales, FireStick L 125, IP pública L 125, Disney+ Standard L 319, Disney+ Premium L 469.',
+    'Para contratar: en cualquier oficina, donde el primer mes es gratis, o en asi.hn. Primero se revisa que haya cobertura en la dirección. Con cobertura confirmada, la instalación se hace en menos de 24 horas. El precio de la instalación se pregunta en ventas o en una oficina.',
+    'El servicio suspendido por falta de pago se reactiva solo al registrar el pago.',
     'También se paga en línea, en la app ASI Connect o en cualquier oficina.',
-    'Oficinas: Los Álamos y Mall Galerías en San Pedro Sula, Chamelecón, Santa Rosa de Copán, Tegucigalpa, Choluteca, San Marcos, Pinalejo, Sula, Azacualpa, Santa Bárbara, Cofradía, Copán Ruinas y La Esperanza. Abren de lunes a sábado, de 8 de la mañana a 5 de la tarde.',
-    'Atención al cliente: 2544-0601. Ventas: 3270-2550.',
-    'Si el internet está lento: apagar el router 30 segundos y encenderlo de nuevo. Si sigue igual, se reporta la falla.',
+    `Oficinas: ${DEMO_OFFICES}. Abren de lunes a sábado, de 8 de la mañana a 5 de la tarde.`,
+    'Atención al cliente: 2544-0601. Ventas: 3270-2550. WhatsApp de ayuda: 9910-9900. WhatsApp de ventas: 3270-2550.',
     'El tótem acepta tarjetas de crédito y débito. No acepta efectivo.',
   ].join('\n'),
 };

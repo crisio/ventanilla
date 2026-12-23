@@ -1,7 +1,8 @@
 import {
-  DEMO_COMPANY, emptyState, freshDemoStore, Hub, MemoryData, normalize,
-  type DemoStore, type HubState, type KioskInfo, type OperatorInfo, type PeerId, type Understanding,
+  DEMO_COMPANY, emptyState, freshDemoStore, Hub, MemoryData,
+  type DemoStore, type HubState, type KioskInfo, type OperatorInfo, type PeerId,
 } from '@ventanilla/core';
+import { answerDemo } from '@ventanilla/core/demo-faq';
 
 /**
  * El mismo hub de Cloudflare corriendo en una pestaña. La pestaña que gana el
@@ -40,25 +41,6 @@ function clockOffset(): number {
   const target = c === 'dia' ? Date.UTC(2026, 11, 22, 18, 20) : Date.UTC(2026, 11, 23, 2, 15);
   return target - Date.now();
 }
-
-const FAQ: [RegExp, string][] = [
-  [/disney/, 'Disney+ Standard cuesta L 319 al mes y Disney+ Premium, L 469. Se agregan a su plan.'],
-  [/canal|television|\btv\b|tele\b|futbol/, 'Todos los planes traen la app ASI TV con más de 115 canales. Con los paquetes adicionales llega hasta 253.'],
-  [/instal|cuanto tarda/, 'Con cobertura confirmada, la instalación se hace en menos de 24 horas.'],
-  [/contrat|requisito|nuevo servicio/, 'Puede contratar en cualquiera de las 14 oficinas, donde el primer mes es gratis, o en asi.hn.'],
-  [/garantia/, 'Todos los planes tienen garantía de 30 días.'],
-  [/plan|precio|mega|velocidad|cuesta/, 'Hay cuatro planes: 250 Mbps a L 799.99, 500 a L 999.99, 900 a L 1,199.99 y 1000 a L 2,999.99 al mes, con impuestos incluidos.'],
-  [/oficina|sucursal|tienda|donde estan/, 'ASI tiene 14 oficinas. Abren de lunes a sábado, de 8 de la mañana a 5 de la tarde.'],
-  [/telefono de|numero de|whatsapp/, 'Atención al cliente es el 2544-0601, y ventas, el 3270-2550.'],
-  [/efectivo|billete/, 'Aquí solo recibo tarjetas de crédito y débito. En efectivo puede pagar en las oficinas de ASI.'],
-  [/vence|fecha de pago|cuando (tengo que )?pag/, 'La fecha de vencimiento viene en su factura. Si el servicio se suspende por falta de pago, se reactiva solo al pagar.'],
-  [/robot|maquina|persona real|eres real|es usted real|inteligencia/, 'Soy una asistente virtual, no una persona. Si prefiere, le busco a alguien de verdad.'],
-];
-const answerLocally = async (text: string): Promise<Understanding | null> => {
-  const t = normalize(text);
-  const hit = FAQ.find(([rx]) => rx.test(t));
-  return hit ? { intent: 'pregunta', answer: hit[1] } : null;
-};
 
 const read = <T>(k: string): T | null => {
   try {
@@ -117,7 +99,7 @@ function startHost(): void {
       },
       ice: async () => [],
       simulated: true,
-      interpret: answerLocally,
+      interpret: async (text) => answerDemo(text),
     },
     state,
   );

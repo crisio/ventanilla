@@ -16,15 +16,16 @@ import { Cable, Scene, Signal, Sky, skyVars } from './scene.tsx';
 export function Screen({ k }: { k: Kiosk }) {
   const phase = k.phase.value;
   const el = useRef<HTMLElement>(null);
-  const [size, setSize] = useState<[number, number]>([0, 0]);
+  const [size, setSize] = useState<[w: number, h: number, band: number]>([0, 0, 0]);
   // Quien atiende se acomoda en lo que el mostrador deja libre: la cara nunca queda tapada.
   const [counter, setCounter] = useState(0);
   const { portrait, brief } = usePortrait(k);
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(() => el.current && setSize([el.current.clientWidth, el.current.clientHeight]));
-    ro.observe(el.current!);
+    const main = el.current!;
+    const ro = new ResizeObserver(() => setSize([main.clientWidth, main.clientHeight, main.querySelector<HTMLElement>(':scope > .cinta')?.offsetHeight ?? 0]));
+    ro.observe(main);
     return () => ro.disconnect();
-  }, []);
+  }, [k.simulated.value]);
   return (
     <main ref={el} class="escenario" data-fase={phase} data-retrato={portrait} style={{ ...skyVars(k.hour.value), '--mostrador': `${phase === 'reposo' ? 0 : counter}px`, ...(portrait && counter ? circleVars(size, counter) : {}) }}>
       <Wall k={k} />
@@ -38,9 +39,18 @@ export function Screen({ k }: { k: Kiosk }) {
       <Shutters k={k} />
       <Counter k={k} brief={brief} onHeight={setCounter} />
       <Corner k={k} />
+      {k.simulated.value && <DemoBand />}
     </main>
   );
 }
+
+/** Con el logo de ASI puesto, nadie debe irse esperando una llamada ni creyendo que pagó. */
+export const DemoBand = () => (
+  <p class="cinta">
+    <span><b>Demostración:</b> nadie le va a llamar ni a cobrar.</span>
+    <span>El sitio oficial es <b>asi.hn</b></span>
+  </p>
+);
 
 /**
  * Con el teclado o la cuenta en pantalla la hoja sube y le taparía la boca a quien atiende:
@@ -55,14 +65,15 @@ function usePortrait(k: Kiosk): { portrait: boolean; brief: boolean } {
   return { portrait: was.current, brief: was.current && brief };
 }
 
-/** El círculo cabe en lo que deja la hoja, a la derecha; a la izquierda queda lugar para el lema. */
-function circleVars([w, h]: [number, number], counter: number): Record<string, string | number> {
-  const free = h - counter;
-  const r = Math.min((free - w * 0.07) / 2.14, w * 0.215);
-  const x = w * 0.67;
-  const u = Math.min(w / 100, h * 0.005625);
+/** El círculo cabe en lo que deja la hoja, a la derecha y con sus ondas enteras; a la izquierda queda lugar para el lema. */
+function circleVars([w, h, band]: [number, number, number], counter: number): Record<string, string | number> {
+  const free = h - band - counter;
+  // Cuando late, la onda de afuera mide 2.5 radios de alto y llega a 1.7 del centro.
+  const r = Math.min(free / 2.5, w * 0.195);
+  const x = Math.min(w * 0.67, w * 0.985 - r * 1.7);
+  const u = Math.min(w / 100, (h - band) * 0.005625);
   return {
-    '--px': `${x}px`, '--py': `${free / 2}px`, '--pr': `${r}px`,
+    '--px': `${x}px`, '--py': `${band + free / 2}px`, '--pr': `${r}px`,
     /** Tamaño de quien atiende dentro del círculo, y el del lema junto a él. */
     '--talla': (r / w) * 2.5, '--achica': Math.min(1, (x - r * 1.09 - w * 0.115) / (u * 60.7)),
   };
@@ -90,7 +101,7 @@ function Wall({ k }: { k: Kiosk }) {
       </button>
       <div class="aviso">
         <Shield size="6.4cqw" />
-        <p>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.{k.simulated.value && <><br /><b>Demostración: clientes y pagos inventados.</b></>}</p>
+        <p>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.{k.simulated.value && <><br /><b>Los clientes y los pagos son inventados.</b></>}</p>
       </div>
     </div>
   );

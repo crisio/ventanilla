@@ -37,6 +37,7 @@ export function Floor({ desk }: { desk: Desk }) {
 function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; rest: SessionBrief[]; now: number }) {
   const quotes = customerQuotes(first, 2);
   const busy = desk.answering.value;
+  const cannot = !!busy || desk.status.value !== 'conectado';
   const wrap = desk.wrap.value;
   return (
     <div class="llaman">
@@ -49,7 +50,7 @@ function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; 
         </ul>
       )}
       <div class="llaman-accion">
-        <button type="button" class="boton boton-atender" disabled={!!busy || desk.status.value !== 'conectado'} onClick={() => desk.answer(first.sessionId)}>
+        <button type="button" class="boton boton-atender" disabled={cannot} onClick={() => desk.answer(first.sessionId)}>
           {busy === first.sessionId ? <><Spinner /> Conectando</> : <><Video size={34} /> Atender</>}
         </button>
         <p class="llaman-reloj"><b class="cifra">{clock(now - (first.waitingSince ?? now))}</b> esperando</p>
@@ -60,7 +61,7 @@ function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; 
             <li key={b.sessionId}>
               <span><b>{b.kiosk.place}</b>, {goalWords(b.goal).toLowerCase()}</span>
               <span class="cifra">{clock(now - (b.waitingSince ?? now))}</span>
-              <button type="button" class="boton" disabled={!!busy} onClick={() => desk.answer(b.sessionId)}>Atender aquí primero</button>
+              <button type="button" class="boton" disabled={cannot} onClick={() => desk.answer(b.sessionId)}>Atender aquí primero</button>
             </li>
           ))}
         </ul>

@@ -294,16 +294,10 @@ h1 {
   opacity: 0.62;
   filter: blur(9px);
 }
-/* Un destello que recorre la fibra. El último tramo de la vuelta lo pasa fuera de la pantalla. */
-.hilos-pulso {
-  stroke: var(--hilo-2);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 5px var(--hilo-1));
-}
+/* Un destello que recorre la fibra. Sin filtros ni trazos animados: esos repintan toda la pantalla en cada cuadro. */
 .hilos-pulso path {
-  stroke-dasharray: 9 131;
-  stroke-dashoffset: 9;
+  opacity: 0;
+  will-change: transform;
   animation: destello 7s linear infinite;
 }
 .hilos-pulso path:nth-child(2) {
@@ -315,8 +309,17 @@ h1 {
   animation-delay: -7s;
 }
 @keyframes destello {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  14%,
+  84% {
+    opacity: 1;
+  }
   to {
-    stroke-dashoffset: -131;
+    offset-distance: 100%;
+    opacity: 0;
   }
 }
 
@@ -484,7 +487,7 @@ h1 {
 /* ───────── oficina: barra ───────── */
 .oficina {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   min-height: 100dvh;
 }
 .barra {
@@ -602,6 +605,25 @@ h1 {
   font-size: 15px;
 }
 
+/* Marino y no amarillo: también sale cuando toda la sala está amarilla. */
+.franja-red {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 8px 28px;
+  background: var(--marino);
+  color: var(--blanco);
+  font-size: 17px;
+  line-height: 1.3;
+  animation: aparece 0.3s var(--suave);
+}
+.franja-red > :is(svg, .giro) {
+  flex: none;
+  color: var(--amarillo);
+}
+
 /* ───────── verse antes de abrir ───────── */
 .revision {
   display: grid;
@@ -618,26 +640,43 @@ h1 {
   color: var(--blanco);
 }
 .revision-vista figure {
-  --alto: min(740px, calc(100dvh - var(--barra) - 176px));
+  --alto: min(720px, calc(100dvh - var(--barra) - 214px));
   position: relative;
   width: calc(var(--alto) * 9 / 16 + 24px);
 }
-/* El marco es el del tótem: así se ve parado en la oficina. */
+/* El mismo tótem que ve el cliente: marco marino y base blanca con el logo. */
 .revision-totem {
-  display: grid;
-  gap: 12px;
-  justify-items: center;
-  padding: 12px 12px 14px;
-  border-radius: 38px;
-  background: linear-gradient(100deg, #1c3392, var(--marino) 24%, var(--noche));
-  box-shadow: 0 30px 70px rgb(5 10 40 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  position: relative;
+  padding: 24px 12px 14px;
+  border-radius: 24px 24px 14px 14px;
+  background: linear-gradient(90deg, #22358c, var(--noche) 10%, var(--noche) 90%, #1f3288);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.14), 0 22px 60px rgb(5 10 40 / 0.45);
+}
+.revision-totem::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #03071d;
+  box-shadow: 0 0 0 2px #3d55b5;
 }
 .revision-totem .espejo {
   width: 100%;
-  border-radius: 28px;
+  border-radius: 8px;
+}
+.revision-base {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin-inline: 9%;
+  background: linear-gradient(90deg, #bccaea, #fff 14%, #fff 80%, #cbd6ef);
+  box-shadow: inset 0 9px 9px -6px rgb(11 27 94 / 0.4), 0 10px 0 -1px #c7d3ec, 0 24px 40px rgb(5 10 40 / 0.4);
 }
 .revision-vista figcaption {
-  margin: 16px -50px 0;
+  margin: 24px -50px 0;
   text-align: center;
   text-wrap: balance;
 }
@@ -786,7 +825,7 @@ h1 {
   --d: clamp(104px, 18vh, 210px);
   display: grid;
   /* Lo que bajan las ondas: el texto no se encima con ellas. */
-  gap: calc(var(--d) * 0.27);
+  gap: calc(var(--d) * 0.34);
   justify-items: center;
   width: max(300px, calc(var(--d) * 1.5));
   margin-right: calc(var(--d) * 0.42);
@@ -946,6 +985,11 @@ h1 {
   flex: none;
   border-color: transparent;
 }
+.llaman-resto .boton:disabled {
+  background: #ffe48a;
+  color: rgb(11 27 94 / 0.72);
+  opacity: 1;
+}
 /* Con alguien esperando, usted se hace a un lado: una línea para saber que la cámara está lista. */
 .llaman .listo {
   --d: 60px;
@@ -1019,7 +1063,8 @@ h1 {
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--h) - 1px), var(--blanco) calc(var(--h) - 1px) calc(var(--h) + var(--l)));
   color: var(--tinta);
 }
-.totems:has(li strong) {
+/* Con una falla o el nombre de quien atiende, el letrero pide un renglón o dos más. */
+.totems:has(li strong, li[data-estado='llamada']) {
   --l: 148px;
 }
 .totem {
@@ -1037,7 +1082,7 @@ h1 {
 .totem-ondas path {
   animation: onda 2.4s ease-in-out infinite;
 }
-.sala[data-llaman] .totem-ondas {
+.totem-grande .totem-ondas {
   stroke: var(--blanco);
 }
 .totem-grande .totem-ondas path {
@@ -1072,15 +1117,20 @@ h1 {
   transform: translateX(-50%);
 }
 .totems li {
+  /* Dónde queda el eje del tótem dentro de su dibujo: con alguien al lado se corre a la derecha. */
+  --eje: 0.133;
   position: relative;
   min-width: 0;
+}
+.totems li:is([data-estado='solo'], [data-estado='apagado']) {
+  --eje: -0.025;
 }
 /* La conexión de cada uno con el hilo. */
 .totems li::before {
   content: '';
   position: absolute;
   top: calc(var(--h) - 9px);
-  left: 50%;
+  left: calc(50% + var(--h) * var(--eje));
   z-index: 1;
   width: 16px;
   height: 16px;
@@ -1306,21 +1356,25 @@ h1 {
   }
 }
 .confirmar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  display: grid;
+  /* Colgar es el más ancho de los dos letreros; así ninguno se parte ni se sale. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 6px 8px;
   width: 100%;
   color: var(--blanco);
 }
 .confirmar p {
-  flex: 1 1 100%;
+  grid-column: 1 / -1;
   font-size: 15px;
-  line-height: 1.25;
+  line-height: 1.2;
   text-align: center;
+  text-wrap: balance;
 }
 .confirmar .mando {
-  min-height: 46px;
+  min-height: 48px;
+  padding: 4px 8px;
   font-size: 14px;
+  line-height: 1.1;
 }
 
 .cortina {
@@ -1443,9 +1497,31 @@ h1 {
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
 }
+.apuntador-historia[data-sin-lugar] {
+  visibility: hidden;
+}
+.historia-titulo {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.historia-titulo button {
+  flex: none;
+  margin-block: -12px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: var(--azul);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* 12 px separan los mensajes, y 12 px mide el difuminado: quieto, nunca toca una letra (call.tsx, FADE). */
 .apuntador-historia ol {
+  position: relative;
   display: grid;
-  gap: 10px;
+  gap: 12px;
   align-content: start;
   min-height: 0;
   padding-top: 12px;
@@ -2014,15 +2090,19 @@ h1 {
   background: linear-gradient(var(--azul), var(--cian));
 }
 
-/* Pagado: el punto se enciende y vuelven a salir las ondas. */
+/* Pagado: el punto se enciende y vuelven a salir las ondas. El margen es lo que las ondas suben y bajan: sin él pisan el monto. */
 .cobro-hecho {
+  --d: 56px;
   display: flex;
-  gap: 24px;
+  gap: 20px;
   align-items: center;
 }
+.cobro-hecho:has(.punto-ondas) {
+  margin-block: calc(var(--d) * 0.28 - 4px) calc(var(--d) * 0.28);
+}
 .cobro-hecho .punto {
-  --d: 62px;
-  margin-right: 26px;
+  --d: inherit;
+  margin-right: calc(var(--d) * 0.42);
   animation: brinca 0.6s var(--suave);
 }
 .cobro-hecho .punto[data-ondas='no'] {
@@ -2350,7 +2430,6 @@ h1 {
 body:has(.cobro-cuerpo > .problema) .mensaje-red {
   display: none;
 }
-/* Marino y no amarillo: también sale cuando toda la sala está amarilla. */
 .mensaje-red {
   background: var(--marino);
   color: var(--blanco);
@@ -2397,13 +2476,18 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
 @media (max-height: 820px) {
   .totems {
     --h: clamp(124px, 20vh, 190px);
-    --l: 112px;
+    --l: 122px;
   }
   .totems li p {
     padding-top: 13px;
   }
   .cielo {
     padding-block: 22px;
+  }
+  .listo:has(.listo-mal) {
+    --d: 86px;
+    gap: 14px;
+    padding-top: 10px;
   }
   .sala h1 {
     font-size: clamp(36px, 4vw, 60px);
@@ -2605,6 +2689,21 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
   }
   .totems {
     --h: clamp(120px, 17vh, 170px);
+    /* Más angosto, los nombres se parten en más renglones. */
+    --l: 134px;
+  }
+  .totems:has(li strong, li[data-estado='llamada']) {
+    --l: 152px;
+  }
+  /* Los tres botones del cierre, en una sola fila. */
+  .cierre-botones {
+    gap: 10px;
+  }
+  .cierre-botones .boton,
+  .cierre-botones .boton-grande {
+    padding-inline: 15px;
+    font-size: 17px;
+    white-space: nowrap;
   }
   .totems:not([data-franja]) ul {
     grid-template-columns: repeat(auto-fit, minmax(0, 184px));
@@ -2626,10 +2725,8 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     display: none;
   }
   .cobro-hecho {
-    gap: 10px;
-  }
-  .cobro-hecho .punto {
-    --d: 50px;
+    --d: 46px;
+    gap: 12px;
   }
   .cobro-cara .cobro-hecho h2 {
     font-size: 29px;
