@@ -762,7 +762,8 @@ h1 {
   width: calc(var(--alto) * 9 / 16);
   height: var(--alto);
   margin-inline: 34px;
-  border-radius: 50% 50% 0 0 / 11% 11% 0 0;
+  /* Medio punto: el ancho es 9/16 del alto, así que el radio es 9/32 del alto. */
+  border-radius: 50% 50% 0 0 / 28.125% 28.125% 0 0;
   background: var(--anil-noche);
   color: var(--blanco);
 }

@@ -114,7 +114,7 @@ export function paymentLine(p: Payment, customer: string | undefined, reactivate
   switch (p.state) {
     case 'esperando_tarjeta': return `${cap(`${name}ya le encendí el lector`)} por ${money(p.amountCents)}. Acerque, inserte o deslice su tarjeta.`;
     case 'procesando': return 'Muy bien. Deje la tarjeta ahí un momento, el banco está contestando.';
-    case 'aprobado': return `Listo, ya quedó pagado.${reactivated ? ' Su internet vuelve en un momento.' : ''} ¿Le ayudo con algo más?`;
+    case 'aprobado': return `Listo, ya quedó pagado${reactivated ? ' y su internet ya está activo' : ''}. ¿Le ayudo con algo más?`;
     case 'rechazado': return 'El banco no aprobó la tarjeta y no se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?';
     case 'vencido': return p.uncertain ? 'El banco no nos ha confirmado su pago. Por favor no pague otra vez; lo vamos a revisar y le avisamos.' : 'El lector se apagó porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?';
     case 'cancelado': return p.declineReason ? 'El lector no encendió. No se le cobró nada; deme un momento y lo intento otra vez.' : 'Apagué el lector. No se le cobró nada.';

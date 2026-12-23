@@ -287,7 +287,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
       const again = [YES('Intentar de nuevo'), NO('Ahora no'), ...help];
       if (p.state === 'aprobado') {
         s.step = 'algo_mas';
-        const cut = s.account?.status === 'suspendido';
+        const cut = s.account?.status === 'suspendido' && p.serviceActive === true;
         if (s.account) s.account = { ...s.account, status: 'activo', pending: [], pendingCents: 0 };
         return done({
           text: `¡Listo! Su pago de ${formatMoney(p.amountCents)} fue aprobado${cut ? ' y su internet ya está reactivado' : ''}. ¿Le ayudo con algo más?`,

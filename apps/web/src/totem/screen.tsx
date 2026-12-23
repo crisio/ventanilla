@@ -398,7 +398,7 @@ function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
         <p class="aprobado-titulo"><span class="aprobado-sello"><Check size="7cqw" /></span>Pago aprobado</p>
         <p class="aprobado-monto cifra">{formatMoney(pay.amountCents)}</p>
         {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.4cqw" />Su internet ya está activo</p>}
-        <p class="aprobado-detalle">{[pay.brand, pay.last4 && `•••• ${pay.last4}`, pay.authCode && `Autorización ${pay.authCode}`].filter(Boolean).join(' · ')}{pay.simulated ? ' · Pago simulado' : ''}</p>
+        <p class="aprobado-detalle">{[[pay.brand, pay.last4 && `•••• ${pay.last4}`].filter(Boolean).join(' '), pay.authCode && `Autorización ${pay.authCode}`, pay.simulated && 'Pago simulado'].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</p>
       </div>
       {qr && (
         <figure class="aprobado-qr" data-enlace={link.value}>

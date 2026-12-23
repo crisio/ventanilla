@@ -44,7 +44,7 @@ describe('lo que se dice', () => {
   it('cada paso del cobro tiene su frase', () => {
     expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false)).toContain('Ramón, ya le encendí el lector por L\u00a0899.00');
     expect(paymentLine(pay({ state: 'esperando_tarjeta' }), undefined, false)).toMatch(/^Ya le encendí/);
-    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true)).toContain('Su internet vuelve');
+    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true)).toContain('su internet ya está activo');
     expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, false)).not.toContain('internet');
   });
   it('nombres y motivos', () => {
