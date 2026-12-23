@@ -7,7 +7,7 @@ import { companyOf, isSimulated } from '../src/config.ts';
 import { iceServers, STUN_ONLY } from '../src/ice.ts';
 import worker from '../src/index.ts';
 import { interpret, readUnderstanding, systemPrompt } from '../src/interpret.ts';
-import { hub, installSupervisor, kioskScreen, loadDemo, newKiosk, request, type Call, type PairedKiosk } from './kit.ts';
+import { freshMinute, hub, installSupervisor, kioskScreen, loadDemo, newKiosk, request, type Call, type PairedKiosk } from './kit.ts';
 
 let boss: Login;
 let k: PairedKiosk;
@@ -77,6 +77,7 @@ describe('decir', () => {
     const other = await newKiosk(boss, 'Tótem hablador');
     const e = withAI(() => mp3('x'));
     const codes: number[] = [];
+    await freshMinute();
     for (let i = 0; i < 34; i++) codes.push((await call(e, '/api/voz/decir', { token: other.token, body: { text: 'hola' } })).status);
     expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
     expect(codes).toContain(429);

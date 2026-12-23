@@ -7,7 +7,7 @@ import type { Login } from '../src/auth.ts';
 import { FACE } from '../src/config.ts';
 import type { HiggsfieldStatus } from '../src/higgsfield.ts';
 import worker from '../src/index.ts';
-import { audits, installSupervisor, newKiosk, newOperator, request, type Call, type PairedKiosk } from './kit.ts';
+import { audits, freshMinute, installSupervisor, newKiosk, newOperator, request, type Call, type PairedKiosk } from './kit.ts';
 
 /** Higgsfield de mentira. Nada de esto sale a la red ni gasta. */
 const API = 'https://api.higgsfield.ai/';
@@ -1043,6 +1043,7 @@ describe('permisos y limpieza', () => {
   it('pedir tiene freno por minuto', async () => {
     const id = await newHuman();
     const codes = [];
+    await freshMinute();
     for (let i = 0; i < 25; i++) codes.push((await post(`/api/humanos/${id}/retratos`, { cents: 1 }, {})).status);
     expect(codes).not.toContain(429);
     for (let i = 0; i < 25; i++) codes.push((await call(`/api/humanos/${id}/retratos`, { body: { cents: 1 } }, env)).status);

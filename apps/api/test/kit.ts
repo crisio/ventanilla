@@ -16,6 +16,16 @@ export const key = async (password: string): Promise<string> => new Uint8Array(a
 let ips = 0;
 export const newIp = (): string => `198.51.100.${++ips % 250}`;
 
+/**
+ * Los topes por minuto se cuentan por minuto de reloj: a las 19:00:00 la cuenta vuelve a cero.
+ * Una prueba que llena un tope justo a esa hora nunca lo ve llegar; por eso, si al minuto le
+ * queda poco, espera al siguiente.
+ */
+export async function freshMinute(): Promise<void> {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 8000) await new Promise((r) => setTimeout(r, left + 50));
+}
+
 export interface Call { method?: string; token?: string; body?: unknown; origin?: string | null; ip?: string; headers?: Record<string, string>; raw?: BodyInit }
 export function request(path: string, o: Call = {}): Request {
   const headers: Record<string, string> = { 'cf-connecting-ip': o.ip ?? newIp(), ...o.headers };

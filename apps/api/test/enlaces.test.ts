@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cleanUp, type OperatorRow } from '../src/admin.ts';
 import { newLink, readOperator, type Login, type Role } from '../src/auth.ts';
 import { sha256 } from '../src/crypto.ts';
-import { api, asCaller, audits, hub, key, newIp, newKiosk, newOperator, operatorScreen, SETUP, ticketFor, upgrade } from './kit.ts';
+import { api, asCaller, audits, freshMinute, hub, key, newIp, newKiosk, newOperator, operatorScreen, SETUP, ticketFor, upgrade } from './kit.ts';
 
 /** Entrar con un enlace, una sola vez, y que el equipo quede recordado. */
 
@@ -105,6 +105,7 @@ describe('enlace de una vez', () => {
   it('comparte el límite de la puerta con la contraseña', async () => {
     const ip = newIp();
     const codes: number[] = [];
+    await freshMinute();
     for (let i = 0; i < 24; i++) codes.push((i % 2 ? await api('/api/sesion/enlace', { ip, body: { token: 'x' } }) : await api('/api/sesion', { ip, body: { user: `p${i}00` } })).status);
     expect(codes.slice(0, 20).every((c) => c === 401)).toBe(true);
     expect(codes.slice(20)).toContain(429);

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { Login } from '../src/auth.ts';
-import { api, audits, key, kioskScreen, newIp, newKiosk, newOperator, operatorScreen, SETUP, SITE, ticketFor, upgrade } from './kit.ts';
+import { api, audits, freshMinute, key, kioskScreen, newIp, newKiosk, newOperator, operatorScreen, SETUP, SITE, ticketFor, upgrade } from './kit.ts';
 
 let boss: Login;
 
@@ -117,6 +117,7 @@ describe('sesión de asesores', () => {
   it('el límite por minuto frena una misma dirección', async () => {
     const ip = newIp();
     const codes: number[] = [];
+    await freshMinute();
     for (let i = 0; i < 25; i++) codes.push((await api('/api/totems/vincular', { ip, body: { code: 'ABCD1234' } })).status);
     expect(codes.slice(0, 20).every((c) => c === 404)).toBe(true);
     expect(codes.slice(20)).toContain(429);

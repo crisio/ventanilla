@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { closeDevices, createOperator, newLink, removeOperator, type Login, type Role } from '../src/auth.ts';
 import { randomToken, sha256 } from '../src/crypto.ts';
 import readme from '../../../README.md?raw';
-import { api, asCaller, audits, hub, installSupervisor, key, kioskScreen, newKiosk, operatorScreen, ticketFor, toCall, upgrade } from './kit.ts';
+import { api, asCaller, audits, freshMinute, hub, installSupervisor, key, kioskScreen, newKiosk, operatorScreen, ticketFor, toCall, upgrade } from './kit.ts';
 
 /** Quién puede entrar, quién puede sacar a quién, y que nunca se queden todos afuera sin saberlo. */
 
@@ -151,6 +151,7 @@ describe('lo que escribe un supervisor', () => {
     const [boss, other] = [await device(await person()), await device(await person())];
     const id = await person('asesor');
     const codes: number[] = [];
+    await freshMinute();
     for (let i = 0; i < 24; i++) codes.push((await api(`/api/asesores/${id}/enlace`, { token: boss.token, body: {} })).status);
     expect(codes.slice(0, 20).every((c) => c === 201)).toBe(true);
     expect(codes.slice(20)).toContain(429);
