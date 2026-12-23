@@ -115,9 +115,20 @@ export async function listen(env: Env, kioskId: string, req: Request, most?: num
   try {
     return await attempt('nova', nova, LIFE.sttMs);
   } catch {
-    // Workers AI falla a ratos y al instante ya contesta: en la primera prueba en vivo se perdieron 5 frases de 24. Se le pide de nuevo a él y al respaldo: gana el primero.
+    // Workers AI falla a ratos, y al instante ya contesta: en vivo, una de cada cinco veces. Se le insiste, y a la vez
+    // se le pide al respaldo: gana el primero.
+    const insist = async (): Promise<string> => {
+      for (let wait = 150; ; wait *= 2) {
+        try {
+          return await nova();
+        } catch (e) {
+          if (wait > 600) throw e;
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
+    };
     try {
-      return await Promise.any([attempt('nova otra vez', nova, LIFE.sttAgainMs), attempt('whisper', whisper, LIFE.sttAgainMs)]);
+      return await Promise.any([attempt('nova otra vez', insist, LIFE.sttAgainMs), attempt('whisper', whisper, LIFE.sttAgainMs)]);
     } catch {
       throw deaf();
     }

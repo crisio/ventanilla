@@ -117,15 +117,15 @@ describe('escuchar', () => {
     expect((await hear(none, wav())).status).toBe(503);
   });
 
-  it('si nova-3 falla una vez, se le pide otra: gana quien conteste primero', async () => {
+  it('si nova-3 falla, se le insiste: gana quien conteste primero', async () => {
     let n = 0;
     const hiccup = withAI((m) => {
       if (!m.includes('nova')) return new Promise(() => undefined); // whisper no contesta nunca
-      if (n++ === 0) throw new Error('3040: sin capacidad');
+      if (n++ < 3) throw new Error('3040: sin capacidad');
       return { results: { channels: [{ alternatives: [{ transcript: 'mil dos' }] }] } };
     });
     expect(await (await hear(hiccup, wav())).json()).toEqual({ text: 'mil dos' });
-    expect(n).toBe(2);
+    expect(n).toBe(4);
   });
 
   it('el silencio es una respuesta válida y no gasta el respaldo', async () => {
