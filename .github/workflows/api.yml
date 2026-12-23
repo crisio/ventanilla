@@ -58,18 +58,35 @@ jobs:
     outputs:
       lista: ${{ steps.ver.outputs.lista }}
     steps:
+      # Solo se mira si están puestos: ningún valor llega al registro, que en un repositorio público lee cualquiera.
       - id: ver
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FICHA: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          CLAVE: ${{ secrets.SETUP_TOKEN != '' }}
+          FICHA_A_LA_VISTA: ${{ vars.CLOUDFLARE_API_TOKEN != '' }}
+          CLAVE_A_LA_VISTA: ${{ vars.SETUP_TOKEN != '' }}
+          A_MANO: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+          for x in "CLOUDFLARE_API_TOKEN $FICHA_A_LA_VISTA" "SETUP_TOKEN $CLAVE_A_LA_VISTA"; do
+            if [ "${x#* }" = true ]; then
+              echo "::error title=${x% *} está como variable::En la pestaña Variables se puede leer. Bórrela de ahí, cámbiela por otra y guárdela en la pestaña Secrets."
+              exit 1
+            fi
+          done
+          if [ "$CLAVE" = true ]; then clave='SETUP_TOKEN sí está puesto.'; else clave='SETUP_TOKEN tampoco está puesto.'; fi
+          if [ "$FICHA" = true ]; then
             echo 'lista=si' >>"$GITHUB_OUTPUT"
-          else
-            echo 'lista=no' >>"$GITHUB_OUTPUT"
-            echo '::notice title=API sin desplegar::Las pruebas pasaron. Para publicarla, agregue el secreto CLOUDFLARE_API_TOKEN; los pasos están en README.md.'
-            # shellcheck disable=SC2016
-            printf '### API sin desplegar\n\nLas pruebas pasaron. Falta el secreto `CLOUDFLARE_API_TOKEN`: los pasos están en `README.md`. Mientras tanto el sitio funciona en modo demostración.\n' >>"$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          echo 'lista=no' >>"$GITHUB_OUTPUT"
+          # shellcheck disable=SC2016
+          printf '### API sin desplegar\n\nLas pruebas pasaron. Falta el secreto `CLOUDFLARE_API_TOKEN`: los pasos están en `README.md`. %s Mientras tanto el sitio funciona en modo demostración.\n' "$clave" >>"$GITHUB_STEP_SUMMARY"
+          donde='Va en Settings → Secrets and variables → Actions → pestaña Secrets → Repository secrets, con ese nombre exacto.'
+          if [ "$A_MANO" = true ]; then
+            echo "::error title=Falta CLOUDFLARE_API_TOKEN::No se publicó nada. $donde $clave"
+            exit 1
+          fi
+          echo "::notice title=API sin desplegar::Las pruebas pasaron. Para publicarla, agregue el secreto CLOUDFLARE_API_TOKEN. $donde $clave"
 
   desplegar:
     name: Desplegar en Cloudflare
