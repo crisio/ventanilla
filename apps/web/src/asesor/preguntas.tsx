@@ -7,10 +7,10 @@ import type { Step } from './rostro-words.ts';
 export const Problem = ({ text }: { text: string | null }) => <div role="alert">{text && <p class="problema"><Alert /> <span>{text}</span></p>}</div>;
 
 /** Pregunta una vez antes de hacerlo, en el mismo lugar del botón. */
-export function Remove({ label, ask, yes, onYes }: { label: string; ask: string; yes: string; onYes(): void }) {
+export function Remove({ label, ask, yes, calmo = false, onYes }: { label: string; ask: string; yes: string; calmo?: boolean; onYes(): void }) {
   const sure = useSignal(false);
   if (!sure.value) return <button type="button" class="boton boton-texto" onClick={() => { sure.value = true; }}>{label}</button>;
-  return <Sure ask={ask} yes={yes} onYes={() => { sure.value = false; onYes(); }} onNo={() => { sure.value = false; }} />;
+  return <Sure ask={ask} yes={yes} calmo={calmo} onYes={() => { sure.value = false; onYes(); }} onNo={() => { sure.value = false; }} />;
 }
 
 /** `calmo`: no borra nada, así que no va en rojo. */

@@ -75,7 +75,7 @@ export type ToOperator =
   | { t: 'cobro'; payment: Payment }
   | { t: 'error'; code: ErrorCode; message: string };
 
-export type ErrorCode = 'mensaje_invalido' | 'no_permitido' | 'ya_atendido' | 'cobro_en_curso' | 'cobro_por_confirmar' | 'factura_no_pendiente' | 'no_encontrado' | 'fallo_interno' | 'reemplazado';
+export type ErrorCode = 'mensaje_invalido' | 'no_permitido' | 'ya_atendido' | 'cobro_en_curso' | 'cobro_en_otro_totem' | 'cobro_por_confirmar' | 'factura_no_pendiente' | 'no_encontrado' | 'fallo_interno' | 'reemplazado';
 
 export type { TranscriptLine };
 

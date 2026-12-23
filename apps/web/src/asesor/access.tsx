@@ -3,33 +3,38 @@ import type { ComponentChildren, InputHTMLAttributes, TargetedInputEvent, Target
 import { useId } from 'preact/hooks';
 import { ApiError, IS_LOCAL } from '../lib/config.ts';
 import { Wordmark } from '../ui/logo.tsx';
-import { Alert, Refresh } from '../ui/icons.tsx';
+import { Refresh } from '../ui/icons.tsx';
 import { audio } from './audio.ts';
 import { Arrow, Spinner } from './bits.tsx';
 import { Arrival, Tick } from './enlace.tsx';
 import { deriveKey, passwordProblem } from './key.ts';
+import { Problem } from './preguntas.tsx';
 import { Dot, Fibers, Operator } from './scene.tsx';
 import { enterLocal, farewell, inside, install, invite, savedName, server, serverHost, session, signIn } from './session.ts';
 
 export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; retry(): void }) {
   const plate = useSignal(IS_LOCAL ? savedName() : { name: '', title: '' });
+  const view = IS_LOCAL ? 'demo' : boot === 'cargando' ? 'carga' : boot !== 'listo' && !session.value ? 'roto'
+    : server.value?.installed === false ? 'instalar' : invite.value || inside.value.length ? 'llegada' : 'clave';
+  /** Con alguien dentro, la placa dice de quién es la sesión antes de leer nada. */
+  const sign = view === 'llegada' && inside.value[0] ? { name: inside.value[0], title: 'En este equipo' } : plate.value;
   return (
     <div class="acceso">
       <div class="acceso-pared" aria-hidden="true">
         <Fibers />
         <div class="acceso-quien">
-          <Dot><Operator /></Dot>
-          {plate.value.name.trim() && <p class="acceso-placa"><b>{plate.value.name}</b><span>{plate.value.title}</span></p>}
+          <Dot waves={view === 'roto' ? 'apagadas' : 'vivas'}><Operator /></Dot>
+          {sign.name.trim() && <p class="acceso-placa"><b>{sign.name}</b><span>{sign.title}</span></p>}
         </div>
       </div>
       <main class="acceso-lado">
         <Wordmark alto={38} />
         <div class="acceso-caja">
-          {IS_LOCAL ? <LocalForm plate={plate} />
-            : boot === 'cargando' ? <p class="acceso-carga" role="status"><Spinner /> Conectando con el servidor</p>
-            : boot !== 'listo' && !session.value ? <Broken text={boot} retry={retry} />
-            : server.value?.installed === false ? <InstallForm onPlate={(name, title) => { plate.value = { name, title }; }} />
-            : invite.value || inside.value.length ? <Arrival />
+          {view === 'demo' ? <LocalForm plate={plate} />
+            : view === 'carga' ? <p class="acceso-carga" role="status"><Spinner /> Conectando con el servidor</p>
+            : view === 'roto' ? <Broken text={boot} retry={retry} />
+            : view === 'instalar' ? <InstallForm onPlate={(name, title) => { plate.value = { name, title }; }} />
+            : view === 'llegada' ? <Arrival />
             : <LoginForm />}
         </div>
       </main>
@@ -42,7 +47,7 @@ function Broken({ text, retry }: { text: string; retry(): void }) {
     <>
       <h1>No hay conexión <span class="tono">con el servidor</span></h1>
       <p class="bajada">{text}</p>
-      <button class="boton boton-principal" type="button" onClick={retry}><Refresh /> Intentar otra vez</button>
+      <button class="boton boton-principal boton-grande" type="button" onClick={retry}><Refresh /> Intentar otra vez</button>
       <p class="nota">Servidor: {serverHost()}</p>
     </>
   );
@@ -124,8 +129,6 @@ function KeyedButton({ phase, label }: { phase: Phase; label: string }) {
     </button>
   );
 }
-
-const Problem = ({ text }: { text: string | null }) => <div role="alert">{text && <p class="problema"><Alert /> <span>{text}</span></p>}</div>;
 
 function LoginForm() {
   const user = useSignal('');

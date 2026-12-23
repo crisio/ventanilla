@@ -1,12 +1,11 @@
 import { signal, useSignal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { AvatarStage } from '../avatar/types.ts';
 import { DEFAULT_PERSONA, type HumanPack, type HumanSummary, type Persona, type StillId } from '@ventanilla/core';
 import { ApiError } from '../lib/config.ts';
-import { Alero } from '../portada/dibujo/fachada.tsx';
 import { Check, Refresh, X } from '../ui/icons.tsx';
-import { Spinner } from './bits.tsx';
+import { Arrow, Spinner } from './bits.tsx';
 import { type Ctx, Problem, Remove, Use } from './preguntas.tsx';
 import { Drawing } from './rostro-dibujo.tsx';
 import { Photos, StillDetail } from './rostro-fotos.tsx';
@@ -14,7 +13,8 @@ import { Describe, Described, Portrait, type Own } from './rostro-pasos.tsx';
 import { Taller } from './rostro-taller.ts';
 import { LiveView, Monitor, Photo, Shutters, StillView, useBlob } from './rostro-totem.tsx';
 import { Talk, Voice } from './rostro-vivo.tsx';
-import { canGo, FACE_CENTS, nextStep, type Step, usd } from './rostro-words.ts';
+import { canGo, FACE_CENTS, nextStep, type Step, stepNote, usd } from './rostro-words.ts';
+import { Dot, Fibers } from './scene.tsx';
 import { admin, humans, type Session, words } from './session.ts';
 import { ofPlace } from './words.ts';
 import './rostro.css';
@@ -30,12 +30,13 @@ const LUCIA = `${import.meta.env.BASE_URL}avatar/lucia-poster.webp`;
 
 /* ───────── la lista ───────── */
 
-function Window({ s, h }: { s: Session; h: HumanSummary | null }) {
-  // Su cara queda guardada desde que hay base, aunque falten las otras fotos. Antes de eso, la ventana está cerrada.
+/** Cada rostro va en el punto de la «i». Solo de quien atiende hoy salen las ondas. */
+function Face({ s, h, on }: { s: Session; h: HumanSummary | null; on: boolean }) {
+  // Su cara queda guardada desde que hay base, aunque falten las otras fotos. Antes de eso, el punto está cerrado.
   const url = useBlob(h && (() => humans(s.token).file(h.id, 'retrato.webp').then((r) => r.blob())), h ? `${h.id}${h.ready}` : 'lucia');
   return (
-    <div class="ventana-rostro" aria-hidden="true">
-      <div>{h ? (url ? <img src={url} alt="" /> : url === null && <Shutters shut />) : <img class="ventana-lucia" src={LUCIA} alt="" />}</div>
+    <div class="rostro-punto" aria-hidden="true">
+      <Dot waves={on ? 'vivas' : 'no'}>{h ? (url ? <img src={url} alt="" /> : url === null && <Shutters shut />) : <img class="rostro-lucia" src={LUCIA} alt="" />}</Dot>
     </div>
   );
 }
@@ -73,8 +74,8 @@ export function Faces({ s }: { s: Session }) {
   return (
     <>
       <section class="hoy">
-        <Alero alto={26} />
-        <Window key={now?.id ?? 'lucia'} s={s} h={now} />
+        <Fibers />
+        <Face key={now?.id ?? 'lucia'} s={s} h={now} on />
         <div class="hoy-texto">
           <p>Hoy atiende en los tótems</p>
           <h2>{now ? now.name : 'Lucía 3D'}</h2>
@@ -87,9 +88,9 @@ export function Faces({ s }: { s: Session }) {
         <h2>Rostros</h2>
         <ul>
           {list.value.map((h) => (
-            <li key={h.id}>
-              <Window s={s} h={h} />
-              <div><b>{h.name}</b><p>{h.active ? 'Atiende hoy' : h.ready ? 'Listo para atender' : 'A medias'}</p><p class="grupo-meta">Creado el {day(h.createdAt)}</p></div>
+            <li key={h.id} class="renglon" data-estado={h.active ? 'hoy' : h.ready ? 'listo' : 'medias'}>
+              <Face s={s} h={h} on={h.active} />
+              <div class="rostros-quien"><b>{h.name}</b><p class="rostros-estado">{h.active ? 'Atiende hoy' : h.ready ? 'Listo para atender' : 'A medias'}</p><p class="grupo-meta">Creado el {day(h.createdAt)}</p></div>
               <div class="grupo-botones">
                 <button type="button" class="boton" onClick={() => { atelier.value = h.id; }}>{h.ready ? 'Abrir' : 'Seguir'}</button>
                 {h.ready && !h.active && <Use label="Usar en los tótems" name={h.name} onYes={() => use(h)} />}
@@ -97,17 +98,21 @@ export function Faces({ s }: { s: Session }) {
               </div>
             </li>
           ))}
-          <li>
-            <Window s={s} h={null} />
-            <div><b>Lucía 3D</b><p>{now ? 'Siempre disponible' : 'Atiende hoy'}</p></div>
+          <li class="renglon" data-estado={now ? 'listo' : 'hoy'}>
+            <Face s={s} h={null} on={!now} />
+            <div class="rostros-quien"><b>Lucía 3D</b><p class="rostros-estado">{now ? 'Siempre disponible' : 'Atiende hoy'}</p></div>
             {now && <div class="grupo-botones"><Use label="Volver a la Lucía 3D" name="la Lucía 3D" onYes={() => use(null)} /></div>}
           </li>
         </ul>
       </section>
       <section class="invita">
-        <h2>Un rostro que se vea humano</h2>
-        <p>Describa a una persona inventada, escoja su retrato y pida sus fotos. Después dice cualquier cosa, con los labios al paso de la voz. Cuesta unos {usd(FACE_CENTS)}, una sola vez.</p>
-        <button type="button" class="boton boton-principal" onClick={() => { atelier.value = NEW; }}>Crear un rostro</button>
+        <div class="invita-texto">
+          <h2>Un rostro que <span class="tono">se vea humano</span></h2>
+          <p>Describa a una persona inventada, escoja su retrato y pida sus fotos. Después dice cualquier cosa, con los labios al paso de la voz.</p>
+        </div>
+        <div class="rostro-punto" aria-hidden="true"><Dot waves="no"><Shutters shut busy /></Dot></div>
+        <p class="invita-precio"><b class="cifra">{usd(FACE_CENTS)}</b> <span>más o menos, y una sola vez</span></p>
+        <button type="button" class="boton boton-principal" onClick={() => { atelier.value = NEW; }}>Crear un rostro <Arrow /></button>
       </section>
     </>
   );
@@ -115,7 +120,8 @@ export function Faces({ s }: { s: Session }) {
 
 /* ───────── el taller: toda la pantalla para un rostro ───────── */
 
-const STEPS: [Step, string][] = [['describir', 'Describir'], ['retrato', 'Retrato'], ['fotos', 'Fotos'], ['conversar', 'Conversar']];
+/** «Usar» no es otra pantalla: está al final de conversar, para no publicar a nadie sin haberlo oído. */
+const STEPS: [Step | 'usar', string][] = [['describir', 'Describir'], ['retrato', 'Retrato'], ['fotos', 'Fotos'], ['conversar', 'Conversar'], ['usar', 'Usar']];
 
 export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; onKeys(): void }) {
   const id = atelier.value;
@@ -134,6 +140,7 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
   const voice = useRef<Voice | null>(null);
   voice.current ??= new Voice(stage);
   const title = useRef<HTMLHeadingElement>(null);
+  const notes = useId();
 
   useEffect(() => {
     if (!id || id === NEW) return;
@@ -159,12 +166,17 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
     admin(s.token).vault().then((v) => { hasKey.value = !!v.higgsfield && v.higgsfield.source !== 'ninguna'; }, () => { hasKey.value = true; });
     return () => voice.current?.stop();
   }, []);
-  const go = (to: Step) => {
+  const go = (to: Step, last = false) => {
     voice.current?.stop();
     error.value = null;
     step.value = to;
     // El foco va al título: quien usa teclado o lector de pantalla sabe que cambió.
     requestAnimationFrame(() => {
+      const end = last && title.current?.closest('dialog')?.querySelector<HTMLElement>('.estreno');
+      if (end) {
+        end.scrollIntoView({ block: 'center' });
+        return end.focus({ preventScroll: true });
+      }
       title.current?.closest('dialog')?.scrollTo({ top: 0 });
       title.current?.focus();
     });
@@ -209,21 +221,29 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
         )}
         <header>
           <button type="button" class="boton boton-texto" onClick={() => { atelier.value = null; }}><Back /><span>Rostros</span></button>
-          <h1>{p?.name ?? (id === NEW ? 'Un rostro nuevo' : '')}</h1>
+          <h1>{p?.name ?? (id === NEW ? <>Un rostro <span class="tono">nuevo</span></> : '')}</h1>
           <button type="button" class="boton boton-texto" aria-label="Cerrar" onClick={onClose}><X /><span>Cerrar</span></button>
         </header>
         <nav aria-label="Pasos">
           <ol class="etapas">
             {STEPS.map(([to, label], i) => {
-              const done = p && (to === 'describir' || (to === 'retrato' && chosen !== null) || (to === 'fotos' && canGo(p, 'conversar')));
-              return <li key={to}><button type="button" aria-current={at === to ? 'step' : undefined} disabled={!canGo(p, to)} onClick={() => go(to)}><i aria-hidden="true">{done ? <Check size={18} /> : i + 1}</i>{label}</button></li>;
+              const real = to === 'usar' ? 'conversar' : to;
+              const done = p && (to === 'describir' || (to === 'retrato' && chosen !== null) || (to === 'fotos' && canGo(p, 'conversar')) || p.active);
+              return (
+                <li key={to} data-hecho={!!done}>
+                  <button type="button" aria-label={label} aria-describedby={`${notes}-${to}`} aria-current={at === to ? 'step' : undefined} disabled={!canGo(p, real)} onClick={() => go(real, to === 'usar')}>
+                    <i aria-hidden="true">{done ? <Check size={20} /> : i + 1}</i>
+                    <span>{label}<small id={`${notes}-${to}`}>{stepNote(p, to, hasKey.value !== false)}</small></span>
+                  </button>
+                </li>
+              );
             })}
           </ol>
         </nav>
       </div>
       <section class="taller-pared" aria-label={at === 'describir' ? 'Un dibujo de quien describe' : 'Así se ve en el tótem'}>
-        <Alero alto={30} />
-        <Monitor shut={shut}>{screen}</Monitor>
+        <Fibers />
+        <Monitor shut={shut} waves={at === 'conversar' && stage.value !== null}>{screen}</Monitor>
         <div class="taller-pie">
           {at === 'describir' && <p>{p ? 'Así lo describió.' : 'Un dibujo para darse una idea. El retrato se ve como una foto.'}</p>}
           {at === 'retrato' && <p>{own.value ? 'Este es el que trajo.' : look.value !== null && look.value !== chosen ? `Opción ${p!.portraits.count - look.value + 1}` : chosen !== null ? `Este es ${p!.name}.` : 'Aquí aparecerá su retrato.'}</p>}

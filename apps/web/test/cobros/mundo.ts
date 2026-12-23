@@ -4,14 +4,14 @@
  * Solo se imitan la terminal del banco, los cables y el reloj.
  */
 import './dom.ts';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { signal } from '@preact/signals';
 import { DEMO_COMPANY, emptyState, Hub, type HubState, type Payment } from '@ventanilla/core';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 import { D1DataPort } from '../../../api/src/data-d1.ts';
 import { Outbox, SafeData } from '../../../api/src/outbox.ts';
 import { Kiosk } from '../../src/totem/kiosk.ts';
@@ -33,6 +33,23 @@ const sockets = new Map<number, any>();
 };
 export const NOON = Date.UTC(2026, 11, 22, 18, 30);
 export const go = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+/** Horas en que nadie toca nada: se adelanta el reloj, sin simular cada latido de cada pantalla. */
+export const skip = (ms: number) => {
+  vi.setSystemTime(Date.now() + ms);
+  return go(60_000);
+};
+/** Al azar, pero siempre igual con la misma semilla. */
+export function rng(seed: number) {
+  let x = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    x ^= x << 13;
+    x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    x >>>= 0;
+    return x / 2 ** 32;
+  };
+}
 const later = (ms: number, f: () => void) => setTimeout(f, ms);
 const root = join(import.meta.dirname, '../../../..');
 const SCHEMA = readFileSync(join(root, 'apps/api/migrations/0001_inicio.sql'), 'utf8');
@@ -186,8 +203,11 @@ class Adapter {
 
 export interface Opts {
   latency?: number;
+  seed?: number;
 }
 export function world(o: Opts = {}) {
+  // La página espera un rato al azar antes de reconectar con el puente: sin esto, la misma prueba no siempre da lo mismo.
+  vi.spyOn(Math, 'random').mockImplementation(rng(o.seed ?? 1));
   const lat = o.latency ?? 20;
   const d = d1();
   const outsql = sqlStorage();
@@ -202,7 +222,11 @@ export function world(o: Opts = {}) {
   const secrets = new Map<string, string>();
   const kiosks = new Map<string, any>();
   const opOut: { to: string; m: any; at: number }[] = [];
-  const w: any = { d, opOut, kiosks, secrets, ticks: [] as number[], onSend: null as any, errors: [] as string[] };
+  /** Aquí van los cuadernos de los puentes. Se borra al terminar la prueba, también si falla. */
+  const dir = mkdtempSync(join(tmpdir(), 'ventanilla-libro-'));
+  const close = () => rmSync(dir, { recursive: true, force: true });
+  onTestFinished(close);
+  const w: any = { d, opOut, kiosks, secrets, dir, close, ticks: [] as number[], onSend: null as any, errors: [] as string[] };
   const schedule = () => {
     clearTimeout(alarm);
     const times = [wake, box?.nextAt()].filter((x) => x !== null && x !== undefined) as number[];
@@ -295,7 +319,7 @@ export function world(o: Opts = {}) {
 
   w.kiosk = (id: string) => {
     const pad = new Pinpad();
-    const file = join(mkdtempSync(join(tmpdir(), 'ventanilla-libro-')), 'cobros.json');
+    const file = join(dir, `${id}.json`);
     const secret = `s-${id}`.padEnd(64, 'x');
     secrets.set(id, secret);
     const k: any = {

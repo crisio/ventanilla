@@ -6,9 +6,12 @@ import { run } from './azar.ts';
  * reinicios del servidor y del puente, base caída y secretos cambiados. Al final, lo que cobró el
  * banco y lo que dice el sistema tienen que coincidir.
  *
- * Dos límites conocidos, los dos del lado seguro:
+ * La misma semilla da siempre lo mismo, con la máquina ocupada o no.
+ *
+ * Tres límites conocidos, todos del lado seguro:
  *   - El primer cobro de un puente recién instalado, si la orden se perdió, espera a una persona.
  *   - Tras un reinicio a medias, "vencido" puede quedar anotado como "cancelado". No hubo cobro.
+ *   - Tras un reinicio justo al anotar la tarjeta, puede quedar para revisar un cobro que no se hizo.
  *
  * Para explorar más:  DESDE=1000 HASTA=1500 npx vitest run test/cobros/azar
  */

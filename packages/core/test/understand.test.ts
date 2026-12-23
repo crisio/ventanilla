@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aloud, digitsFromSpeech, formatMoney, megasFromSpeech, speakMoney, spellDigits, toWords, understand } from '../src/index.ts';
+import { aloud, digitsFromSpeech, formatMoney, megasFromSpeech, saysMoney, speakMoney, spellDigits, toWords, understand } from '../src/index.ts';
 
 describe('códigos dictados', () => {
   it.each([
@@ -42,11 +42,41 @@ describe('los megas de un plan no son un código', () => {
     ['es el mil', null, '1000'],
     ['es el de mil dos', null, '1002'],
     ['el plan mil dos', null, '1002'],
-    ['el recibo de mil quinientos lempiras', null, '1500'],
-    ['el de mil quinientos lempiras', null, '1500'],
+    ['el recibo de mil quinientos lempiras', null, ''],
+    ['el de mil quinientos lempiras', null, ''],
   ])('%s → %s megas y "%s"', (said, megas, digits) => {
     expect([megasFromSpeech(said), digitsFromSpeech(said)]).toEqual([megas, digits]);
   });
+});
+
+describe('el dinero no es un código', () => {
+  it.each([
+    'solo ando mil lempiras', 'ando 500 lempiras', 'ando mil pesos', 'mil lempiritas', 'un mil lempiras', '2 mil lempiras', 'mil quinientos lempiras', 'mil y quinientos lempiras', 'mil y pico de lempiras',
+    'cuarenta y cinco mil lempiras', 'dos mil cuarenta y cinco lempiras', 'dos mil lempiras con cincuenta centavos', '1002 lempiras', '1,000 lempiras', '999.99 lempiras', '1000 Lps.', '1000 L', '1000L', 'L 1000', 'L1000', 'L. 1,000.00', 'Lps. 1,000', 'le abono L 1,599.98',
+  ])('%s', (said) => expect([saysMoney(said), digitsFromSpeech(said)]).toEqual([true, '']));
+
+  it.each([
+    ['es el 1002, ando 500 lempiras', '1002'],
+    ['ando 500 lempiras, es el 1002', '1002'],
+    ['es el mil dos y ando mil lempiras', '1002'],
+    ['ando mil lempiras y mi código es el mil dos', '1002'],
+    ['es el 1002 L 500', '1002'],
+    ['cuarenta y uno veintisiete, traigo L 1,200.00', '4127'],
+    // Sin pausa ni coma, como lo escribe a veces el reconocedor.
+    ['uno cero cero dos mil lempiras', '1002'],
+    ['uno cero cero dos mil quinientos lempiras', '1002'],
+    ['mil dos quinientos lempiras', '1002'],
+    ['1002 mil lempiras', '1002'],
+    ['dos mil cuarenta y cinco mil lempiras', '2045'],
+    ['veinte cuarenta y cinco mil lempiras', '2045'],
+    ['cuatro mil ciento veintisiete quinientos lempiras', '4127'],
+    ['es el 9987-6543, ando mil lempiras', '99876543'],
+  ])('%s → %s', (said, code) => expect([saysMoney(said), digitsFromSpeech(said)]).toEqual([true, code]));
+
+  // Lempira también es un departamento, y la letra L puede ir pegada a otra cosa.
+  it.each([
+    ['mi código es mil', '1000'], ['el 1002', '1002'], ['es el mil dos de Lempira', '1002'], ['soy de Lempira, es el 1002', '1002'], ['es el L-1002', '1002'], ['al 1002', '1002'], ['el 1002 los pago yo', '1002'],
+  ])('%s sigue siendo el código %s', (said, code) => expect([saysMoney(said), digitsFromSpeech(said)]).toEqual([false, code]));
 });
 
 describe('dinero', () => {

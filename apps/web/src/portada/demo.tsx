@@ -285,8 +285,9 @@ function Fitted({ title, src }: { title: string; src: string }) {
     return () => ro.disconnect();
   }, []);
   const { w, h } = size.value;
-  // En un teléfono la consola se acomoda sola; reducirla la haría ilegible.
-  const k = w >= 560 ? Math.min(w / Math.min(DESK.maxWidth, Math.max(DESK.minWidth, w)), h / DESK.minHeight) : 1;
+  // En un teléfono, también acostado, la consola se acomoda sola; reducirla la haría ilegible.
+  const fit = Math.min(w / Math.min(DESK.maxWidth, Math.max(DESK.minWidth, w)), h / DESK.minHeight);
+  const k = w >= 560 && fit >= 0.4 ? fit : 1;
   return (
     <div class="ajuste" ref={box}>
       {w > 0 && <iframe title={title} src={src} allow="camera; microphone; autoplay; fullscreen" onLoad={(e) => fromTop(e.currentTarget.contentWindow)} style={{ width: `${w / k}px`, height: `${h / k}px`, transform: k === 1 ? 'none' : `scale(${k})` }} />}

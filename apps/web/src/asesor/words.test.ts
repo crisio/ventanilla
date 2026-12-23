@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_CUSTOMERS, type Payment } from '@ventanilla/core';
+import { DEMO_CUSTOMERS, LIMITS, type Payment } from '@ventanilla/core';
 import { accountLine, clock, dueWords, goalWords, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords } from './words.ts';
 
 /** martes 22 dic 2026, 12:30 en Tegucigalpa */
@@ -42,10 +42,21 @@ describe('lo que se dice', () => {
     expect(accountLine(DEMO_CUSTOMERS[2]!)).toBe('José, su cuenta está al día; no debe nada.');
   });
   it('cada paso del cobro tiene su frase', () => {
-    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false)).toContain('Ramón, ya le encendí el lector por L\u00a0999.99');
-    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), undefined, false)).toMatch(/^Ya le encendí/);
-    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true)).toContain('su internet ya está activo');
-    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, false)).not.toContain('internet');
+    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false, NOON)).toContain('Ramón, ya le encendí el lector por L\u00a0999.99');
+    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), undefined, false, NOON)).toMatch(/^Ya le encendí/);
+    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true, NOON)).toContain('su internet ya está activo');
+    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, false, NOON)).not.toContain('internet');
+  });
+  it('con un lector de verdad, no dice que no se cobró hasta saberlo', () => {
+    const says = (over: Partial<Payment>, now = NOON) => paymentLine(pay({ simulated: false, decidedAt: NOON, ...over }), ramon.name, false, now);
+    for (const state of ['vencido', 'cancelado'] as const) {
+      expect(says({ state })).toBe('Deme un momento, estoy apagando el lector.');
+      expect(says({ state, needsReview: false })).toContain('No se le cobró nada');
+      expect(says({ state }, NOON + LIMITS.recentMs)).toContain('No se le cobró nada');
+      expect(says({ state, simulated: true })).toContain('No se le cobró nada');
+      expect(says({ state, uncertain: true, needsReview: true })).toMatch(/no nos ha confirmado su pago\. Por favor no pague otra vez/);
+      expect(says({ state, needsReview: false, byHand: true })).toMatch(/^Ya lo revisamos con el banco y no se le cobró nada/);
+    }
   });
   it('nombres y motivos', () => {
     expect(shortName('Ramón Antonio Mejía Rivera')).toBe('Ramón Mejía');

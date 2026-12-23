@@ -1,4 +1,4 @@
-import { digitsFromSpeech, megasFromSpeech, normalize } from './numbers.ts';
+import { digitsFromSpeech, megasFromSpeech, normalize, saysMoney } from './numbers.ts';
 
 /** Lo que puede reconocer cualquiera de los dos: las reglas de aquí o el modelo de lenguaje. */
 export type Intent =
@@ -123,7 +123,7 @@ const CALL_ME = /(?<!\bno )(?<!\bno quiero que )(\b(me|que) llam(en|e|an|aran)\b
 
 const OTHER_ACCOUNT = /\bme equivoque\b|\bmarque mal\b|\b(puse|di|dije) mal\b|\b(codigo|numero) (equivocado|malo|incorrecto)\b|\bno (soy|somos) (yo|es[ea]|nosotros)\b|\bno soy (?!cliente)[a-z]+$|\bno me llamo\b|\bno es (mi|nuestr[oa]) (cuenta|codigo|numero|recibo|factura|nombre|casa)\b|\bno es (mi[oa]|la mia|el mio|nuestr[oa]|de nosotros|ese|esa)\b|\b(ese|esa) no es$|\b(es|son|sale|de|para) (de |para )?(otra persona|alguien mas|otro senor|otra senora)\b|\botr[oa] (cuenta|codigo|recibo|cliente|nombre)\b|\bcambi(ar|e|eme) (de|la|el) (cuenta|codigo)\b/;
 
-const CLAIM = /\bya (\w+ ){0,3}?(pague|cancele|abone|deposite|transferi|pagamos|cancelamos|pagad[oa]s?|cancelad[oa]s?|pagaron|cancelaron)\b|\b(pague|cancele|abone|deposite|transferi|pagamos|cancelamos|pagaron|cancelaron|pagado|cancelado|hice el pago)\b.*\b(ayer|antier|anteayer|anoche|esta manana|la semana pasada|el mes pasado|la quincena pasada|hace|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|en el banco|en la agencia|por transferencia|en linea|por la app)\b|\bno (le |les |lo |la |los )?debo\b|\b(cobr(an|ando|aron)|cobro) (de mas|doble|dos veces|mal)\b|\bcobro (esta )?(malo|equivocado)\b|\besta (mal|malo|equivocad[oa]) (el|ese|la|esa|mi) (cobro|recibo|factura|saldo|cuenta)\b/;
+const CLAIM = /\bya (\w+ ){0,3}?(pague|cancele|abone|deposite|transferi|pagamos|cancelamos|pagad[oa]s?|cancelad[oa]s?|pagaron|cancelaron)\b|\b(pague|cancele|abone|deposite|transferi|pagamos|cancelamos|pagaron|cancelaron|pagado|cancelado|hice el pago)\b.*\b(ayer|antier|anteayer|anoche|esta manana|la semana pasada|el mes pasado|la quincena pasada|hace|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|en el banco|en la agencia|por transferencia|en linea|por la app)\b|\bno (le |les |lo |la |los )?debo\b|\b(cobr(an|ando|aron)|cobro) (de mas|doble|dos veces|mal)\b|\bme (estan )?cobr(an|ando|aron) (mas|tanto)\b|\bcobro (esta )?(malo|equivocado)\b|\besta (mal|malo|equivocad[oa]) (el|ese|la|esa|mi) (cobro|recibo|factura|saldo|cuenta)\b/;
 /** La tilde distingue "pagué" de "pague". No todos los reconocedores la escriben; si viene, vale. */
 const CLAIM_ACCENT = /(^|[^a-zñáéíóú])(pagué|cancelé|aboné|deposité|pagó|canceló)(?![a-zñáéíóú])/i;
 const NOT_PAID = /\bno (lo |la |le |les )?(he|hemos|ha|han|habia|pague|cancele|pagamos|cancelamos)\b/;
@@ -140,16 +140,17 @@ const WAIT = /\b(esper(e|eme|ese|ate|enme)|per(ese|ate|eme|e)|aguard(e|eme)|agua
 const NET = '(internet|senal|servicio|wifi|guayfay|guaifai|router|modem|red|linea|cable|cajita)';
 const DEAD = '(sirve|funciona|agarra|llega|carga|cae|da|entra|conecta|abre|jala|levanta|prende)';
 const OUTAGE = new RegExp(
-  `\\bno (tengo|tenemos|hay|(me |nos |se )?${DEAD})\\b.*\\b${NET}\\b|\\bsin ${NET}\\b|\\breconect|\\breactiv|\\bno (me )?carga nada\\b` +
+  `\\bno (tengo|tenemos|hay|(me |nos |se )?${DEAD})\\b.*\\b${NET}\\b|\\bsin ${NET}\\b|\\breconect|\\breactiv|\\bno (me )?carga nada\\b|\\bluz (esta |en )*roja\\b` +
   `|\\b${NET}\\b.*\\b(no (me |nos |se )?${DEAD}|(se|nos|me) (cayo|fue|va|arruino)|caid[oa]|lent[oa]|pesim[oa]|mal[oa]|roj[oa]|cortad[oa]|suspendid[oa]|cortaron|fall(a|as|ando|o))\\b` +
   `|\\b(me|nos) (lo |la )?(cortaron|corto|quitaron|suspendieron|desconectaron)\\b|\\b(cayo|fue|cortaron|corto|quitaron|suspendieron|arruino|caid[oa]|lent[oa]|pesim[oa]|mal[oa]|suspendid[oa]|fall(a|ando))\\b.*\\b${NET}\\b` +
   // "El de 500 megas está bien lento", "solo me llegan veinte megas".
   '|\\bmegas?\\b.*\\b(esta|anda|va|sigue)( \\w+){0,2} lent[oa]\\b|\\b(no|solo|apenas) (me )?(llegan?|dan)\\b.*\\bmegas?\\b|\\bme (llegan|dan) (solo|apenas)\\b.*\\bmegas?\\b',
 );
-const BALANCE = /\bcuant[oa]s? (le |les |se )?(debo|debemos|es|son|tengo que|hay que|sale|seria|pago|me toca|me sale)\b|^(y )?cuanto$|\b(mi saldo|saldo|estado de cuenta|que debo|debo algo|por cuanto)\b/;
+const BALANCE = /\bcuant[oa]s? (le |les |se )?(debo|debemos|es|son|tengo que|hay que|sale|seria|pago|me toca|me sale)\b|^(y )?cuanto$|\b(mi saldo|saldo|estado de cuenta|que debo|debo algo|por cuanto|(que plan|cuantos megas) tengo|(cual es|como se llama) mi plan)\b/;
 // En Honduras "cancelar el recibo" es pagarlo.
 const PAY = /\b(pag(ar|o|ue|arlo|arla|arlos|arle|ado|amos|uemos|uemoslo|are)|cancel(ar|arlo|arla|arle|ado)|abon(ar|o)|mensualidad|recibos?|facturas?|tarjetas?)\b/;
-const HOURS = /\b(horarios?|a que hora|que hora (abren|cierran)|cuando abren|hasta que hora|abren (el|los))\b/;
+/** De los feriados no se sabe: no se contesta con el horario de siempre. */
+const HOURS = /^(?!.*\b(feriados?|navidad|semana santa|ano nuevo|de (diciembre|enero))\b).*\b(horarios?|a que hora|que hora (abren|cierran)|cuando abren|hasta que hora|(abren|atienden|trabajan|cierran) (el|los|hoy|manana|sabados?|domingos?|de noche)|estan? abiert[oa]s?)\b/;
 const AGAIN = /\b(repit[ae]|repetir|repitame|otra vez|de nuevo|no (le |la |se )?(oi|escuche|escucho|entendi|oigo|oye)|como (dijo|dice)|que dijo|mande|perdon|mas (despacio|fuerte|recio))\b/;
 // "El de noviembre nada más" escoge una factura; "nada más", a secas, se despide.
 const LEAVE = /\b(adios|hasta (luego|manana)|nos vemos|que le vaya bien|que este bien|es todo|seria todo|solo eso|ya estuvo|ya no necesito|me voy(?! a)|con permiso)\b|^((no|ya|eso|asi|gracias|y) )*nada mas( gracias| por ahora| por hoy)?$/;
@@ -158,8 +159,10 @@ const MONTH = '(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|set
 const PART = new RegExp(
   `\\babon(o|ar|arle|e)\\b|\\b(la mitad|una parte)\\b|\\b(solo|solamente|nada mas|unicamente)\\b.*\\b(un[oa]?|${MONTH}|ando|tengo|traigo|lempiras)\\b|\\b(un[oa]?|${MONTH})( mes)? (nada mas|solamente)\\b|\\bun mes\\b.*\\bpagar\\b`,
 );
-/** Dice cuánta plata es, no un código: "son mil doscientos". */
-const MONEY = /\blempiras?\b|\b(son|eran|fueron|serian)\b/;
+/** Dice cuánta plata es, no un código, aunque no diga lempiras: "son mil doscientos". */
+const MONEY = /\b(son|eran|fueron|serian)\b/;
+/** "Solo ando mil lempiras", "debo quinientos lempiras": viene por su recibo. */
+const HAS_CASH = /(?<!\bno )\b(ando|traigo|tengo|debo)\b/;
 const RECEIPT = /\b(recibo|comprobante|factura)\b/;
 const WHICH = /\b(que|cuantos) mes(es)?\b|\b(cual|cuales) (mes(es)?|facturas?)\b/;
 const SELF = /\b(usted|vos|esto|estoy hablando|hablo|ud)\b.*\b(de verdad|real|persona|gente|robot|maquina|grabacion|grabada|computadora|humana?)\b|^es (una? )?(grabacion|maquina|robot|computadora|grabada)$/;
@@ -172,8 +175,12 @@ const KIN = /\bsoy (la |el |su )?(hij[oa]|espos[oa]|niet[oa]|mama|papa|herman[oa
 const THANKS = /(?<!\b(?:de|en|a|desde|hasta) )\bgracias\b|\bmuy amable\b|\bdios (la|le|lo) bendiga\b/;
 
 /** Pregunta por algo que se vende, no por su cuenta: "¿cuánto es el de 500 megas?", "¿cuánto sale la IP pública?". */
-const SHOP = /\b(plan|planes|megas?|mbps|gigas?|instal\w*|ip|fire ?stick|disney|premium|canales|primer mes)\b/;
-const MY_DEBT = /\b(deb(o|emos)|saldo|estado de cuenta)\b/;
+const SHOP = /\b(plan|planes|megas?|mbps|gigas?|instal\w*|ip|fire ?stick|disney|netflix|premium|canales|cable|primer mes|traslado|reconexion|descuento|tercera edad|router|modem|decodificador|repetidor|tecnico|(telefono|linea) fij[oa])\b/;
+/** Pregunta dónde o cómo más se paga: no está pidiendo pagar aquí. */
+export const WHERE_PAY = /\bdonde\b.*\b(pagar|pago)\b|\b(pagar|pagos)\b.*\b(banco|en linea|por internet|app|aplicacion|oficinas?|agencias?|tigo|transferencia|con el (telefono|celular))\b/;
+/** Pregunta para cuándo es, qué pasa si no paga o cuándo le vuelve. */
+export const WHEN_PAY = /\b(cuando|que dia|cuantos dias)\b.*\b(pagar|pago|venc\w+|cort(an|ar))\b|\bfecha de pago\b|\bvence\b|\bsi no pago\b|\bsi pago\b.*\b(cuando|tarda)\b|\btarda\b.*\bsi pago\b/;
+const MY_DEBT = /\b(deb(o|emos)|saldo|estado de cuenta|(que plan|cuantos megas) tengo|(cual es|como se llama) mi plan)\b/;
 /** El número de la empresa, no el suyo: "¿qué número de WhatsApp tienen?", "¿a qué número llamo?". */
 const CONTACT = /\b(whats ?app?|(g?u|w)as+ap)\b|\ba que numero\b|\bnumero (de|para) (ventas|ayuda|atencion|llamar(los|les)?)\b/;
 
@@ -229,9 +236,12 @@ export function understand(raw: string, step: string): Understanding {
   const paying = step === 'ofrecer_pago';
   const yesNo = paying || step === 'confirmar_falla' || step === 'ofrecer_llamada';
   if (paying && !asked && KIN.test(t) && !/\bno (quiero|puedo|voy)\b/.test(t)) return { intent: 'pagar' };
+  const cash = saysMoney(raw);
+  // "No, es el 2045, ando 500 lempiras": el código manda.
+  if (paying && cash && digits.length === 4) return { intent: 'dato', digits };
   if (paying && PART.test(t) && !NO_MONEY.test(t)) return { intent: 'abono' };
   if (WHICH.test(t) && step !== 'inicio' && !dialing) return { intent: 'meses' };
-  if (paying && MONEY.test(t) && digits.length === 4) return { intent: 'pagar' };
+  if (paying && ((MONEY.test(t) && digits.length === 4) || (cash && !/^no\b/.test(t)))) return { intent: 'pagar' };
   if (step === 'algo_mas' && NO_PHONE.test(t)) return { intent: 'sin_celular' };
   if (step === 'algo_mas' && RECEIPT.test(t) && !/\b(pag|cancel|abon)|\b(otr[oa]|mama|papa|debo)\b/.test(t)) return { intent: 'recibo' };
   if (paying) {
@@ -242,6 +252,7 @@ export function understand(raw: string, step: string): Understanding {
   }
   if (made(t, [NO], NO_ALSO) && !/\bnada mas\b/.test(t)) return { intent: 'no' };
 
+  if (!paying && digits === '' && (WHERE_PAY.test(t) || WHEN_PAY.test(t)) && (asked || /^(y )?(en )?(donde|cuando|que (dia|pasa)|puedo|se puede)\b/.test(t))) return { intent: 'pregunta' };
   const found = RX.find(([, rx]) => rx.test(t))?.[0];
   const shopping = (SHOP.test(t) || megasFromSpeech(raw) !== null) && !MY_DEBT.test(t);
   const hit = shopping && (found === 'saldo' || (found === 'pagar' && /\bcuant[oa]\b|\bmensualidad\b/.test(t))) ? undefined : found;
@@ -261,6 +272,7 @@ export function understand(raw: string, step: string): Understanding {
   if (hit) return withCode(hit, digits);
   if (made(t, [SURE, OKAY], YES_ALSO) || /^(por favor|esta bien|asi es|aja)$/.test(t) || (yesNo && !paying && /^(si|claro|dale|ok|okay)\b/.test(t) && !/\b(no|pero)\b/.test(t))) return { intent: 'si' };
   if (digits.length >= 3) return { intent: 'dato', digits };
+  if (cash && !asked && !shopping && step !== 'pedir_telefono' && HAS_CASH.test(t)) return { intent: 'pagar' };
   return { intent: 'pregunta' };
 }
 
@@ -268,7 +280,7 @@ export function understand(raw: string, step: string): Understanding {
 function dictated(raw: string, want: number): string {
   const all = digitsFromSpeech(raw);
   if (all.length <= want) return all;
-  const last = digitsFromSpeech(clean(raw).split(/\b(?:no|perdon|digo|dicho)\b/).at(-1)!);
+  const last = digitsFromSpeech(raw.split(/\b(?:no|perd[oó]n|digo|dicho)\b/i).at(-1)!);
   if (last.length === want) return last;
   if (want === 8 && all.length === 11 && all.startsWith('504')) return all.slice(3);
   return all.length === want * 2 && all.slice(0, want) === all.slice(want) ? last.slice(0, want) : all;

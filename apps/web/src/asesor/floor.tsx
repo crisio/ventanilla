@@ -129,7 +129,7 @@ function Wrap({ desk, wrap }: { desk: Desk; wrap: WrapUp }) {
 }
 
 const InFlight = ({ wrap }: { wrap: WrapUp }) => (
-  <p class="problema" role="alert"><Alert /> <span>La llamada terminó con la tarjeta puesta. Revise la cuenta {wrap.inFlight?.customerCode} antes de volver a cobrar {money(wrap.inFlight?.amountCents ?? 0)}.</span></p>
+  <p class="problema" role="alert"><Alert /> <span>La llamada terminó sin saber si el banco cobró. Revise la cuenta {wrap.inFlight?.customerCode} antes de volver a cobrar {money(wrap.inFlight?.amountCents ?? 0)}.</span></p>
 );
 
 function WrapLine({ desk, wrap }: { desk: Desk; wrap: WrapUp }) {

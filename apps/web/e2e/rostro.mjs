@@ -223,7 +223,7 @@ try {
   await button(desk, 'Crear la cuenta y entrar').click();
   await admin(desk, 'Tótems');
   await button(desk, 'Agregar un tótem').click();
-  await desk.getByLabel('Lugar').fill('Gracias, Lempira');
+  await desk.getByLabel('Lugar').fill('Santa Rosa de Copán');
   await desk.getByLabel('Nombre', { exact: true }).fill('Tótem de la entrada');
   await button(desk, 'Agregar y ver el código').click();
   const code = (await desk.locator('.codigo-n').innerText()).replace(/\s/g, '');

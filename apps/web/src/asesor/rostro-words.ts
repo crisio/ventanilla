@@ -13,13 +13,20 @@ export const LOOKS = ids((p) => p.part !== 'boca');
 export const titleOf = (id: StillId): string => (id === 'base' ? 'La base' : photoOf(id).title);
 export const useOf = (id: StillId): string => (id === 'base' ? 'El retrato con la pared lisa, sin logotipos y con los labios juntos' : photoOf(id).use);
 
+/** Colores de pared que van con la marca. El primero es el de la persona de siempre. */
+export const wallText = (color: string): string => `pared pintada de ${color}, lisa y sin nada colgado`;
+export const WALLS: readonly { name: string; color: string; text: string }[] = [
+  { name: 'azul', color: '#3157c9', text: DEFAULT_PERSONA.wall },
+  ...([['celeste', '#a9c8ee'], ['azul marino', '#22336f'], ['amarillo suave', '#ffdf85'], ['gris claro', '#d3daea'], ['blanco', '#f7f9ff']] as const).map(([name, color]) => ({ name, color, text: wallText(name) })),
+];
+
 export const SUGGESTIONS: readonly Persona[] = [
   DEFAULT_PERSONA,
-  { name: 'Arturo', gender: 'hombre', age: 58, look: 'hondureño, piel morena, cabello canoso corto bien peinado, bigote cuidado, ojos oscuros, arrugas suaves al sonreír, mirada tranquila', clothes: 'camisa celeste de manga larga, sin logotipos', wall: 'pared de cal pintada de ocre suave, lisa y sin nada colgado' },
-  { name: 'Keyla', gender: 'mujer', age: 27, look: 'hondureña garífuna, piel negra, cabello negro rizado natural a los hombros y despejado de la cara, ojos café, sonrisa serena', clothes: 'blusa verde oscuro de cuello, sin logotipos', wall: 'pared de cal pintada de rosado viejo, lisa y sin nada colgado' },
-  { name: 'Elmer', gender: 'hombre', age: 31, look: 'centroamericano, piel trigueña, cabello negro corto, barba corta bien recortada, ojos café oscuro, expresión atenta', clothes: 'saco gris y camisa blanca sin corbata, sin logotipos', wall: 'pared de cal pintada de verde claro, lisa y sin nada colgado' },
-  { name: 'Mercedes', gender: 'mujer', age: 56, look: 'hondureña, piel trigueña clara, cabello entrecano suelto a los hombros y detrás de las orejas, ojos café, líneas naturales de la edad, mirada cálida', clothes: 'saco vino y blusa crema, sin logotipos', wall: 'pared de cal blanca, lisa y sin nada colgado' },
-  { name: 'Nahún', gender: 'hombre', age: 45, look: 'hondureño lenca, piel morena, cabello negro corto con algunas canas, sin barba, pómulos marcados, sonrisa discreta', clothes: 'camisa blanca de cuello, sin logotipos', wall: 'pared de cal pintada de color teja, lisa y sin nada colgado' },
+  { name: 'Arturo', gender: 'hombre', age: 58, look: 'hondureño, piel morena, cabello canoso corto bien peinado, bigote cuidado, ojos oscuros, arrugas suaves al sonreír, mirada tranquila', clothes: 'camisa celeste de manga larga, sin logotipos', wall: wallText('amarillo suave') },
+  { name: 'Keyla', gender: 'mujer', age: 27, look: 'hondureña garífuna, piel negra, cabello negro rizado natural a los hombros y despejado de la cara, ojos café, sonrisa serena', clothes: 'blusa verde oscuro de cuello, sin logotipos', wall: wallText('celeste') },
+  { name: 'Elmer', gender: 'hombre', age: 31, look: 'centroamericano, piel trigueña, cabello negro corto, barba corta bien recortada, ojos café oscuro, expresión atenta', clothes: 'saco gris y camisa blanca sin corbata, sin logotipos', wall: wallText('gris claro') },
+  { name: 'Mercedes', gender: 'mujer', age: 56, look: 'hondureña, piel trigueña clara, cabello entrecano suelto a los hombros y detrás de las orejas, ojos café, líneas naturales de la edad, mirada cálida', clothes: 'saco vino y blusa crema, sin logotipos', wall: wallText('blanco') },
+  { name: 'Nahún', gender: 'hombre', age: 45, look: 'hondureño lenca, piel morena, cabello negro corto con algunas canas, sin barba, pómulos marcados, sonrisa discreta', clothes: 'camisa blanca de cuello, sin logotipos', wall: wallText('azul marino') },
 ];
 
 const WRONG: Record<keyof Persona, string> = {
@@ -65,6 +72,19 @@ export function canGo(p: HumanProject | null, step: Step): boolean {
   if (step === 'describir') return true;
   if (!p) return false;
   return step === 'retrato' || (step === 'fotos' && p.portraits.chosen !== null) || (step === 'conversar' && essentialsReady(p));
+}
+
+/** Lo que dice cada paso en la barra: qué ya está, qué falta y qué cuesta. `paid`: hay llave para pedirlo desde aquí. */
+export function stepNote(p: HumanProject | null, step: Step | 'usar', paid: boolean): string {
+  const price = (cents: number): string => (paid ? usd(cents) : 'A mano');
+  const done = p ? STILLS.filter((id) => stateOf(p, id) === 'lista').length : 0;
+  switch (step) {
+    case 'describir': return p ? 'Listo' : 'Sin costo';
+    case 'retrato': return p?.portraits.chosen != null ? 'Listo' : p?.portraits.state === 'pedida' ? 'Haciéndose' : p?.portraits.count ? 'Escójalo' : price(PORTRAIT_CENTS);
+    case 'fotos': return done === STILLS.length ? 'Listas' : done ? `${done} de ${STILLS.length}` : p && STILLS.some((id) => stateOf(p, id) === 'pedida') ? 'Haciéndose' : price(costOf(STILLS));
+    case 'conversar': return 'Sin costo';
+    case 'usar': return p?.active ? 'Atiende hoy' : 'Sin costo';
+  }
 }
 
 export interface Work { id: StillId; phase: 'trayendo' | 'revisando' | 'guardando' }

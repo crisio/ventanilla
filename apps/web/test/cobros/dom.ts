@@ -7,7 +7,7 @@ g.localStorage = {
   setItem: (k: string, v: string) => void store.set(k, String(v)),
   removeItem: (k: string) => void store.delete(k),
 };
-g.document = { addEventListener() {}, visibilityState: 'visible' };
+g.document = { addEventListener() {}, querySelector: () => null, visibilityState: 'visible' };
 g.addEventListener ??= () => {};
 g.RTCPeerConnection = class {
   addTransceiver() {

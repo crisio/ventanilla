@@ -1,4 +1,4 @@
-import { CANCELLED_AT_READER, formatMoney, greetingFor, localTime, type CustomerAccount, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
+import { CANCELLED_AT_READER, formatMoney, greetingFor, localTime, unconfirmed, type CustomerAccount, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
 import type { CallState, CallStats } from '../lib/rtc.ts';
 
 /** Todo lo que la consola dice en palabras. Funciones puras, para poder probarlas. */
@@ -109,14 +109,17 @@ export function accountLine(a: CustomerAccount): string {
 }
 
 /** Qué decir en cada paso del cobro. */
-export function paymentLine(p: Payment, customer: string | undefined, reactivated: boolean): string {
+export function paymentLine(p: Payment, customer: string | undefined, reactivated: boolean, now: number): string {
   const name = customer ? `${firstName(customer)}, ` : '';
+  if (p.state !== 'aprobado' && p.uncertain) return 'El banco no nos ha confirmado su pago. Por favor no pague otra vez; lo vamos a revisar y le avisamos.';
+  if (unconfirmed(p, now)) return 'Deme un momento, estoy apagando el lector.';
+  if (p.byHand && p.state !== 'aprobado') return 'Ya lo revisamos con el banco y no se le cobró nada. ¿Lo intentamos otra vez?';
   switch (p.state) {
     case 'esperando_tarjeta': return `${cap(`${name}ya le encendí el lector`)} por ${money(p.amountCents)}. Acerque, inserte o deslice su tarjeta.`;
     case 'procesando': return 'Muy bien. Deje la tarjeta ahí un momento, el banco está contestando.';
     case 'aprobado': return `Listo, ya quedó pagado${reactivated ? ' y su internet ya está activo' : ''}. ¿Le ayudo con algo más?`;
     case 'rechazado': return p.declineReason === CANCELLED_AT_READER ? 'Se canceló en el lector y no se le cobró nada. ¿Lo intentamos otra vez?' : 'El banco no aprobó la tarjeta y no se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?';
-    case 'vencido': return p.uncertain ? 'El banco no nos ha confirmado su pago. Por favor no pague otra vez; lo vamos a revisar y le avisamos.' : 'El lector se apagó porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?';
+    case 'vencido': return 'El lector se apagó porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?';
     case 'cancelado': return p.declineReason ? 'El lector no encendió. No se le cobró nada; deme un momento y lo intento otra vez.' : 'Apagué el lector. No se le cobró nada.';
   }
 }
@@ -187,3 +190,8 @@ export function summaryText(o: Outcome, operator: string, now: number): string {
 export function customerQuotes(b: SessionBrief, max: number): string[] {
   return b.transcript.filter((l) => l.who === 'cliente').map((l) => l.text.trim()).filter(Boolean).slice(-max);
 }
+
+export const initials = (name: string): string => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('');
+
+/** «10:42 a. m.» no se parte entre dos renglones. */
+export const unbroken = (hour: string): string => hour.replace(/\s([ap])\.\s?m\./, '\u00a0$1.\u00a0m.');

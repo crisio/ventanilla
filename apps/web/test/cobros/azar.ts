@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { unconfirmed } from '@ventanilla/core';
 import { vi } from 'vitest';
-import { go, NOON, world, ready } from './mundo.ts';
+import { go, NOON, ready, rng, world } from './mundo.ts';
 export interface Cfg {
   pageMs: number;
   steps: number;
@@ -26,18 +27,8 @@ export const CFG: Cfg = {
   reload: true,
   cut: true,
 };
-function rng(seed: number) {
-  let x = (seed * 2654435761) >>> 0 || 1;
-  return () => {
-    x ^= x << 13;
-    x >>>= 0;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    x >>>= 0;
-    return x / 2 ** 32;
-  };
-}
 const NOTHING = /no se le cobró nada/i;
+const DOUBT = /todavía no confirma ese cobro/i;
 /** Devuelve las violaciones encontradas y la bitácora. */
 export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad: string[]; log: string[]; w: any }> {
   const c = { ...CFG, ...over };
@@ -54,7 +45,7 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
     bad.push(s);
     L(`!!!! ${s}`);
   };
-  const w = world();
+  const w = world({ seed: -seed });
   await w.bootHub();
   await w.addOp('a1');
   await w.addOp('a2');
@@ -88,17 +79,30 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
   // (4) lo que se dice
   const said: { id: string; at: number }[] = [];
   const last = new Map<string, any>();
+  /** Cuándo se le mandó a cada tótem que limpie la pantalla. */
+  const cleared = new Map<string, number>();
   w.onSend = (to: string, m: any) => {
+    if (m.t === 'sesion_fin') cleared.set(to, Date.now());
     if (m.t === 'cobro') {
       last.set(to, m.payment);
       if (to.startsWith('asesor') || true) L(`→${to} cobro ${m.payment.id} ${m.payment.state}${m.payment.uncertain ? ' incierto' : ''}`);
     }
     const p = m.t === 'cobro' ? m.payment : null;
-    if (p && !p.uncertain && ['cancelado', 'vencido', 'rechazado'].includes(p.state)) {
-      if (bankOf(p.id)?.state === 'aprobado') V(`I4 a ${to} se le dice que ${p.id} no se cobró y el banco ya aprobó`);
+    // Mientras el lector no confirma, la consola dice que lo está apagando, no que no se cobró.
+    const waiting = to.startsWith('asesor:') && p && unconfirmed(p, Date.now());
+    if (p && !p.uncertain && !waiting && ['cancelado', 'vencido', 'rechazado'].includes(p.state)) {
+      // A un tótem apagado o sin red no se le dice nada a nadie; al volver le llega que el cobro está en duda.
+      const k = ks.find((x) => to === `totem:${x.id}`);
+      if (bankOf(p.id)?.state === 'aprobado' && (!k || (k.net && k.linkUp))) V(`I4 a ${to} se le dice que ${p.id} no se cobró y el banco ya aprobó`);
       said.push({ id: p.id, at: Date.now() });
     }
     if (m.t === 'avatar' && NOTHING.test(m.say.text)) L(`→${to} "${m.say.text.slice(0, 60)}"`);
+    if (m.t === 'avatar' && DOUBT.test(m.say.text)) {
+      const pays: any[] = Object.values(w.hub.state.payments);
+      const s: any = Object.values(w.hub.state.sessions).find((x: any) => `totem:${x.kioskId}` === to);
+      const own = pays.filter((x) => x.sessionId === s?.id);
+      if (own.length && !pays.some((x) => x.uncertain)) V(`I8 a ${to} Lucía le dice que el banco no confirma ${own.at(-1).id} y ya se sabe: ${own.at(-1).state}`);
+    }
     if (m.t === 'error' && m.code !== 'cobro_en_curso') L(`→${to} error ${m.code}`);
     // (5)
     if (p && to.startsWith('totem:')) {
@@ -138,7 +142,9 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
       const sess = (id: string) => (w.d.all('SELECT session_id s FROM payments WHERE id = ?', id)[0] as any)?.s;
       const shown = k.k.payment.value;
       const quiet = Date.now() - (k.upAt ?? 0) > 1500;
-      if (quiet && shown && sess(shown.id) !== s?.id) V(`I5 en la pantalla de ${k.id} se ve ${shown.id} (${shown.state}) de otra atención`);
+      // La página todavía no nota el corte, o la orden de limpiar va en camino.
+      const behind = w.hub.state.kiosks[k.id]?.connId !== k.conn || Date.now() - (cleared.get(`totem:${k.id}`) ?? 0) < 100;
+      if (quiet && !behind && shown && sess(shown.id) !== s?.id) V(`I5 en la pantalla de ${k.id} se ve ${shown.id} (${shown.state}) de otra atención`);
       if (quiet && k.bridge && k.pad.lit && !k.pad.lit.card && sess(k.pad.lit.id) !== s?.id) {
         if (Date.now() - (lamp.get(k.id) ?? Infinity) > 8000) V(`I5 ${k.id} en línea con el lector encendido por ${k.pad.lit.id}, de otra atención`);
         else if (!lamp.has(k.id)) lamp.set(k.id, Date.now());
@@ -160,7 +166,9 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
         if (w.pendingBox?.(p.id)) continue;
         if (x.state !== p.state && (final || !crashedMid)) V(`I7 ${p.id} hub=${p.state} D1=${x.state}`);
         if (p.uncertain && !x.needs_review && (final || !crashedMid)) V(`I7 ${p.id} bloqueado en el hub y sin pendiente en D1`);
-        if (!!p.needsReview !== !!x.needs_review && !x.reviewed_at && (final || x.state === p.state))
+        // Reinicio justo al anotar la tarjeta: la base la vio y el hub no. Que alguien revise de más no hace daño.
+        const extra = crashedMid && !p.needsReview;
+        if (!!p.needsReview !== !!x.needs_review && !x.reviewed_at && !extra && (final || x.state === p.state))
           V(`I7 ${p.id} hub revisar=${p.needsReview} D1=${x.needs_review}`);
       }
     }
@@ -436,5 +444,6 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
         `I3 ${p.id} sigue bloqueado y es seguro que no se cobró${ks.some((k) => k.pad.sales.some((s: any) => s.id === p.id)) ? '' : ' (nunca se encendió)'}`,
       );
   vi.useRealTimers();
+  w.close(); // Mil semillas en una sola prueba no dejan mil carpetas esperando.
   return { bad, log, w };
 }

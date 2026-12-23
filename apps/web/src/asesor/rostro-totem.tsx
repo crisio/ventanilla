@@ -3,11 +3,12 @@ import { useEffect, useId, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { FRAME, type HumanPack, type StillId } from '@ventanilla/core';
 import type { AvatarStage } from '../avatar/types.ts';
+import { Logo, ONDAS } from '../ui/logo.tsx';
 import { Spinner } from './bits.tsx';
 import { refused, type Taller } from './rostro-taller.ts';
 import { titleOf } from './rostro-words.ts';
 
-/** El tótem de la pared: ahí se ve a la persona, igual que la van a ver los clientes. */
+/** El tótem de la izquierda: ahí se ve a la persona, igual que la van a ver los clientes. */
 
 /** Una dirección para mostrar un archivo que pide permiso. `''` mientras llega, `null` si no se pudo: si fue la red, sigue intentando. */
 export function useBlob(get: (() => Promise<Blob>) | null, key: unknown): string | null {
@@ -110,20 +111,34 @@ export function LiveView({ t, pack, stage }: { t: Taller; pack: Signal<HumanPack
   );
 }
 
-/** Los mismos postigos del tótem: se cierran cuando adentro están trabajando. */
-export function Monitor({ shut = null, children }: { shut?: string | null; children: ComponentChildren }) {
+/** El tótem de verdad: marco marino y base blanca con el logo. `waves`: ya hay alguien adentro y transmite. */
+export function Monitor({ shut = null, waves = false, children }: { shut?: string | null; waves?: boolean; children: ComponentChildren }) {
   const last = useRef(shut);
   if (shut) last.current = shut;
   return (
     <div class="marco-totem">
-      <div class="pantalla">
-        {children}
-        <Shutters shut={shut !== null}>{last.current && <p class="placa-taller" role="status">{shut ?? ''}</p>}</Shutters>
+      <div class="marco-cuerpo">
+        <div class="pantalla">
+          {children}
+          <Shutters shut={shut !== null} busy>{last.current && <p class="placa-taller" role="status">{shut ?? ''}</p>}</Shutters>
+        </div>
+        <div class="marco-base"><Logo alto={15} /></div>
+        {waves && <svg class="marco-ondas" viewBox="0 -120 78 240" aria-hidden="true"><path d="M8-78A150 150 0 0 1 8 78" /><path d="M42-112A206 206 0 0 1 42 112" /></svg>}
       </div>
     </div>
   );
 }
 
-export function Shutters({ shut, half = false, children }: { shut: boolean; half?: boolean; children?: ComponentChildren }) {
-  return <div class="hojas" data-cerradas={shut} data-media={half}><i /><i />{children}</div>;
+/**
+ * Las dos hojas azules del tótem, con el punto del logo al centro. Cerradas: todavía no hay nadie.
+ * `busy`: adentro están trabajando, y el punto se enciende. `half`: ya casi.
+ */
+export function Shutters({ shut, half = false, busy = false, children }: { shut: boolean; half?: boolean; busy?: boolean; children?: ComponentChildren }) {
+  return (
+    <div class="hojas" data-cerradas={shut} data-media={half} data-ocupada={busy}>
+      <i /><i />
+      <svg class="hojas-punto" viewBox="265.2 -96.3 400 400" aria-hidden="true"><circle cx="465.2" cy="103.7" r="25.5" />{ONDAS.map((d) => <path key={d} d={d} />)}</svg>
+      {children}
+    </div>
+  );
 }

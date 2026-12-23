@@ -8,7 +8,8 @@ import { type Ctx, Problem, Remove } from './preguntas.tsx';
 import { download } from './rostro-imagen.ts';
 import type { Taller } from './rostro-taller.ts';
 import { Shutters, useBlob } from './rostro-totem.tsx';
-import { allRecipes, costOf, costWords, credits, locked, LOOKS, lookOf, missing, MOUTHS, progressWords, shareOut, stateOf, titleOf, usd, useOf } from './rostro-words.ts';
+import { allRecipes, costOf, costWords, credits, locked, type Look, LOOKS, lookOf, missing, MOUTHS, progressWords, shareOut, stateOf, titleOf, usd, useOf } from './rostro-words.ts';
+import { Dot } from './scene.tsx';
 
 /* ───────── piezas ───────── */
 
@@ -61,6 +62,7 @@ export function Spend({ label, cents, what, ctx, class: cls = 'boton-principal',
   }
   return (
     <div class="gasto" role="group" aria-labelledby={id}>
+      <b class="gasto-monto cifra" aria-hidden="true">{usd(cents)}</b>
       <p id={id}><b>{what}</b></p>
       <p>Es un estimado. Higgsfield lo cobra a la cuenta de la API, que es aparte de la suscripción de higgsfield.ai.</p>
       <div class="grupo-botones">
@@ -147,9 +149,12 @@ export function Photos({ titleRef, t, p, still, ctx }: { titleRef: RefObject<HTM
   return (
     <>
       <div class="paso-titulo">
-        <h2 ref={titleRef} tabIndex={-1}>Sus {STILLS.length} fotos</h2>
+        <h2 ref={titleRef} tabIndex={-1}>Sus <span class="tono">{STILLS.length} fotos</span></h2>
         <p>Una base y {STILLS.length - 1} que cambian una sola cosa: la boca, los ojos o la expresión. El tótem las mezcla en vivo para que hable y parpadee.</p>
-        <p role="status">{progressWords(p)}</p>
+        <div class="avance">
+          <ol aria-hidden="true">{STILLS.map((id) => <li key={id} data-tono={lookNow(t, id).tone} />)}</ol>
+          <p role="status">{progressWords(p)}</p>
+        </div>
       </div>
       {ctx.hasKey === false && <NoKey ctx={ctx} text="Falta la llave de Higgsfield para pedirlas desde aquí. Mientras tanto, puede hacerlas a mano." />}
       <section class="base">
@@ -161,16 +166,22 @@ export function Photos({ titleRef, t, p, still, ctx }: { titleRef: RefObject<HTM
       {loose.value.length > 0 && <Tray t={t} loose={loose} noBase={locked(p)} />}
       {over !== null && <p class="suelte" aria-hidden="true">{isStillId(over) ? `Suéltela en «${titleOf(over)}»` : 'Suéltelas aquí, o cada una sobre su casilla'}</p>}
       <section class="tramo">
-        <h3>Las bocas</h3>
+        <h3>Las bocas <Ready p={p} of={MOUTHS} /></h3>
         <div class="fotos">{MOUTHS.map(slot)}</div>
       </section>
       <section class="tramo">
-        <h3>Los ojos y las expresiones</h3>
+        <h3>Los ojos y las expresiones <Ready p={p} of={LOOKS} /></h3>
         <div class="fotos">{LOOKS.map(slot)}</div>
         <p class="cajon-nota">Las bocas y los ojos cerrados no pueden faltar. Sin alguna expresión, se queda con la de la base.</p>
       </section>
     </>
   );
+}
+
+/** Cuántas de ese grupo ya están. */
+function Ready({ p, of }: { p: HumanProject; of: readonly StillId[] }) {
+  const n = of.filter((id) => stateOf(p, id) === 'lista').length;
+  return <span class="tramo-van" data-todas={n === of.length}>{n === of.length ? <><Check size={16} /> Están las {n}</> : `${n} de ${of.length}`}</span>;
 }
 
 /** En qué va el conjunto: título y qué hacer. */
@@ -287,7 +298,23 @@ function Tray({ t, loose, noBase }: { t: Taller; loose: Signal<Loose[]>; noBase:
   );
 }
 
-/* ───────── una ventana por foto ───────── */
+/* ───────── un punto por foto ───────── */
+
+const phaseOf = (t: Taller, id: StillId) => (t.work.value?.id === id ? t.work.value.phase : undefined);
+function lookNow(t: Taller, id: StillId): Look {
+  const kept = t.kept.value[id];
+  return lookOf(t.project.value.photos[id], { work: phaseOf(t, id), queued: t.local.value.has(id), doubts: kept?.problems.length ?? 0, off: kept?.off ?? false, trouble: kept ? undefined : t.trouble.value[id] });
+}
+
+/** Qué parte se ve en el punto: la misma cara, en el mismo lugar, en las trece. Así salta a la vista lo que cambia. */
+function closeUp(t: Taller, id: StillId): Record<string, string> {
+  const at = t.kept.value.base?.portrait;
+  // Las otras doce ya vienen recortadas alrededor de la cara.
+  if (t.kept.value[id] && id !== 'base') return { '--ancho': '100%', '--x': '0.5', '--y': '0.47', '--alto': at ? `${at.crop[3] / at.crop[2]}` : '1.2' };
+  const [, top, side, height] = at?.crop ?? [0, 228, 447, 540];
+  const x = at ? at.crop[0] + side / 2 : FRAME.width / 2;
+  return { '--ancho': `${(FRAME.width / side) * 100}%`, '--x': `${x / FRAME.width}`, '--y': `${(top + height * 0.47) / FRAME.height}`, '--alto': `${FRAME.height / FRAME.width}` };
+}
 
 /** Lo que hay que decir de una foto, además de su letrero. */
 function notesOf(t: Taller, id: StillId): string[] {
@@ -305,22 +332,24 @@ function notesOf(t: Taller, id: StillId): string[] {
 
 function Slot({ t, id, photo, on, over, hand, ctx, onPick }: { t: Taller; id: StillId; photo: string | null; on: boolean; over: boolean; hand: boolean; ctx: Ctx; onPick(): void }) {
   const p = t.project.value;
-  const take = p.photos[id];
   const kept = t.kept.value[id];
-  const work = t.work.value?.id === id ? t.work.value.phase : undefined;
+  const work = phaseOf(t, id);
   const queued = t.local.value.has(id);
   const url = useBlob(kept ? () => t.file(id) : null, kept?.sha);
   const notes = kept && url === null ? ['No se pudo traer. Se vuelve a intentar sola.'] : notesOf(t, id);
-  const look = lookOf(take, { work, queued, doubts: kept?.problems.length ?? 0, off: kept?.off ?? false, trouble: kept ? undefined : t.trouble.value[id] });
+  const look = lookNow(t, id);
+  const src = kept ? url : photo;
   const fixed = id === 'base' && locked(p);
   const idle = !work && !queued && stateOf(p, id) !== 'pedida' && stateOf(p, id) !== 'hecha';
   return (
     <div class="foto" role="group" aria-label={titleOf(id)} data-foto={fixed ? undefined : id} data-tono={look.tone} data-encima={over}>
       <button type="button" aria-pressed={on} aria-label={`${titleOf(id)}. ${look.text}`} onClick={onPick}>
-        <span class="foto-vano">
-          {(kept ? url : photo) && <img src={(kept ? url : photo)!} alt="" />}
-          <Shutters shut={!kept || !url} half={look.tone === 'cerca'} />
-          {(look.tone === 'mal' || look.tone === 'duda') && <span class="foto-marca"><Alert size="100%" /></span>}
+        <span class="foto-punto" style={closeUp(t, id)}>
+          <Dot waves={id !== 'base' ? 'no' : kept && url ? 'vivas' : 'apagadas'}>
+            {src && <img src={src} alt="" />}
+            <Shutters shut={!kept || !url} half={look.tone === 'cerca'} busy={look.tone === 'espera' || look.tone === 'cerca'} />
+          </Dot>
+          {look.tone === 'bien' && url ? <span class="foto-marca"><Check size="100%" /></span> : (look.tone === 'mal' || look.tone === 'duda') && <span class="foto-marca"><Alert size="100%" /></span>}
         </span>
         <b>{titleOf(id)}</b>
         <span class="foto-estado">{look.text}</span>

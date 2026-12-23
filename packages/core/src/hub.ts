@@ -1,4 +1,4 @@
-import { advance, newAssistant, type AssistantEvent, type AssistantState, type Ctx, type Effect } from './assistant.ts';
+import { advance, inMinutes, newAssistant, type AssistantEvent, type AssistantState, type Ctx, type Effect } from './assistant.ts';
 import { parseFromKiosk, parseFromOperator, type ErrorCode, type FromKiosk, type FromOperator, type PeerId, type ToKiosk, type ToOperator } from './protocol.ts';
 import { isOpen, localTime, nextOpening } from './schedule.ts';
 import { CANCELLED_AT_READER } from './types.ts';
@@ -141,7 +141,7 @@ export const LIMITS = {
 };
 
 const CHARGE_REFUSED: Partial<Record<ErrorCode, string>> = {
-  cobro_en_curso: 'Ya hay un cobro encendido en ese tótem o para esa factura.',
+  cobro_en_curso: 'Ya hay un cobro encendido en ese tótem.',
   cobro_por_confirmar: 'El banco todavía no aclara un cobro anterior de esa factura. No la cobre otra vez: revísela en Pendientes.',
   no_encontrado: 'No encontré esa cuenta.',
   factura_no_pendiente: 'Una de esas facturas ya no está pendiente.',
@@ -150,6 +150,13 @@ const CHARGE_REFUSED: Partial<Record<ErrorCode, string>> = {
 export const emptyState = (): HubState => ({ kiosks: {}, operators: {}, sessions: {}, payments: {} });
 
 const live = (p: Payment): boolean => p.state === 'esperando_tarjeta' || p.state === 'procesando';
+
+/**
+ * Aquí se dio por apagado, pero su lector todavía no confirma que no cobró. Lo normal es que tarde
+ * uno o dos segundos; si el tótem se quedó sin red, el corte se nota antes de que pase este plazo.
+ */
+export const unconfirmed = (p: Payment, now: number): boolean =>
+  !p.simulated && (p.state === 'cancelado' || p.state === 'vencido') && p.needsReview === undefined && now - (p.decidedAt ?? 0) < LIMITS.recentMs;
 
 export function toPublic(a: CustomerAccount): PublicAccount {
   const parts = a.name.split(/\s+/);
@@ -175,6 +182,11 @@ export class Hub {
   connectKiosk(k: KioskInfo, connId: string): Promise<void> {
     return this.run(async () => {
       const prev = this.state.kiosks[k.id];
+      if (prev?.connId && prev.connId !== connId) {
+        // Entra por otra conexión: la anterior se cortó sin que nadie lo notara.
+        prev.connId = null;
+        await this.doubtRecent(k.id);
+      }
       this.state.kiosks[k.id] = { ...k, connId, present: prev?.present ?? false, ...(prev?.lookups ? { lookups: prev.lookups } : {}) };
       this.toKiosk(k.id, {
         t: 'bienvenida', kiosk: { id: k.id, name: k.name, place: k.place },
@@ -234,8 +246,7 @@ export class Hub {
         k.present = false;
         const s = this.sessionOf(id);
         if (s) s.kioskLostAt = now;
-        // Un corte tarda en notarse: lo que se apagó justo antes pudo no llegarle al lector.
-        for (const p of Object.values(this.state.payments)) if (p.kioskId === id && (p.decidedAt ?? 0) >= now - LIMITS.recentMs) await this.doubt(p);
+        await this.doubtRecent(id);
       } else {
         const o = this.state.operators[id];
         if (!o || o.connId !== connId) return;
@@ -401,7 +412,7 @@ export class Hub {
             await this.reject(p, 'El lector de tarjetas no respondió');
             return;
           }
-          p.needsReview ??= false;
+          this.confirmOff(p);
         }
         if (p.state !== 'esperando_tarjeta') return;
         if (m.reason) p.declineReason = 'El lector de tarjetas no respondió';
@@ -468,7 +479,9 @@ export class Hub {
         if (s.customerCode !== m.code) return this.fail(peer, 'no_permitido', 'Abra primero la cuenta del cliente.');
         const r = await this.createPayment(s, m.code, m.invoiceIds, operatorId);
         if (typeof r === 'string') {
-          this.fail(peer, r, CHARGE_REFUSED[r] ?? 'No se pudo encender el lector.');
+          this.fail(peer, r, r === 'cobro_en_otro_totem'
+            ? `Hay un cobro de esa factura en otro tótem, y su lector todavía no confirma si cobró. Espere ${inMinutes(this.minutesLeft(s.kioskId, m.invoiceIds))} y pruebe de nuevo; así no se cobra dos veces.`
+            : CHARGE_REFUSED[r] ?? 'No se pudo encender el lector.');
         }
         return;
       }
@@ -630,7 +643,8 @@ export class Hub {
       }
       case 'cobrar': {
         const r = s.customerCode ? await this.createPayment(s, s.customerCode, e.invoiceIds, 'avatar').catch((): ErrorCode => 'fallo_interno') : 'no_encontrado';
-        if (typeof r === 'string') await this.assistant(s, { type: 'pago_no_disponible', why: r === 'cobro_por_confirmar' ? 'por_confirmar' : 'lector' });
+        if (r === 'cobro_en_otro_totem') await this.assistant(s, { type: 'pago_en_otro_totem', minutes: this.minutesLeft(s.kioskId, e.invoiceIds) });
+        else if (typeof r === 'string') await this.assistant(s, { type: 'pago_no_disponible', why: r === 'cobro_por_confirmar' ? 'por_confirmar' : 'lector' });
         return;
       }
       case 'detener_cobro': {
@@ -724,8 +738,8 @@ export class Hub {
     const chosen = a.invoices.filter((i) => i.status === 'pendiente' && invoiceIds.includes(i.id));
     if (chosen.length === 0 || chosen.length !== invoiceIds.length) return 'factura_no_pendiente';
     // Si el banco pudo haber cobrado ya una de estas facturas, o está por hacerlo, ningún tótem la cobra otra vez.
-    const same = Object.values(this.state.payments).filter((x) => (x.uncertain || live(x)) && x.invoiceIds.some((i) => invoiceIds.includes(i)));
-    if (same.length) return same.some((x) => x.state !== 'esperando_tarjeta') ? 'cobro_por_confirmar' : 'cobro_en_curso';
+    if (Object.values(this.state.payments).some((x) => x.uncertain && x.invoiceIds.some((i) => invoiceIds.includes(i)))) return 'cobro_por_confirmar';
+    if (this.elsewhere(s.kioskId, invoiceIds).length) return 'cobro_en_otro_totem';
     const now = this.d.now();
     const p: Payment = {
       id: this.d.id(), sessionId: s.id, kioskId: s.kioskId, customerCode: code, invoiceIds: chosen.map((i) => i.id),
@@ -739,6 +753,17 @@ export class Hub {
     this.log(by, 'cobro.crear', p.id, `${p.amountCents} ${code}`);
     this.announcePayment(p);
     return p;
+  }
+
+  /** Cobros de estas facturas en otro tótem que todavía no terminan. No están en Pendientes: solo hay que esperar. */
+  private elsewhere(kioskId: string, invoiceIds: string[]): Payment[] {
+    const now = this.d.now();
+    return Object.values(this.state.payments).filter((x) => x.kioskId !== kioskId && (live(x) || unconfirmed(x, now)) && x.invoiceIds.some((i) => invoiceIds.includes(i)));
+  }
+  /** En cuántos minutos se va a saber cómo terminaron. */
+  private minutesLeft(kioskId: string, invoiceIds: string[]): number {
+    const until = this.elsewhere(kioskId, invoiceIds).map((x) => (live(x) ? x.expiresAt : (x.decidedAt ?? 0) + LIMITS.recentMs));
+    return Math.max(1, Math.ceil((Math.max(...until) - this.d.now()) / 60_000));
   }
 
   private async stopPayment(p: Payment, to: 'cancelado' | 'vencido', by: string): Promise<void> {
@@ -767,8 +792,13 @@ export class Hub {
     p.needsReview = true;
     await this.d.data.updatePayment(p);
     this.log('reloj', 'cobro.incierto', p.id);
-    this.announcePayment(p);
-    await this.tellAssistant(p);
+    await this.announceLate(p);
+  }
+
+  /** Un corte tarda en notarse: lo que se apagó justo antes pudo no llegarle al lector. */
+  private async doubtRecent(kioskId: string): Promise<void> {
+    const since = this.d.now() - LIMITS.recentMs;
+    for (const p of Object.values(this.state.payments)) if (p.kioskId === kioskId && (p.decidedAt ?? 0) >= since) await this.doubt(p);
   }
 
   /** Es seguro que no se cobró. */
@@ -784,8 +814,7 @@ export class Hub {
     }
     await this.d.data.updatePayment(p);
     this.log(`totem:${p.kioskId}`, `cobro.${p.state}`, p.id, why);
-    this.announcePayment(p);
-    await this.tellAssistant(p);
+    await this.announceLate(p);
   }
 
   private async onOutcome(kioskId: string, paymentId: string, o: PaymentOutcome): Promise<void> {
@@ -807,10 +836,7 @@ export class Hub {
       return this.fail(peer, 'no_permitido', 'El resultado del pinpad no trae una firma válida.');
     }
     const late = !live(p);
-    if (late && !o.approved && !p.uncertain) {
-      p.needsReview ??= false; // Confirma lo que ya se había dicho: no se cobró.
-      return;
-    }
+    if (late && !o.approved && !p.uncertain) return this.confirmOff(p);
     if (o.last4) p.last4 = o.last4;
     if (o.brand) p.brand = o.brand;
     if (!o.approved) return this.reject(p, o.declineReason ?? 'El banco no aprobó la tarjeta');
@@ -827,12 +853,24 @@ export class Hub {
       p.needsReview = true;
       await this.d.data.updatePayment(p);
     }
-    const s = this.state.sessions[p.sessionId];
-    if (s) s.paidCents += p.amountCents;
     this.log(peer, clean && !late ? 'cobro.aprobado' : 'cobro.por_revisar', p.id, p.authCode);
     this.announcePayment(p);
-    if (s?.operatorId && account) this.toOperator(s.operatorId, { t: 'cuenta', account, code: account.code });
+    this.credit(p, account);
     await this.tellAssistant(p);
+  }
+
+  /** Lo pagado cuenta en la atención, y el asesor ve la cuenta ya sin esas facturas. */
+  private credit(p: Payment, account: CustomerAccount | null): void {
+    const s = this.state.sessions[p.sessionId];
+    if (s) s.paidCents += p.amountCents;
+    if (s?.operatorId && account) this.toOperator(s.operatorId, { t: 'cuenta', account, code: account.code });
+  }
+
+  /** El lector confirma que no cobró. El cliente ya lo sabe; el asesor lo estaba esperando. */
+  private confirmOff(p: Payment): void {
+    if (p.needsReview !== undefined) return;
+    p.needsReview = false;
+    if (!live(p)) this.tellOperator(p);
   }
 
   /** Una persona comparó el cobro con el reporte del banco: esas facturas se pueden volver a cobrar. */
@@ -841,19 +879,29 @@ export class Hub {
       const p = this.state.payments[paymentId];
       if (!p) return;
       p.needsReview = false;
-      if (p.uncertain && charged) {
-        p.state = 'aprobado';
-        p.decidedAt = this.d.now();
-        p.receiptKey = this.d.id();
-        const { account } = await this.d.data.settlePayment(p);
-        if (account) p.serviceActive = account.status === 'activo';
-        this.log(by, 'cobro.confirmado', p.id);
-        this.announcePayment(p);
+      if (p.uncertain) {
+        let account: CustomerAccount | null = null;
+        if (charged) {
+          p.state = 'aprobado';
+          p.decidedAt = this.d.now();
+          p.receiptKey = this.d.id();
+          ({ account } = await this.d.data.settlePayment(p));
+          if (account) p.serviceActive = account.status === 'activo';
+          this.log(by, 'cobro.confirmado', p.id);
+        } else p.byHand = true;
+        delete p.uncertain;
+        if (charged) this.credit(p, account);
+        await this.announceLate(p); // Si el cliente sigue ahí, que lo sepa.
       }
-      else if (p.uncertain) p.byHand = true;
-      delete p.uncertain;
       this.forgetPayments();
     });
+  }
+
+  /** Con otro cobro ya encendido en ese tótem, la pantalla y Lucía son de ese; el asesor se entera igual. */
+  private async announceLate(p: Payment): Promise<void> {
+    if (this.livePayment(p.kioskId)) return this.tellOperator(p);
+    this.announcePayment(p);
+    await this.tellAssistant(p);
   }
 
   /** El avatar solo comenta el cobro si es él quien atiende. */
@@ -867,7 +915,10 @@ export class Hub {
     const s = this.state.sessions[p.sessionId];
     // Un resultado tardío no se le enseña a quien llegó después: es el recibo de otra persona.
     if (s) this.toKiosk(p.kioskId, { t: 'cobro', payment: kioskView(p), description: describe(p) });
-    const op = s?.operatorId;
+    this.tellOperator(p);
+  }
+  private tellOperator(p: Payment): void {
+    const op = this.state.sessions[p.sessionId]?.operatorId;
     if (op) this.toOperator(op, { t: 'cobro', payment: { ...p } });
   }
 

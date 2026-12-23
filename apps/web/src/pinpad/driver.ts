@@ -585,26 +585,29 @@ export class BridgePinpad implements PinpadDriver {
  * los que ya tiene. Se llama una vez, después de crear el pinpad.
  */
 export function deliverOutcomes(pinpad: BridgePinpad, link: KioskLink, confirmMs = 60_000): () => void {
-  const timers = new Map<string, Timer>();
+  const sent = new Map<string, { outcome: PaymentOutcome; timer: Timer }>();
   let retry: Timer | undefined;
   const forget = () => {
-    for (const t of timers.values()) clearTimeout(t);
-    timers.clear();
+    for (const { timer } of sent.values()) clearTimeout(timer);
+    sent.clear();
   };
   const push = () => {
     if (link.status.value !== 'conectado') return;
     for (const [paymentId, outcome] of pinpad.undelivered.value) {
-      if (timers.has(paymentId)) continue;
+      const before = sent.get(paymentId);
+      // Con la firma corregida es otro resultado: sale ya, aunque el hub todavía no haya rechazado el anterior.
+      if (before?.outcome === outcome) continue;
+      clearTimeout(before?.timer);
       link.send({ t: 'pago_resultado', paymentId, outcome });
       // El hub no contesta a un resultado repetido: si la conexión siguió viva un minuto, lo recibió.
-      timers.set(paymentId, setTimeout(() => pinpad.settled(paymentId), confirmMs));
+      sent.set(paymentId, { outcome, timer: setTimeout(() => pinpad.settled(paymentId), confirmMs) });
     }
   };
   const offs = [
     link.on((m) => {
       if (m.t === 'cobro' && (m.payment.state === 'aprobado' || m.payment.state === 'rechazado')) {
-        clearTimeout(timers.get(m.payment.id));
-        timers.delete(m.payment.id);
+        clearTimeout(sent.get(m.payment.id)?.timer);
+        sent.delete(m.payment.id);
         pinpad.settled(m.payment.id);
       }
       // Firma que no cuadra (secreto mal copiado): el puente lo sigue guardando hasta que se corrija.

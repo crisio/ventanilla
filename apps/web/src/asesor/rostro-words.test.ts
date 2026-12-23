@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BY_HAND, DEFAULT_PERSONA, PHOTOS, PORTRAIT_CENTS, readPersona, stillCents, stillPrompt, STILLS, type HumanPack, type HumanProject, type StillId, type TakeState } from '@ventanilla/core';
-import { allRecipes, canGo, costOf, costWords, ESSENTIAL, FACE_CENTS, locked, lookOf, LOOKS, missing, MOUTHS, namedAfter, nextStep, progressWords, samePack, shareOut, SUGGESTIONS, usd, waitingOutside, whoseFault } from './rostro-words.ts';
+import { allRecipes, canGo, costOf, costWords, ESSENTIAL, FACE_CENTS, locked, lookOf, LOOKS, missing, MOUTHS, namedAfter, nextStep, progressWords, samePack, shareOut, stepNote, SUGGESTIONS, usd, waitingOutside, whoseFault } from './rostro-words.ts';
 
 const project = (photos: Partial<Record<StillId, TakeState>> = {}, chosen: number | null = 1, portraits: TakeState = 'lista'): HumanProject => ({
   id: 'h1', name: 'Lucía', createdAt: 0, ready: false, active: false, persona: DEFAULT_PERSONA, spentCents: 0,
@@ -47,6 +47,19 @@ describe('en qué va el rostro', () => {
     expect(waitingOutside(project({ base: 'hecha' }))).toBe(false);
     expect(waitingOutside(project({ base: 'pedida' }))).toBe(true);
     expect(waitingOutside(project({}, null, 'pedida'))).toBe(true);
+  });
+  it('la barra dice qué ya está, qué falta y qué cuesta', () => {
+    const all = Object.fromEntries(STILLS.map((id) => [id, 'lista'])) as Partial<Record<StillId, TakeState>>;
+    const steps = (p: HumanProject | null, paid = true): string[] => (['describir', 'retrato', 'fotos', 'conversar', 'usar'] as const).map((s) => stepNote(p, s, paid));
+    const [portrait, stills] = [usd(PORTRAIT_CENTS), usd(costOf(STILLS))];
+    expect(steps(null)).toEqual(['Sin costo', portrait, stills, 'Sin costo', 'Sin costo']);
+    expect(steps(null, false)).toEqual(['Sin costo', 'A mano', 'A mano', 'Sin costo', 'Sin costo']);
+    expect(steps({ ...project({}, null, 'nada'), portraits: { state: 'nada', count: 0, chosen: null } })).toEqual(['Listo', portrait, stills, 'Sin costo', 'Sin costo']);
+    expect(stepNote(project({}, null, 'pedida'), 'retrato', true)).toBe('Haciéndose');
+    expect(stepNote(project({}, null), 'retrato', true)).toBe('Escójalo');
+    expect(stepNote(project({ base: 'pedida' }), 'fotos', true)).toBe('Haciéndose');
+    expect(stepNote(project({ base: 'lista', a: 'pedida' }), 'fotos', true)).toBe('1 de 13');
+    expect(steps({ ...project(all), active: true })).toEqual(['Listo', 'Listo', 'Listas', 'Sin costo', 'Atiende hoy']);
   });
   it('lo resume en una línea', () => {
     expect(progressWords(project())).toBe('Todavía no hay ninguna foto.');

@@ -444,6 +444,18 @@ describe('una pregunta de paso, sin servidor', () => {
     expect(await v.hear('mi código es 1000')).toContain('No encontré ese código');
     expect(look).toHaveBeenCalledWith('1000');
   });
+
+  it('el dinero que anda no se busca como código, y se le sigue pidiendo el suyo', async () => {
+    const v = await demo();
+    const look = vi.spyOn(v.data, 'findCustomer');
+    for (let i = 0; i < 2; i++) {
+      await v.hear('Solo ando mil lempiras');
+      expect(v.say().view).toMatchObject({ kind: 'teclado', what: 'codigo' });
+    }
+    expect(look).not.toHaveBeenCalled();
+    expect(await v.hear('es el mil dos, ando quinientos lempiras')).toContain('Ramón');
+    expect(await v.hear('solo ando mil lempiras')).toContain('Yo solo puedo cobrar todo junto: L 999.99');
+  });
 });
 
 describe('volver de una llamada', () => {

@@ -29,7 +29,7 @@ export const DEFAULT_PERSONA: Persona = {
   age: 34,
   look: 'hondureña, piel morena clara, cabello castaño oscuro recogido, ojos café, rostro amable y natural, casi sin maquillaje',
   clothes: 'saco azul añil y blusa blanca, sin logotipos',
-  wall: 'pared de cal pintada de azul añil, lisa y sin nada colgado',
+  wall: 'pared pintada de azul, lisa y sin nada colgado',
 };
 
 const AGE = { min: 22, max: 70 } as const;

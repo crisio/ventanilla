@@ -1,21 +1,22 @@
 import { useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ApiError } from '../lib/config.ts';
-import { Alert, Check, Exit } from '../ui/icons.tsx';
-import { Logo } from '../ui/logo.tsx';
+import { Alert, Check, Exit, Person, Video } from '../ui/icons.tsx';
+import { Wordmark } from '../ui/logo.tsx';
 import { audio } from './audio.ts';
-import { Spinner } from './bits.tsx';
+import { Arrow, Spinner } from './bits.tsx';
 import type { Desk } from './desk.ts';
 import './enlace.css';
 import { Problem, Remove } from './preguntas.tsx';
-import { Fibers } from './scene.tsx';
+import { Dot, Fibers, Operator } from './scene.tsx';
 import { acceptInvite, type AgentRow, closeAnyway, farewell, inside, type Invite, invite, inviteUrl, lastDoor, type Session, signOut, stay, words } from './session.ts';
-import { plural, ZONE } from './words.ts';
+import { initials, plural, unbroken, ZONE } from './words.ts';
 
 /** Entrar con enlace: la pantalla de quien lo recibe y lo que ve el supervisor que lo manda. */
 
 /** Para terminar una frase: la hora ya trae el punto de «p. m.». */
-const until = (at: number): string => new Intl.DateTimeFormat('es-HN', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(at).replace(/\.?$/, '.');
+const until = (at: number): string => unbroken(new Intl.DateTimeFormat('es-HN', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(at)).replace(/\.?$/, '.');
 
 /* ───────── quien recibe el enlace ───────── */
 
@@ -48,22 +49,26 @@ export function Arrival() {
   };
   return (
     <>
-      <h1>{stuck ? 'Su sesión sigue abierta aquí' : 'Entre a la consola'}</h1>
+      <h1>{stuck ? <>Su sesión sigue <span class="tono">abierta aquí</span></> : <>Entre a <span class="tono">la consola</span></>}</h1>
       <Problem text={error.value ?? farewell.value} />
       {token && !who && <p class="bajada">Este equipo queda recordado: no tendrá que volver a entrar.</p>}
-      {who && <p>Aquí ya {names.length > 1 ? 'están' : 'está'} dentro <b>{names.join(' y ')}</b>.{token && !last && (names.length > 1 ? ' Si entra con el enlace, esas sesiones se cierran.' : ' Si entra con el enlace, esa sesión se cierra.')}</p>}
+      {who && <p class="bajada">Aquí ya {names.length > 1 ? 'están' : 'está'} dentro <b>{names.join(' y ')}</b>.{token && !last && (names.length > 1 ? ' Si entra con el enlace, esas sesiones se cierran.' : ' Si entra con el enlace, esa sesión se cierra.')}</p>}
       {last && (token || stuck) && <p class="problema"><Alert /> <span><b>Si se cierra esa sesión, nadie podrá volver a entrar a administrar.</b> {token ? 'Para usar el enlace, cópielo y ábralo en otro navegador o en una ventana privada.' : MAKE_ANOTHER}</span></p>}
-      <div class="enlace-botones">
-        {who && <button type="button" class="boton boton-principal boton-grande" onClick={stay}>Seguir como {who}</button>}
+      <div class="enlace-botones enlace-escoja">
+        {who && <button type="button" class="boton boton-principal boton-grande" onClick={stay}>Seguir como {who} <Arrow /></button>}
         {token && (
           <button type="button" class={`boton boton-grande ${who ? '' : 'boton-principal'}`} aria-disabled={busy.value} onClick={go}>
-            {busy.value ? <><Spinner /> Entrando</> : !who ? 'Entrar en este equipo' : last ? 'Entrar con el enlace de todos modos' : 'Entrar con el enlace'}
+            {busy.value ? <><Spinner /> Entrando</> : !who ? <>Entrar en este equipo <Arrow /></> : last ? 'Entrar con el enlace de todos modos' : 'Entrar con el enlace'}
           </button>
         )}
         {stuck && <button type="button" class="boton boton-grande" aria-disabled={busy.value} onClick={() => void run(closeAnyway)}>Salir de todos modos</button>}
       </div>
-      {token && <p class="nota">Abrir esta página no gasta el enlace.{!last && ' Use el navegador donde va a trabajar. Si es otro, copie el enlace y ábralo ahí.'}</p>}
-      {token && <CopyLink key={token} url={inviteUrl(token)} />}
+      {token && (
+        <div class="enlace-aparte">
+          <p>Abrir esta página no gasta el enlace.{!last && ' Use el navegador donde va a trabajar. Si es otro, copie el enlace y ábralo ahí.'}</p>
+          <CopyLink key={token} url={inviteUrl(token)} />
+        </div>
+      )}
     </>
   );
 }
@@ -87,7 +92,7 @@ function CopyLink({ url, card = false }: { url: string; card?: boolean }) {
     <>
       {(card || copied.value === 'no') && <p class={card ? 'codigo-secreto enlace-texto' : 'enlace-a-mano'} ref={text}>{url}</p>}
       <div class="enlace-botones">
-        <button type="button" class={`boton ${card ? 'boton-claro' : ''}`} ref={button} onClick={() => void copy()}>Copiar enlace</button>
+        <button type="button" class={`boton ${card ? 'boton-principal' : ''}`} ref={button} onClick={() => void copy()}>Copiar enlace</button>
         <p role="status">{copied.value === 'si' ? <><Check size={20} /> Copiado</> : copied.value === 'no' ? 'Ya está marcado: cópielo usted.' : ''}</p>
       </div>
     </>
@@ -97,6 +102,27 @@ function CopyLink({ url, card = false }: { url: string; card?: boolean }) {
 const MAKE_ANOTHER = 'Antes haga un enlace para otro equipo suyo, o agregue a otra persona que administre. Las dos cosas están en Administrar, Asesores.';
 
 /* ───────── la cuenta atiende en otro equipo ───────── */
+
+/** La persona está en un solo equipo: allá transmite, aquí el punto está vacío. Los une el mismo hilo que a los tótems. */
+export function Places({ call = false, children }: { call?: boolean; children: ComponentChildren }) {
+  return (
+    <main class="reemplazo">
+      <div class="lugares" aria-hidden="true">
+        <Fibers tone="suave" />
+        <Wordmark alto={38} />
+        <div class="lugar lugar-otro">
+          <div class="lugar-pantalla"><Fibers /><Dot><Operator /></Dot>{call && <i><Video size={18} /><span>En llamada</span></i>}</div>
+          <b>El otro equipo</b>
+        </div>
+        <div class="lugar">
+          <div class="lugar-pantalla"><Dot waves="apagadas"><Person size="58%" /></Dot></div>
+          <b>Este equipo</b>
+        </div>
+      </div>
+      <div class="reemplazo-texto">{children}</div>
+    </main>
+  );
+}
 
 /** Antes de contestar aquí no se enciende la cámara ni se le quita la llamada a nadie. */
 export function Elsewhere({ desk }: { desk: Desk }) {
@@ -113,17 +139,15 @@ export function Elsewhere({ desk }: { desk: Desk }) {
     });
   };
   return (
-    <main class="reemplazo">
-      <Fibers tone="suave" />
-      <Logo alto={72} />
-      <h1>Esta cuenta está en una llamada en otro equipo</h1>
+    <Places call>
+      <h1>Esta cuenta está en una llamada <span class="tono">en otro equipo</span></h1>
       <p>Si la sigue aquí, el otro equipo sale de la llamada y se encienden la cámara y el micrófono de este.</p>
       <div class="enlace-botones">
-        <button type="button" class="boton boton-principal boton-grande" aria-disabled={busy.value} onClick={() => go(true)}>Seguir la llamada aquí</button>
+        <button type="button" class="boton boton-principal boton-grande" aria-disabled={busy.value} onClick={() => go(true)}>Seguir la llamada aquí <Arrow /></button>
         <button type="button" class="boton boton-grande" aria-disabled={busy.value} onClick={() => go(false)}>Ver si ya terminó</button>
       </div>
       <p role="status">{busy.value ? <><Spinner /> Un momento</> : still.value ? 'Todavía está en la llamada.' : ''}</p>
-    </main>
+    </Places>
   );
 }
 
@@ -155,8 +179,9 @@ export function Leave({ s }: { s: Session }) {
     <>
       <button type="button" class="boton boton-texto" aria-label="Salir" title="Salir" aria-disabled={busy.value} onClick={ask}><Exit /><span>Salir</span></button>
       <dialog ref={ref} class="despedida" aria-labelledby="despedida-titulo" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
-        <div>
-          <h2 id="despedida-titulo">{last.value ? 'Nadie más puede entrar a administrar' : '¿Quitar su cuenta de este equipo?'}</h2>
+        <div class="despedida-pared" aria-hidden="true"><Fibers /><Dot waves={busy.value ? 'apagadas' : 'vivas'}><Operator /></Dot></div>
+        <div class="despedida-texto">
+          <h2 id="despedida-titulo">{last.value ? <>Nadie más puede <span class="tono">entrar a administrar</span></> : <>¿Quitar su cuenta <span class="tono">de este equipo?</span></>}</h2>
           <p>{last.value ? `Si sale, nadie podrá volver a entrar a administrar. ${MAKE_ANOTHER}` : 'Para volver a entrar va a necesitar un enlace que todavía sirva, o su contraseña si tiene. Si solo terminó por hoy, cierre la ventana: mañana entra directo.'}</p>
           <div class="enlace-botones">
             <button type="button" class="boton boton-principal" autofocus onClick={() => ref.current?.close()}>Quedarme</button>
@@ -177,7 +202,8 @@ export function InviteCard({ name, mine, invite, onClose }: { name: string; mine
   useEffect(() => card.current?.scrollIntoView({ block: 'nearest' }), []);
   return (
     <section class="codigo" aria-label="Enlace para entrar" ref={card}>
-      <h2>{mine ? 'Enlace para su otro equipo' : `Enlace de ${name}`}</h2>
+      <Fibers />
+      <div class="codigo-quien"><Face name={name} /><h2>{mine ? 'Enlace para su otro equipo' : `Enlace de ${name}`}</h2></div>
       <CopyLink url={inviteUrl(invite.token)} card />
       <p>{invite.expiresAt === null ? 'Sirve siempre, en cualquier equipo, hasta que lo cambie. En una computadora ajena, ábralo en una ventana privada: el navegador guarda en su historial lo que se abre.' : `Sirve una sola vez y vence el ${until(invite.expiresAt)}`} {mine ? 'Ábralo en el otro equipo.' : 'Mándeselo por donde prefiera.'}</p>
       <p><b>Quien tenga este enlace entra como {mine ? 'usted' : name}.</b> Al cerrar este aviso ya no se puede volver a ver, pero puede hacer otro.</p>
@@ -185,6 +211,9 @@ export function InviteCard({ name, mine, invite, onClose }: { name: string; mine
     </section>
   );
 }
+
+/** Una persona del equipo en su punto. Transmite si ya puede entrar desde algún equipo. */
+export const Face = ({ name, on = true }: { name: string; on?: boolean }) => <Dot waves={on ? 'vivas' : 'apagadas'} class="persona"><span aria-hidden="true">{initials(name)}</span></Dot>;
 
 /** Con qué puede entrar esa persona hoy. */
 export function accessWords(a: Pick<AgentRow, 'devices' | 'link' | 'linkExpiresAt'>): string {

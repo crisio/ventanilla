@@ -23,8 +23,8 @@ const COLORS: [RegExp, string][] = [
   [/azul (marino|oscuro|noche)/, '#22336f'], [/celeste|azul (claro|cielo)/, '#a9c8ee'], [/anil/, '#3157c9'], [/azul/, '#3a62cf'],
   [/verde (oscuro|botella)/, '#0b6e54'], [/verde (claro|menta|agua)/, '#9ccdb8'], [/turquesa/, '#4bb0ab'], [/verde/, '#2f8f70'],
   [/crema|marfil|hueso|beige|arena/, '#efe3c8'], [/blanc/, '#f4f3ec'],
-  [/ocre|mostaza|amarill|dorad/, '#f0bd57'], [/naranja|anaranjad/, '#e08a45'], [/teja|terracota|ladrillo/, '#c4674c'], [/vino|corinto|burdeos/, '#8a2d3c'], [/roj/, '#b83a32'],
-  [/rosad|rosa\b|palo de rosa/, '#e2ab9d'], [/lila|morad|violeta/, '#8d78b8'], [/gris/, '#8f9aab'], [/negr/, '#2b2d42'], [/cafe|marron/, '#7a5640'],
+  [/amarillo (suave|claro)/, '#ffdf85'], [/ocre|mostaza|amarill|dorad/, '#f0bd57'], [/naranja|anaranjad/, '#e08a45'], [/teja|terracota|ladrillo/, '#c4674c'], [/vino|corinto|burdeos/, '#8a2d3c'], [/roj/, '#b83a32'],
+  [/rosad|rosa\b|palo de rosa/, '#e2ab9d'], [/lila|morad|violeta/, '#8d78b8'], [/gris claro/, '#d3daea'], [/gris/, '#8f9aab'], [/negr/, '#2b2d42'], [/cafe|marron/, '#7a5640'],
 ];
 const SKINS: [RegExp, [string, string]][] = [
   [/negr|oscur|garifun|afro/, ['#7d4f34', '#5f3a25']], [/(morena|triguena|canela) clara/, ['#d6a57c', '#b7835c']],
@@ -60,11 +60,11 @@ export function sketchOf(p: Persona): Sketch {
     lines: p.age >= 50,
     coat: coat ? pick(COLORS, coat) ?? '#3a62cf' : null,
     shirt: pick(COLORS, shirt) ?? (coat ? '#f4f3ec' : '#3a62cf'),
-    wall: pick(COLORS, plain(p.wall)) ?? '#efe3c8',
+    wall: pick(COLORS, plain(p.wall)) ?? '#dfe7fb',
   };
 }
 
-const shade = (c: string, pct = 78): string => `color-mix(in oklab, ${c} ${pct}%, #0b1840)`;
+const shade = (c: string, pct = 78): string => `color-mix(in oklab, ${c} ${pct}%, #0a1444)`;
 
 /** `busto` recorta cabeza y hombros, para las sugerencias. */
 export function Drawing({ persona, busto = false }: { persona: Persona; busto?: boolean }) {
@@ -74,7 +74,7 @@ export function Drawing({ persona, busto = false }: { persona: Persona; busto?: 
   const outer = s.coat ?? s.shirt;
   return (
     <svg class="dibujo" viewBox={busto ? '92 142 176 176' : '0 0 360 640'} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="360" height="640" style={{ fill: `color-mix(in oklab, ${s.wall} 76%, #f7f5ee)` }} />
+      <rect width="360" height="640" style={{ fill: `color-mix(in oklab, ${s.wall} 80%, #fff)` }} />
       <path d="M0 0H200L0 330z" fill="#fff" opacity="0.16" />
       <g transform="translate(180 236) scale(1.42)">
         {/* cabello de atrás */}

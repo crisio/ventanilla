@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANCELLED_AT_READER, DEMO_COMPANY, emptyState, Hub, LIMITS, MemoryData, type HubDeps, type HubState, type Payment, type ToKiosk, type ToOperator } from '../src/index.ts';
+import { CANCELLED_AT_READER, DEMO_COMPANY, emptyState, Hub, LIMITS, MemoryData, unconfirmed, type HubDeps, type HubState, type Payment, type ToKiosk, type ToOperator } from '../src/index.ts';
 
 /** Todo lo que puede salir mal con pinpad de verdad y una red que se cae. */
 
@@ -200,11 +200,174 @@ it('dos tótems no cobran a la vez la misma factura', async () => {
   await t.call('k2', 'a2');
   const p = await t.charge('2045', [NOV], 'a1');
   await t.charge('2045', [NOV], 'a2');
-  expect(t.last('asesor:a2', 'error').code).toBe('cobro_en_curso');
+  expect(t.last('asesor:a2', 'error').code).toBe('cobro_en_otro_totem');
   await t.kiosk({ t: 'pago_avance', paymentId: p.id });
   await t.charge('2045', [NOV], 'a2');
-  expect(t.last('asesor:a2', 'error').code).toBe('cobro_por_confirmar');
+  expect(t.last('asesor:a2', 'error').code).toBe('cobro_en_otro_totem');
+  expect(t.last('asesor:a2', 'error').message).toContain('Espere tres minutos');
   expect(Object.keys(t.hub.state.payments)).toEqual([p.id]);
+});
+
+describe('otro tótem acaba de apagar esa factura y su lector no confirma', () => {
+  /** El asesor apaga el cobro del k1; el lector no contesta. */
+  const loose = async () => {
+    const t = setup();
+    await t.call('k1', 'a1');
+    const p = await t.charge('2045', [NOV], 'a1');
+    await t.op({ t: 'cancelar_cobro', paymentId: p.id });
+    return { t, p };
+  };
+  const pays = async (t: ReturnType<typeof setup>, code: string) => {
+    await t.connect('k2');
+    await t.kiosk({ t: 'hola' }, 'k2');
+    await t.kiosk({ t: 'toca', id: 'pagar' }, 'k2');
+    await t.kiosk({ t: 'toca', id: 'codigo', value: code }, 'k2');
+    await t.kiosk({ t: 'toca', id: 'si' }, 'k2');
+  };
+
+  it('al asesor se le dice cuánto esperar y por qué, sin mandarlo a Pendientes', async () => {
+    const { t, p } = await loose();
+    await t.call('k2', 'a2');
+    await t.pass(5000);
+    await t.charge('2045', [NOV], 'a2');
+    expect(t.last('asesor:a2', 'error').code).toBe('cobro_en_otro_totem');
+    expect(t.last('asesor:a2', 'error').message).toMatch(/otro tótem.*todavía no confirma si cobró\. Espere dos minutos/);
+    expect(t.last('asesor:a2', 'error').message).not.toContain('Pendientes');
+    await t.pass(60_000);
+    await t.charge('2045', [NOV], 'a2');
+    expect(t.last('asesor:a2', 'error').message).toContain('Espere un minuto');
+    // Se nota el corte: ahora sí está en Pendientes.
+    await t.cut('k1');
+    expect(p.needsReview).toBe(true);
+    await t.charge('2045', [NOV], 'a2');
+    expect(t.last('asesor:a2', 'error').code).toBe('cobro_por_confirmar');
+  });
+
+  it('Lucía dice lo mismo, y al rato sí enciende', async () => {
+    const { t } = await loose();
+    await pays(t, '2045');
+    const { say } = t.last('totem:k2', 'avatar');
+    expect(say.text).toMatch(/otra de nuestras pantallas.*Espere dos minutos y lo intentamos otra vez/);
+    expect(say.text).not.toMatch(/no se le cobró nada|el banco/i);
+    expect(say.choices[0]).toMatchObject({ id: 'si', label: 'Intentar de nuevo' });
+    expect(t.last('totem:k2', 'cobro')).toBeUndefined();
+    await t.kiosk({ t: 'presencia', present: true }, 'k2');
+    await t.pass(LIMITS.recentMs);
+    await t.kiosk({ t: 'toca', id: 'si' }, 'k2');
+    expect(t.last('totem:k2', 'cobro').payment.state).toBe('esperando_tarjeta');
+  });
+
+  it('en cuanto el lector confirma, se puede cobrar, y el asesor que lo apagó se entera', async () => {
+    const { t, p } = await loose();
+    const seen = t.all('totem:k1').length;
+    expect(unconfirmed(t.last('asesor:a1', 'cobro').payment, t.box.now)).toBe(true);
+    await t.kiosk({ t: 'pago_resultado', paymentId: p.id, outcome: signed(false) });
+    expect(t.last('asesor:a1', 'cobro').payment).toMatchObject({ id: p.id, state: 'cancelado', needsReview: false });
+    expect(unconfirmed(t.last('asesor:a1', 'cobro').payment, t.box.now)).toBe(false);
+    // La pantalla ya lo había dicho: no se repite.
+    expect(t.all('totem:k1').slice(seen)).toEqual([]);
+    await pays(t, '2045');
+    expect(t.last('totem:k2', 'cobro').payment.state).toBe('esperando_tarjeta');
+  });
+});
+
+describe('una persona contesta en Pendientes y el cliente sigue ahí', () => {
+  /** Paga con Lucía, pone la tarjeta y el banco no contesta. */
+  const doubt = async () => {
+    const t = setup();
+    await t.connect('k1');
+    await t.kiosk({ t: 'hola' });
+    await t.kiosk({ t: 'toca', id: 'pagar' });
+    await t.kiosk({ t: 'toca', id: 'codigo', value: '1002' });
+    await t.kiosk({ t: 'toca', id: 'si' });
+    const p = Object.values(t.hub.state.payments)[0]!;
+    await t.kiosk({ t: 'pago_avance', paymentId: p.id });
+    await t.pass(LIMITS.processingMs);
+    expect(t.last('totem:k1', 'avatar').say.text).toContain('todavía no confirma');
+    return { t, p };
+  };
+
+  it('sí se cobró: Lucía lo dice, y al reconectar no vuelve a la duda', async () => {
+    const { t, p } = await doubt();
+    await t.hub.reviewed(p.id, true, 'ana');
+    expect(t.last('totem:k1', 'cobro').payment).toMatchObject({ state: 'aprobado' });
+    expect(t.last('totem:k1', 'cobro').payment).not.toHaveProperty('uncertain');
+    expect(t.last('totem:k1', 'avatar').say).toMatchObject({ view: { kind: 'recibo', paymentId: p.id } });
+    expect(t.last('totem:k1', 'avatar').say.text).toMatch(/fue aprobado y su internet ya está reactivado/);
+    await t.cut();
+    await t.connect('k1');
+    expect(t.last('totem:k1', 'avatar').say.text).toContain('fue aprobado');
+    expect(Object.values(t.hub.state.sessions)[0]!.paidCents).toBe(p.amountCents);
+  });
+
+  it('no se cobró: Lucía lo dice y ofrece intentarlo', async () => {
+    const { t, p } = await doubt();
+    await t.hub.reviewed(p.id, false, 'ana');
+    expect(t.last('totem:k1', 'cobro').payment).not.toHaveProperty('uncertain');
+    expect(t.last('totem:k1', 'avatar').say.text).toBe('Ya lo revisamos con el banco: no se le cobró nada. ¿Lo intentamos otra vez?');
+    await t.kiosk({ t: 'toca', id: 'si' });
+    expect(t.last('totem:k1', 'cobro').payment.state).toBe('esperando_tarjeta');
+    expect(t.last('totem:k1', 'cobro').payment.id).not.toBe(p.id);
+  });
+
+  it('en una llamada lo ve el asesor, con la cuenta al día', async () => {
+    const t = setup();
+    await t.call();
+    const p = await t.charge('1002', ['F-1002-202612']);
+    await t.kiosk({ t: 'pago_avance', paymentId: p.id });
+    await t.pass(LIMITS.processingMs);
+    expect(t.last('asesor:a1', 'cobro').payment.uncertain).toBe(true);
+    await t.hub.reviewed(p.id, true, 'ana');
+    expect(t.last('asesor:a1', 'cobro').payment.state).toBe('aprobado');
+    expect(t.last('asesor:a1', 'cuenta').account.status).toBe('activo');
+  });
+
+  it.each([true, false])('con otro cobro encendido en ese tótem no lo interrumpe (se cobró: %s)', async (charged) => {
+    const { t, p } = await doubt();
+    const { before } = await second(t);
+    await t.hub.reviewed(p.id, charged, 'ana');
+    expect(t.all('totem:k1').slice(before)).toEqual([]);
+    expect(p.uncertain).toBeUndefined();
+    expect((await t.data.findCustomer('1002'))!.status).toBe(charged ? 'activo' : 'suspendido');
+  });
+
+  /** Con el lector ya encendido para otra cuenta, llega algo del cobro de antes. */
+  const second = async (t: ReturnType<typeof setup>) => {
+    await t.kiosk({ t: 'toca', id: 'otra_cuenta' });
+    await t.kiosk({ t: 'toca', id: 'codigo', value: '2045' });
+    await t.kiosk({ t: 'toca', id: 'si' });
+    const other = t.last('totem:k1', 'cobro').payment;
+    expect(other).toMatchObject({ customerCode: '2045', state: 'esperando_tarjeta' });
+    return { said: t.last('totem:k1', 'avatar').say.text, before: t.all('totem:k1').length };
+  };
+  const about = (t: ReturnType<typeof setup>, before: number) => t.all('totem:k1').slice(before).filter((m) => m.t === 'cobro' || m.t === 'avatar');
+
+  it('tampoco lo interrumpe el "no" del lector', async () => {
+    const { t, p } = await doubt();
+    const { before } = await second(t);
+    await t.kiosk({ t: 'pago_resultado', paymentId: p.id, outcome: signed(false) });
+    expect(p).toMatchObject({ state: 'rechazado', needsReview: false });
+    expect(about(t, before)).toEqual([]);
+  });
+
+  it('ni la duda por el cobro de antes: Lucía sigue con el que está encendido', async () => {
+    const t = setup();
+    await t.connect('k1');
+    await t.kiosk({ t: 'hola' });
+    await t.kiosk({ t: 'toca', id: 'pagar' });
+    await t.kiosk({ t: 'toca', id: 'codigo', value: '1002' });
+    await t.kiosk({ t: 'toca', id: 'si' });
+    const p = Object.values(t.hub.state.payments)[0]!;
+    await t.sleep(LIMITS.paymentMs + 1000);
+    expect(p.state).toBe('vencido');
+    const { said, before } = await second(t);
+    await t.kiosk({ t: 'pago_resultado', paymentId: p.id, outcome: { ...signed(true), signature: 'otra' } });
+    expect(p).toMatchObject({ uncertain: true, needsReview: true });
+    expect(about(t, before)).toEqual([]);
+    await t.cut();
+    await t.connect('k1');
+    expect(t.last('totem:k1', 'avatar').say.text).toBe(said);
+  });
 });
 
 describe('lo que ve quien está enfrente', () => {

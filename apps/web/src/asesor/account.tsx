@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { CANCELLED_AT_READER, type CustomerAccount, type CustomerHit, type Invoice } from '@ventanilla/core';
+import { CANCELLED_AT_READER, unconfirmed, type CustomerAccount, type CustomerHit, type Invoice } from '@ventanilla/core';
 import { Alert, Card, Check, Search, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Spinner, useNow } from './bits.tsx';
 import type { Desk } from './desk.ts';
@@ -241,11 +241,21 @@ function PaymentLive({ desk }: { desk: Desk }) {
     );
   }
 
+  if (unconfirmed(p, now)) {
+    return (
+      <Slip head={<Amount who={who} cents={p.amountCents} />}>
+        <p class="cobro-duda" role="status"><Spinner /> Apagando el lector. Falta que confirme que no cobró.</p>
+        {/* Lo normal son uno o dos segundos: antes, el botón cambiaría de lugar justo al tocarlo. */}
+        {now - (p.decidedAt ?? 0) > 5000 && <button type="button" class="boton" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>}
+      </Slip>
+    );
+  }
+
   if (p.state === 'rechazado' || p.state === 'cancelado' || p.state === 'vencido') {
-    const title = p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado';
+    const title = p.byHand ? 'No se cobró' : p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado';
     return (
       <Slip tone="nada" head={<><h2>{title}</h2><Amount who={who} cents={p.amountCents} /></>}>
-        <p>{p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}<b>No se cobró nada.</b></p>
+        <p>{p.byHand ? 'Ya se comparó con el reporte del banco. ' : p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}<b>No se cobró nada.</b></p>
         <button type="button" class="boton boton-principal boton-cobrar" disabled={!a || desk.charging.value} onClick={() => desk.charge(p.invoiceIds)}>
           {desk.charging.value ? <><Spinner /> Encendiendo el lector</> : <><Card size={28} /> <span>Encender otra vez por <span class="cifra">{money(p.amountCents)}</span></span></>}
         </button>

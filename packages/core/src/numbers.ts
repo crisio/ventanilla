@@ -85,13 +85,42 @@ const NUMBER = `(?:\\d+(?: 000)?|(?:${SAID})(?: (?:y|${SAID}))*)`;
 /** "Quinientos megas", "un giga", "1,000 Mbps". */
 const MEGAS = new RegExp(`\\b(${NUMBER}) ?(?:de )?(?:mega(?:s|bits?|bytes?)?|mbps|mb|(gigas?))\\b`, 'g');
 /** "El plan de quinientos", "¿y el de mil?": sin decir megas, solo vale un número redondo. */
-const PLAN_OF = new RegExp(`\\b(?:(?:el|al|del|uno|otro) de|plan(?:es)?(?: de| del)?) (${NUMBER})\\b(?! (?:\\d|y |(?:${SAID}|lempiras?|pesos)\\b))`, 'g');
+const PLAN_OF = new RegExp(`\\b(?:(?:el|al|del|uno|otro) de|plan(?:es)?(?: de| del)?) (${NUMBER})\\b(?! (?:\\d|y |(?:${SAID})\\b))`, 'g');
 
-/** Aparta la velocidad de un plan de lo demás que se dijo: 500 megas no es un código. */
-function apart(text: string): { megas: number | null; rest: string } {
+/** "Lempira" con "de" es el departamento: "es el mil dos, de Lempira". */
+const COIN = '(?:lempir(?:it)?as?|lemps?|lps?|l|pes(?:o|ito)s?|centavos?)';
+const FIGURES = '(?:[1-9]\\d{0,2}(?:[.,]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?';
+/** "L 1,500.00", "Lps. 500". */
+const CASH_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])l(?:ps?)?\\.?\\s*${FIGURES}(?:\\s+mil)?(?![\\p{L}\\p{N}])`, 'giu');
+/** "1,500.00 lempiras", "500L". */
+const CASH_AFTER = new RegExp(`(?<![\\p{L}\\p{N}])${FIGURES}\\s*${COIN}(?![\\p{L}\\p{N}])`, 'giu');
+/** "Mil quinientos lempiras", "2 mil pesos", "mil y pico de lempiras": todos los números que van pegados a la moneda. */
+const CASH = new RegExp(`\\b((?:(?:\\d+|y|doble|triple|${SAID}) )+)(?:y pico (?:de )?)?${COIN}\\b`, 'g');
+const TO_99 = `(?:(?:veinte|${[...T.keys()].join('|')})(?: y [a-z]+)?|${[...W.keys()].join('|')})`;
+const TO_999 = `(?:(?:${[...H.keys()].join('|')})(?: ${TO_99})?|${TO_99})`;
+/** Una sola cantidad: "mil quinientos" lo es; "mil dos quinientos", no. */
+const AMOUNT = new RegExp(`^(?:\\d+|(?:(?:\\d{1,3}|${TO_999}) )?mil(?:(?: y)? ${TO_999})?|${TO_999})$`);
+
+/** Lo que queda al quitar el dinero. Dicho de un tirón, "uno cero cero dos mil lempiras" es el 1002 y mil lempiras. */
+function beforeCash(run: string): string {
+  const w = run.trim().split(' ');
+  /** Lo que iría antes, de la cantidad más larga a la más corta. No se parte "cuarenta y | cinco". */
+  const rests = w.flatMap((_, i) => (AMOUNT.test(w.slice(i).join(' ')) && !/\b(veinte|\w+enta) y$/.test(w.slice(0, i).join(' ')) ? [w.slice(0, i).join(' ')] : []));
+  return rests[0] === '' ? '' : (rests.findLast((r) => joined(r).length === 4) ?? rests[0] ?? run);
+}
+
+/** Aparta la velocidad de un plan y el dinero de lo demás que se dijo: ni 500 megas ni mil lempiras son un código. */
+function apart(text: string): { megas: number | null; cash: boolean; rest: string } {
   let megas: number | null = null;
+  let cash = false;
+  const paid = (rest = ''): string => {
+    cash = true;
+    return `${rest} | `;
+  };
   // Una coma separa: "es el mil dos, quinientos megas".
-  const rest = text.split(/[^\p{L}\p{N}]+(?=\s|$)/u).map(normalize).join(' | ')
+  const rest = text.replace(CASH_BEFORE, () => paid()).replace(CASH_AFTER, () => paid())
+    .split(/[^\p{L}\p{N}]+(?=\s|$)/u).map(normalize).join(' | ')
+    .replace(CASH, (_, run: string) => paid(beforeCash(run)))
     .replace(MEGAS, (_, n: string, giga?: string) => {
       megas = (Number(joined(n)) || 1) * (giga ? 1000 : 1); // "un" suelto no suma: es el 1 de "un giga"
       return '|';
@@ -102,7 +131,7 @@ function apart(text: string): { megas: number | null; rest: string } {
       megas ??= v;
       return '|';
     });
-  return { megas, rest: rest.replace(/\|/g, ' ') };
+  return { megas, cash, rest: rest.replace(/\|/g, ' ') };
 }
 
 /** Los megas del plan del que habla, si los dijo: "¿cuánto cuesta el de quinientos?" → 500. */
@@ -111,9 +140,12 @@ export const megasFromSpeech = (text: string): number | null => apart(text).mega
 /**
  * Saca los dígitos de algo dicho en voz alta. La gente dicta un código de mil
  * maneras: "uno cero cero dos", "diez cero dos", "mil dos", "10 02", "doble cero".
- * La velocidad de un plan no cuenta.
+ * La velocidad de un plan y el dinero no cuentan.
  */
 export const digitsFromSpeech = (text: string): string => joined(apart(text).rest);
+
+/** ¿Dijo una cantidad de dinero? "Solo ando mil lempiras", "L 500". */
+export const saysMoney = (text: string): boolean => apart(text).cash;
 
 function joined(text: string): string {
   const tk = normalize(text).split(' ').filter(Boolean);

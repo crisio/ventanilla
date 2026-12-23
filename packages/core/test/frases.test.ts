@@ -76,6 +76,23 @@ describe('dar el código', () => {
   says('pedir_telefono', 'no', ['mejor no', 'no me sé el número', 'no tengo teléfono', 'no quiero que me llamen']);
 });
 
+describe('dice cuánto anda, no su código', () => {
+  const cash = ['Solo ando mil lempiras', 'ando 500 lempiras', 'ando mil pesos', 'traigo L 1,000', 'tengo 1000 lps', 'debo mil quinientos lempiras'];
+  for (const step of ['inicio', 'pedir_codigo', 'algo_mas']) says(step, 'pagar', cash);
+  says('ofrecer_pago', 'abono', ['Solo ando mil lempiras', 'le abono 1002 lempiras']);
+  says('ofrecer_pago', 'pagar', ['mil lempiras', 'ando 500 lempiras', 'son 1000 L', 'sí, pago los mil lempiras']);
+  says('ofrecer_pago', 'no', ['no ando mil lempiras']);
+  // Un monto no es media parte de un teléfono, ni se pregunta por un plan con un código.
+  says('pedir_telefono', 'pregunta', ['ando mil lempiras']);
+  says('inicio', 'pregunta', ['¿tienen un plan de mil lempiras?', 'tengo el plan de mil lempiras']);
+  // Con las dos cosas en la misma frase, el código es el que manda.
+  for (const step of ['inicio', 'pedir_codigo', 'ofrecer_pago']) says(step, 'dato 1002', ['es el 1002, ando 500 lempiras', 'es el mil dos, ando quinientos lempiras', 'solo ando mil lempiras, es el mil dos']);
+  says('ofrecer_pago', 'dato 2045', ['no, es el 2045, ando 500 lempiras']);
+  says('pedir_codigo', 'dato 1002', ['es el 1003, no, perdón, el 1002, ando 1,500 lempiras']);
+  says('inicio', 'pagar 1002', ['quiero pagar mil lempiras, mi código es mil dos']);
+  says('inicio', 'sin_servicio 1002', ['no tengo internet, es el 1002, ando 500 lempiras']);
+});
+
 describe('decir a qué viene', () => {
   says('inicio', 'pagar', ['Buenas tardes señorita, vengo a pagar el recibo', 'vengo a cancelar', 'quiero cancelar la factura', 'vengo a cancelar el internet', 'fíjese que vengo a pagar', 'nada más vengo a pagar', 'quiero hacer un pago', 'es que no he pagado este mes', '¿me ayuda a pagar?', 'vengo a dejar el pago']);
   says('inicio', 'sin_servicio', [

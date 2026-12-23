@@ -224,6 +224,30 @@ dd {
   }
 }
 
+/* En un teléfono angosto el logo se achica para que «Recibo de pago» quepa a su lado. */
+@media screen and (max-width: 379px) {
+  header {
+    gap: 12px;
+  }
+  header svg {
+    height: 40px !important;
+  }
+  h1 {
+    font-size: clamp(15px, calc((100vw - 200px) / 7.9), 19px);
+    white-space: normal;
+  }
+  /* A 320, «noviembre» se partía en dos. */
+  dl {
+    font-size: clamp(16px, 5vw, 18px);
+  }
+  dl > div {
+    gap: 12px;
+  }
+  .fecha {
+    text-wrap: balance;
+  }
+}
+
 /* En papel: solo el recibo, del ancho de una impresora de rollo o al centro de una hoja. */
 @media print {
   @page {

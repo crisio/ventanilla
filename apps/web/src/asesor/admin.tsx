@@ -2,14 +2,15 @@ import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren, TargetedSubmitEvent } from 'preact';
 import { ApiError, api_, page } from '../lib/config.ts';
-import { Alert, Check, Refresh, Shield, X } from '../ui/icons.tsx';
+import { Alert, Card, Check, Phone, Refresh, Shield, WifiOff, X } from '../ui/icons.tsx';
 import { Field } from './access.tsx';
 import { Spinner, useNow } from './bits.tsx';
-import { accessWords, AgentActions, closedWords, InviteCard } from './enlace.tsx';
+import { accessWords, AgentActions, closedWords, Face, InviteCard } from './enlace.tsx';
 import { Problem, Remove, Sure } from './preguntas.tsx';
 import { atelier, Atelier, Faces } from './rostro.tsx';
+import { Dot, Fibers, Kiosk, kioskState } from './scene.tsx';
 import { admin, type AgentRow, type Invite, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session, type VaultKey, words } from './session.ts';
-import { clock, goalWords, money, ofPlace, ZONE } from './words.ts';
+import { clock, goalWords, money, ofPlace, unbroken, ZONE } from './words.ts';
 
 /** El servidor manda los 200 más viejos de cada lista y, aparte, cuántos hay. */
 type Counted = Pending & { total?: Record<PendingKind, number> };
@@ -29,7 +30,7 @@ export async function refreshPending(token: string): Promise<void> {
   }
 }
 
-const when = (at: number): string => new Intl.DateTimeFormat('es-HN', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(at);
+const when = (at: number): string => unbroken(new Intl.DateTimeFormat('es-HN', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(at));
 
 type Tab = 'pendientes' | 'totems' | 'rostro' | 'asesores' | 'llaves';
 const TABS: [Tab, string][] = [['pendientes', 'Pendientes'], ['totems', 'Tótems'], ['rostro', 'Rostro'], ['asesores', 'Asesores'], ['llaves', 'Llaves']];
@@ -46,6 +47,7 @@ export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
     <dialog ref={ref} class={`cajon ${studio ? 'cajon-taller' : ''}`} aria-label={studio ? 'Crear un rostro' : boss ? 'Administrar' : 'Pendientes'} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       {studio ? <Atelier s={s} onClose={() => ref.current?.close()} onKeys={() => { tab.value = 'llaves'; }} /> : <div class="cajon-caja">
         <header>
+          <Fibers />
           <h1>{boss ? 'Administrar' : 'Pendientes'}</h1>
           <button type="button" class="boton boton-texto" onClick={() => ref.current?.close()}><X /><span>Cerrar</span></button>
         </header>
@@ -101,7 +103,7 @@ function PendingList({ s }: { s: Session }) {
     }
   };
   if (!p) return <p class="hallazgos-nada"><Spinner /> Cargando los pendientes</p>;
-  if (!pendingCount.value) return <div class="cajon-vacio"><Check size={40} /><h2>No hay nada pendiente</h2><p>Aquí aparecen quienes pidieron una llamada, las fallas reportadas y los cobros por revisar.</p></div>;
+  if (!pendingCount.value) return <div class="cajon-vacio"><Dot waves="no"><Check size="56%" /></Dot><h2>No hay nada pendiente</h2><p>Aquí aparecen quienes pidieron una llamada, las fallas reportadas y los cobros por revisar.</p></div>;
   return (
     <>
       <Answer error={error.value} />
@@ -110,7 +112,8 @@ function PendingList({ s }: { s: Session }) {
           <h2>Pidieron que les llamen</h2>
           <ul>
             {p.llamadas.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} class="renglon">
+                <i class="renglon-marca"><Phone /></i>
                 <div><a class="grupo-fono cifra" href={`tel:+504${c.phone}`}>{c.phone.replace(/^(\d{4})(\d{4})$/, '$1-$2')}</a><p>{goalWords(c.reason)}{c.customerCode ? `, código ${c.customerCode}` : ''}.</p><p class="grupo-meta">{c.kiosk.place || c.kiosk.name}, {when(c.at)}</p></div>
                 <button type="button" class="boton" onClick={() => void done('llamadas', c.id)}>Ya le llamé</button>
               </li>
@@ -124,7 +127,8 @@ function PendingList({ s }: { s: Session }) {
           <h2>Fallas reportadas</h2>
           <ul>
             {p.fallas.map((f) => (
-              <li key={f.id}>
+              <li key={f.id} class="renglon">
+                <i class="renglon-marca"><WifiOff /></i>
                 <div><b>{f.customerName ?? `Código ${f.customerCode}`}</b><p>Está al día y no tiene internet. Código {f.customerCode}.</p><p class="grupo-meta">{f.kiosk.place || f.kiosk.name}, {when(f.at)}</p></div>
                 <button type="button" class="boton" onClick={() => void done('fallas', f.id)}>Ya se atendió</button>
               </li>
@@ -138,11 +142,12 @@ function PendingList({ s }: { s: Session }) {
           <h2>Cobros por revisar</h2>
           <ul>
             {p.cobros.map((c) => (
-              <li key={c.id}>
-                <div><b class="cifra">{money(c.amountCents)}</b><p>{c.state === 'aprobado' ? 'El banco cobró, pero la factura ya no estaba pendiente o la respuesta llegó tarde.' : 'El cliente puso la tarjeta y el banco nunca confirmó. Búsquelo en el reporte del banco: mientras tanto esa factura no se puede cobrar.'} Código {c.customerCode}{c.authCode ? `, autorización ${c.authCode}` : ''}.</p><p class="grupo-meta">{c.kiosk ? `${c.kiosk.place || c.kiosk.name}, ` : ''}{when(c.decidedAt ?? c.createdAt)}{c.simulated ? '. Simulado' : ''}</p></div>
+              <li key={c.id} class="renglon">
+                <i class="renglon-marca"><Card /></i>
+                <div><b class="cifra">{money(c.amountCents)}</b><p>{c.state === 'aprobado' ? 'El banco cobró, pero la factura ya no estaba pendiente o la respuesta llegó tarde.' : 'El cliente puso la tarjeta y el banco nunca confirmó. Búsquelo en el reporte del banco: mientras tanto esa factura no se puede cobrar.'} Código {c.customerCode}{c.authCode ? `, autorización ${c.authCode}` : ''}.</p><p class="grupo-meta">{c.kiosk ? `${c.kiosk.place || c.kiosk.name}, ` : ''}{when(c.decidedAt ?? c.createdAt)}{c.simulated ? ' Simulado.' : ''}</p></div>
                 {c.state === 'aprobado' ? <button type="button" class="boton" onClick={() => void done('cobros', c.id)}>Ya lo revisé</button> : (
                   <div class="grupo-botones">
-                    {s.role === 'supervisor' && <Remove label="Sí se cobró" ask="¿El reporte del banco dice que sí se cobró? La factura queda pagada y el servicio se reactiva." yes="Sí, marcarla pagada" onYes={() => void done('cobros', c.id, true)} />}
+                    {s.role === 'supervisor' && <Remove label="Sí se cobró" ask="¿El reporte del banco dice que sí se cobró? La factura queda pagada y el servicio se reactiva." yes="Sí, marcarla pagada" calmo onYes={() => void done('cobros', c.id, true)} />}
                     <Remove label="No se cobró" ask="¿Está seguro de que el banco no lo cobró? La factura se podrá cobrar otra vez." yes="No se cobró" onYes={() => void done('cobros', c.id)} />
                   </div>
                 )}
@@ -170,8 +175,9 @@ function Kiosks({ s }: { s: Session }) {
   const code = useSeen(pairing.value);
   const reader = useSeen(secret.value);
   const api = admin(s.token);
-  const status = new Map(s.desk.kiosks.value?.map((k) => [k.id, k.online]));
-  const stateOf = (k: KioskRow): string => ((status.get(k.id) ?? k.online) ? 'Conectado' : k.paired ? 'Sin conexión' : k.codeExpiresAt ? 'Esperando que escriban su código' : 'Falta vincularlo con un código');
+  const status = new Map(s.desk.kiosks.value?.map((k) => [k.id, k]));
+  const drawn = (k: KioskRow) => { const now = status.get(k.id); return now ? kioskState(now) : k.online ? 'solo' : 'apagado'; };
+  const stateOf = (k: KioskRow): string => ((status.get(k.id)?.online ?? k.online) ? 'Conectado' : k.paired ? 'Sin conexión' : k.codeExpiresAt ? 'Esperando que escriban su código' : 'Falta vincularlo con un código');
 
   const attempt = async (fn: () => Promise<void>) => {
     error.value = null;
@@ -209,6 +215,7 @@ function Kiosks({ s }: { s: Session }) {
       {pairing.value && <div ref={code}><PairingCode s={s} pairing={pairing.value} onClose={() => { pairing.value = null; }} /></div>}
       {secret.value && (
         <section class="codigo" aria-label="Secreto del lector" ref={reader}>
+          <Fibers />
           <h2>Lector de {secret.value.name}</h2>
           <p class="codigo-secreto">{secret.value.value}</p>
           <p>Péguelo en el programa del lector, en la computadora de ese tótem, cuando pida el secreto. Con él se firman los pagos. No lo guardamos a la vista: al cerrar este aviso ya no se puede volver a ver.</p>
@@ -219,14 +226,15 @@ function Kiosks({ s }: { s: Session }) {
       {list.value?.length === 0 && !adding.value && <p class="cajon-nota">Todavía no hay tótems. Agregue el primero y le daremos un código para escribirlo en la pantalla del tótem.</p>}
       <ul class="grupo">
         {list.value?.map((k) => (
-          <li key={k.id}>
+          <li key={k.id} class="renglon">
+            <Kiosk state={drawn(k)} />
             <div><b>{k.place}</b><p>{k.name}. {stateOf(k)}.</p></div>
             {charging.value === k.id ? (
               <Sure ask={`El tótem ${ofPlace(k.place)} tiene un cobro en curso. Lo normal es esperar unos minutos. Si se lo robaron, quítelo ya: si alguien había puesto su tarjeta, ese cobro queda en Pendientes.`}
                 yes="Quitarlo de todos modos" onYes={() => void remove(k.id, true)} onNo={() => { charging.value = null; }} />
             ) : <div class="grupo-botones">
               <button type="button" class="boton" onClick={() => void attempt(async () => { pairing.value = { ...(await api.pair(k.id)), name: `${k.place}, ${k.name}` }; })}>Dar código nuevo</button>
-              <Remove label={k.bridge ? 'Cambiar secreto del lector' : 'Conectar lector'} ask={k.bridge ? '¿Crear otro secreto? El actual deja de servir y habrá que ponerlo en el lector.' : '¿Crear el secreto para firmar los pagos de este lector?'} yes="Sí, crearlo" onYes={() => void attempt(async () => { secret.value = { name: k.place, value: await api.bridgeSecret(k.id) }; })} />
+              <Remove label={k.bridge ? 'Cambiar secreto del lector' : 'Conectar lector'} ask={k.bridge ? '¿Crear otro secreto? El actual deja de servir y habrá que ponerlo en el lector.' : '¿Crear el secreto para firmar los pagos de este lector?'} yes="Sí, crearlo" calmo={!k.bridge} onYes={() => void attempt(async () => { secret.value = { name: k.place, value: await api.bridgeSecret(k.id) }; })} />
               <Remove label="Quitar" ask={`¿Quitar el tótem ${ofPlace(k.place)}? Se desconecta enseguida.`} yes="Sí, quitarlo" onYes={() => void remove(k.id)} />
             </div>}
           </li>
@@ -250,6 +258,7 @@ function PairingCode({ s, pairing, onClose }: { s: Session; pairing: Pairing & {
   const code = pairing.code.replace(/[^A-Za-z0-9]/g, '');
   return (
     <section class="codigo" aria-label={`Código para ${pairing.name}`}>
+      <Fibers />
       <h2>{pairing.name}</h2>
       {left > 0 ? (
         <>
@@ -321,7 +330,8 @@ function Agents({ s }: { s: Session }) {
       {!list.value && !error.value && <p class="hallazgos-nada"><Spinner /> Cargando los asesores</p>}
       <ul class="grupo">
         {list.value?.map((a) => (
-          <li key={a.user}>
+          <li key={a.user} class="renglon">
+            <Face name={a.name} on={a.devices > 0} />
             <div><b>{a.name}</b>{a.id === me && ' (usted)'}<p>{a.title}. Usuario {a.user}{a.role === 'supervisor' ? ', supervisa' : ''}.</p><p class="grupo-meta">{accessWords(a)}</p></div>
             <AgentActions a={a} mine={a.id === me} onInvite={(always) => void attempt(a.id, () => newInvite(a, always))}
               onClose={() => void attempt(a.id, async () => { drop(a.id); closed.value = closedWords(a, await api.closeDevices(a.id), a.id === me); })}

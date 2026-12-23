@@ -2,18 +2,18 @@ import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { IS_LOCAL } from '../lib/config.ts';
 import { Alert, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
-import { Logo, Wordmark } from '../ui/logo.tsx';
+import { Wordmark } from '../ui/logo.tsx';
 import { Access } from './access.tsx';
 import { Admin, pendingCount, refreshPending } from './admin.tsx';
 import { chime, ringOn } from './audio.ts';
-import { Spinner } from './bits.tsx';
+import { Arrow, Spinner } from './bits.tsx';
 import { CallScreen } from './call.tsx';
 import type { Desk } from './desk.ts';
-import { Elsewhere, Leave } from './enlace.tsx';
+import { Elsewhere, Leave, Places } from './enlace.tsx';
 import { Floor, useAnswerKey } from './floor.tsx';
 import { Mirror } from './mirror.tsx';
-import { Fibers } from './scene.tsx';
 import { invite, leave, session, settle, start, takeBack, takeInvite, type Session } from './session.ts';
+import { initials } from './words.ts';
 
 export function App() {
   const boot = useSignal<string>('cargando');
@@ -118,17 +118,13 @@ function Bar({ s }: { s: Session }) {
   );
 }
 
-const initials = (name: string): string => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('');
-
 function Replaced() {
   return (
-    <main class="reemplazo">
-      <Fibers tone="suave" />
-      <Logo alto={72} />
+    <Places>
       <h1>Esta cuenta se abrió <span class="tono">en otra ventana o en otro equipo</span></h1>
       <p>Solo se atiende desde un lugar a la vez. Puede cerrar esta ventana, o seguir trabajando aquí.</p>
-      <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir aquí</button>
-    </main>
+      <div class="enlace-botones"><button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir aquí <Arrow /></button></div>
+    </Places>
   );
 }
 

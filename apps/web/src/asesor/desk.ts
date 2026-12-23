@@ -23,7 +23,7 @@ export interface LiveCall {
 export interface WrapUp extends Outcome {
   sessionId: string;
   reason: 'colgo_asesor' | 'colgo_cliente' | 'se_corto';
-  /** La llamada terminó con la tarjeta puesta: hay que revisar la cuenta. */
+  /** La llamada terminó sin saber si el banco cobró: hay que revisar la cuenta. */
   inFlight: Payment | null;
 }
 
@@ -92,6 +92,8 @@ export class Desk {
   private awaitingResume = false;
   /** Colgó sin conexión: se lo decimos al hub cuando vuelva. */
   private hungUp: string | null = null;
+  /** Id del último cobro cuyo aviso cerró el asesor. */
+  private closed: string | null = null;
   /** Id del cobro que empezó con el servicio suspendido. */
   private readonly wasCut = signal<string | null>(null);
   private done: { payments: Payment[]; reactivated: boolean } = { payments: [], reactivated: false };
@@ -304,6 +306,8 @@ export class Desk {
     const prev = this.payment.peek();
     // Un resultado tardío de otro cobro no tapa el que está en pantalla.
     if (prev && prev.id !== p.id && live(prev) && !live(p)) return;
+    // Ya cerró ese aviso: que el lector confirme que no cobró no lo vuelve a abrir.
+    if (this.closed === p.id && p.needsReview === false && !p.byHand && (p.state === 'cancelado' || p.state === 'vencido')) return;
     this.charging.value = false;
     this.unsure.value = false;
     const a = this.account.peek();
@@ -318,11 +322,12 @@ export class Desk {
     if (!c) return;
     c.call.close();
     const a = this.account.peek();
+    const p = this.payment.peek();
     batch(() => {
       this.wrap.value = {
         sessionId: c.brief.sessionId, reason, who: a?.name ?? null, code: a?.code ?? null, place: c.brief.kiosk.place, kiosk: c.brief.kiosk.name,
         ms: this.now() - c.since, payments: this.done.payments, reactivated: this.done.reactivated,
-        inFlight: this.payment.peek()?.state === 'procesando' ? this.payment.peek() : null,
+        inFlight: p?.state === 'procesando' || p?.uncertain ? p : null,
       };
       this.live.value = null;
       this.payment.value = null;
@@ -406,7 +411,9 @@ export class Desk {
   }
 
   clearPayment(): void {
-    if (!this.paying.peek()) this.payment.value = null;
+    if (this.paying.peek()) return;
+    this.closed = this.payment.peek()?.id ?? null;
+    this.payment.value = null;
   }
 
   say(text: string, tone: Notice['tone'] = 'aviso'): void {

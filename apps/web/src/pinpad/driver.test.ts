@@ -356,6 +356,24 @@ describe('entrega al hub', () => {
     pin.dispose();
   });
 
+  it('la firma corregida sale aunque la vieja siga en camino', async () => {
+    const pin = await online();
+    const l = fakeLink();
+    const off = deliverOutcomes(pin, l.link);
+    line().say({ t: 'cobro', paymentId: 'viejo', phase: 'final', outcome: OK });
+    // El puente vuelve con el secreto corregido antes de que el hub conteste a la primera.
+    const fixed = { ...OK, signature: 'la nueva' };
+    line().drop();
+    const back = await reconnect({ pending: [{ paymentId: 'viejo', outcome: fixed }] });
+    l.emit({ t: 'error', code: 'no_permitido', message: '' });
+    expect(l.sent.map((m) => m.t === 'pago_resultado' && m.outcome.signature)).toEqual([OK.signature, 'la nueva']);
+    expect(back.types()).not.toContain('registrado');
+    l.emit({ t: 'cobro', payment: real('viejo', { state: 'aprobado' }), description: '' });
+    expect(back.sent.at(-1)).toEqual({ t: 'registrado', paymentId: 'viejo' });
+    off();
+    pin.dispose();
+  });
+
   it('un cancelado firmado también se le entrega', async () => {
     const pin = await online();
     const l = fakeLink();

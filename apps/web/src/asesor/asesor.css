@@ -172,6 +172,7 @@ h1 {
   background: var(--rojo-claro);
   color: var(--rojo-tinta);
   font-weight: 500;
+  text-wrap: pretty;
 }
 .problema svg {
   flex: none;
@@ -494,7 +495,6 @@ h1 {
   position: relative;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px 26px;
   min-height: var(--barra);
@@ -502,11 +502,17 @@ h1 {
   background: var(--blanco);
   box-shadow: 0 1px 0 var(--linea), 0 8px 24px rgb(11 27 94 / 0.06);
 }
+/* La barra es de un solo renglón: si falta lugar, primero cede el aviso de demostración y después el nombre. */
+.barra > *,
+.barra-fin > * {
+  flex: none;
+}
 .barra-fin {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   margin-left: auto;
 }
 .barra-fin .boton {
@@ -514,7 +520,9 @@ h1 {
 }
 .barra-quien {
   display: grid;
-  grid-template-columns: auto auto;
+  flex: 0 1 auto;
+  grid-template-columns: auto minmax(0, auto);
+  min-width: 0;
   column-gap: 12px;
   align-items: center;
   margin-inline: 14px 6px;
@@ -540,6 +548,11 @@ h1 {
 .barra-quien[data-disponible] i {
   box-shadow: 0 0 0 2px var(--blanco), 0 0 0 5px var(--amarillo);
 }
+.barra-quien :is(b, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .barra-quien b {
   align-self: end;
 }
@@ -549,12 +562,17 @@ h1 {
   font-size: 15px;
 }
 .barra-demo {
-  padding: 5px 16px;
-  border-radius: var(--pastilla);
+  flex: 0 9999 auto;
+  min-width: 168px;
+  padding: 7px 16px;
+  border-radius: 24px;
   background: var(--amarillo-claro);
   color: var(--amarillo-tinta);
   font-size: 15px;
   font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
 }
 .turno {
   display: flex;
@@ -689,6 +707,9 @@ h1 {
 }
 .revision-lado h1 {
   font-size: clamp(36px, 3.4vw, 52px);
+}
+.revision-lado .bajada {
+  text-wrap: balance;
 }
 .revision-equipo {
   display: grid;
@@ -1497,6 +1518,15 @@ h1 {
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
 }
+/* El foco de la lista se dibuja aquí: a ella, el difuminado se lo recorta. */
+.apuntador-historia:has(ol:focus-visible) {
+  border-radius: 8px;
+  outline: 3px solid var(--foco);
+  outline-offset: 6px;
+}
+.apuntador-historia ol:focus-visible {
+  outline: none;
+}
 .apuntador-historia[data-sin-lugar] {
   visibility: hidden;
 }
@@ -2163,7 +2193,7 @@ h1 {
 .cajon {
   position: fixed;
   inset: 0 0 0 auto;
-  width: min(660px, 100vw);
+  width: min(740px, 100vw);
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -2174,6 +2204,8 @@ h1 {
   background: var(--fondo);
   color: var(--tinta);
   box-shadow: 0 0 80px rgb(5 10 40 / 0.5);
+  /* Sin esto, con ondas moviéndose adentro, Chromium pinta de negro las esquinas redondas. */
+  opacity: 0.999;
 }
 .cajon[open] {
   animation: entra 0.32s var(--suave);
@@ -2191,18 +2223,56 @@ h1 {
   min-height: 100%;
   padding: 24px 36px 44px;
 }
+/* Arriba, la pared azul con su orilla en curva; las pestañas van montadas sobre ella. */
 .cajon-caja > header {
+  --foco: var(--amarillo);
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
+  overflow: hidden;
+  margin: -24px -36px 28px;
+  padding: 26px 22px 46px 36px;
+  background: var(--real);
+  color: var(--blanco);
+}
+.cajon-caja > header:has(+ .pestanas) {
+  margin-bottom: -56px;
+  padding-bottom: 86px;
+}
+.cajon-caja > header::after,
+.despedida-pared::after {
+  content: '';
+  position: absolute;
+  right: -4%;
+  bottom: -22px;
+  left: -4%;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--fondo);
+}
+.despedida-pared::after {
+  background: var(--blanco);
+}
+.cajon-caja > header > :not(.hilos) {
+  position: relative;
+}
+.cajon-caja > header .boton {
+  color: inherit;
+}
+.cajon-caja > header .boton:hover {
+  background: rgb(255 255 255 / 0.14);
 }
 .cajon h1 {
   color: var(--marino);
   font-size: 36px;
 }
-/* Las pestañas de los planes de asi.hn: contorno amarillo y la elegida llena. */
+.cajon-caja > header h1 {
+  color: inherit;
+}
+/* Las pestañas de los planes de asi.hn: la elegida, en amarillo. */
 .pestanas {
+  position: relative;
   display: flex;
   overflow-x: auto;
   gap: 2px;
@@ -2252,13 +2322,22 @@ h1 {
 .cajon-vacio {
   display: grid;
   gap: 8px;
-  padding: 40px 32px;
+  justify-items: center;
+  padding: 44px 32px 40px;
   border-radius: var(--r3);
   background: var(--blanco);
   color: var(--tinta-2);
   box-shadow: var(--sombra);
+  text-align: center;
+  text-wrap: balance;
 }
-.cajon-vacio svg {
+.cajon-vacio .punto {
+  --d: 96px;
+  margin-bottom: 14px;
+}
+.cajon-vacio .punto-cara {
+  display: grid;
+  place-items: center;
   color: var(--verde);
 }
 .cajon-vacio h2 {
@@ -2287,10 +2366,26 @@ h1 {
   color: var(--verde);
   font-weight: 600;
 }
+.boveda-bien svg {
+  flex: none;
+}
 .grupo h2 {
   margin-bottom: 4px;
   color: var(--marino);
   font-size: 22px;
+}
+.grupo > ul,
+ul.grupo:not(:empty) {
+  padding: 6px 24px;
+  border-radius: var(--r3);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+.grupo > ul {
+  margin-top: 12px;
+}
+.cajon-panel > .grupo + .grupo {
+  margin-top: 8px;
 }
 .grupo li {
   display: flex;
@@ -2298,7 +2393,7 @@ h1 {
   gap: 10px 20px;
   align-items: center;
   justify-content: space-between;
-  padding-block: 14px;
+  padding-block: 18px;
 }
 .grupo li + li {
   border-top: 2px solid var(--fondo-2);
@@ -2323,6 +2418,74 @@ h1 {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Que se note que son botones, y mientras se pregunta por uno los demás esperan. */
+.cajon-caja .grupo-botones > .boton-texto {
+  background: var(--fondo-2);
+}
+.renglon > .grupo-botones > .boton {
+  padding-inline: 15px;
+}
+.cajon-caja .grupo-botones > .boton-texto:hover {
+  background: var(--linea);
+}
+.cajon-caja .grupo-botones:has(> .seguro) > .boton {
+  display: none;
+}
+/* Una persona, un tótem o un pendiente: su dibujo, qué dice y qué se puede hacer. */
+.grupo .renglon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px 20px;
+}
+.renglon > :is(.grupo-botones, .enlace-respuesta) {
+  grid-column: 2 / -1;
+}
+.renglon > .seguro,
+.renglon > .grupo-botones:has(> .seguro) {
+  grid-column: 1 / -1;
+}
+.renglon-marca {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--azul-claro);
+  color: var(--azul);
+}
+.renglon .totem {
+  align-self: start;
+  width: 88px;
+  max-width: none;
+  height: 88px;
+  /* El tótem no llena su dibujo. */
+  margin: -5px -14px -5px -20px;
+}
+.persona {
+  --d: 52px;
+  align-self: start;
+  /* Lo que ocupan sus ondas. */
+  margin: 4px calc(var(--d) * 0.5) 4px 4px;
+}
+.persona .punto-cara {
+  display: grid;
+  place-items: center;
+  background: var(--marino);
+  color: var(--blanco);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.persona[data-ondas] .punto-cara {
+  box-shadow: 0 0 0 2px var(--blanco), 0 0 0 5px var(--amarillo);
+}
+.persona[data-ondas='apagadas'] .punto-cara {
+  box-shadow: 0 0 0 2px var(--blanco), 0 0 0 5px var(--linea);
+}
+.persona .punto-ondas {
+  left: 56%;
+  height: calc(var(--d) * 1.5);
+}
 .seguro {
   display: flex;
   flex-wrap: wrap;
@@ -2336,6 +2499,9 @@ h1 {
 .seguro p {
   flex: 1 1 100%;
   font-weight: 500;
+}
+.cajon-caja p {
+  text-wrap: pretty;
 }
 .cajon-forma {
   display: grid;
@@ -2351,6 +2517,8 @@ h1 {
 }
 .codigo {
   --foco: var(--amarillo);
+  position: relative;
+  overflow: hidden;
   display: grid;
   gap: 12px;
   justify-items: start;
@@ -2359,8 +2527,30 @@ h1 {
   background: var(--real);
   color: var(--blanco);
 }
+.codigo > .hilos {
+  opacity: 0.45;
+}
+.codigo > :not(.hilos) {
+  position: relative;
+}
 .codigo h2 {
-  font-size: 22px;
+  font-size: 24px;
+  text-wrap: balance;
+}
+.codigo-quien {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.codigo .persona {
+  --d: 60px;
+}
+.codigo .persona .punto-cara {
+  background: var(--blanco);
+  box-shadow: 0 0 0 4px var(--amarillo);
+  color: var(--marino);
+  font-size: 19px;
 }
 .codigo-n {
   display: flex;
@@ -2372,10 +2562,12 @@ h1 {
   letter-spacing: 0.02em;
   line-height: 1.1;
 }
-.codigo-clave {
-  font-size: 34px;
-}
+/* Lo que hay que copiar, en su propio recuadro. */
 .codigo-secreto {
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: var(--r2);
+  background: rgb(10 20 68 / 0.72);
   font: 600 19px/1.5 var(--cifras);
   overflow-wrap: anywhere;
   user-select: all;
@@ -2448,31 +2640,19 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
   background: transparent;
   color: inherit;
 }
-.reemplazo {
-  position: relative;
-  display: grid;
-  gap: 18px;
-  place-content: center;
-  justify-items: center;
-  overflow: hidden;
-  min-height: 100dvh;
-  padding: 24px;
-  background: linear-gradient(180deg, var(--blanco), var(--azul-claro));
-  font-size: 19px;
-  text-align: center;
-}
-.reemplazo > :not(.hilos) {
-  position: relative;
-}
-.reemplazo > svg:not(.hilos) {
-  margin-bottom: 14px;
-}
-.reemplazo h1 {
-  max-width: 20ch;
-  font-size: clamp(32px, 4vw, 52px);
-}
-
 /* ───────── tamaños ───────── */
+/* La instalación tiene seis campos y debe caber entera. */
+@media (max-height: 940px) {
+  .acceso-caja form:has(.campos-2) {
+    gap: 14px;
+  }
+  .acceso-caja form:has(.campos-2) .campo {
+    gap: 4px;
+  }
+  .acceso-caja form:has(.campos-2) input {
+    min-height: 52px;
+  }
+}
 @media (max-height: 820px) {
   .totems {
     --h: clamp(124px, 20vh, 190px);
@@ -2533,7 +2713,13 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
   .acceso-caja form {
     gap: 16px;
   }
-  /* La instalación tiene seis campos y debe caber entera. */
+  /* Con un aviso encima, el título no se pega al logo. */
+  .acceso-caja form:has(.problema) {
+    gap: 12px;
+  }
+  .acceso-caja form:has(.problema) .campo input {
+    min-height: 50px;
+  }
   .acceso-lado:has(.campos-2) {
     padding-block: 20px 14px;
   }
@@ -2622,9 +2808,20 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     font-size: 15px;
   }
 }
-/* Con el botón de Administrar ya no caben todos los nombres. */
+/* Con el botón de Administrar o el aviso de demostración ya no caben todos los nombres; con los dos, menos. */
+@media (max-width: 1640px) {
+  .barra-demo ~ .barra-fin:has(.boton ~ .boton ~ .boton) .barra-timbre > span {
+    display: none;
+  }
+}
 @media (max-width: 1560px) {
-  .barra-fin:has(.boton ~ .boton ~ .boton) .barra-timbre > span {
+  .barra-fin:has(.boton ~ .boton ~ .boton) .barra-timbre > span,
+  .barra-demo ~ .barra-fin .barra-timbre > span {
+    display: none;
+  }
+}
+@media (max-width: 1480px) {
+  .barra-demo ~ .barra-fin:has(.boton ~ .boton ~ .boton) > .boton > span {
     display: none;
   }
 }
@@ -2636,7 +2833,29 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     display: none;
   }
 }
+@media (min-width: 861px) and (max-width: 1200px) {
+  .barra:has(.barra-demo) {
+    column-gap: 12px;
+    padding-inline: 20px;
+  }
+  .barra:has(.barra-demo) .turno button {
+    padding-inline: 12px;
+  }
+  .barra-demo ~ .barra-fin .barra-quien {
+    margin-inline: 10px 2px;
+  }
+}
 @media (max-width: 1240px) {
+  /* Los tres botones del cierre, en una sola fila: en la demo la consola mide 1120 de ancho. */
+  .cierre-botones {
+    gap: 10px;
+  }
+  .cierre-botones .boton,
+  .cierre-botones .boton-grande {
+    padding-inline: 15px;
+    font-size: 17px;
+    white-space: nowrap;
+  }
   .llamada {
     grid-template-columns: minmax(0, 0.86fr) auto minmax(0, 1fr);
   }
@@ -2682,11 +2901,6 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     column-gap: 16px;
     padding-inline: 20px;
   }
-  .barra-demo {
-    max-width: 168px;
-    border-radius: 14px;
-    line-height: 1.2;
-  }
   .totems {
     --h: clamp(120px, 17vh, 170px);
     /* Más angosto, los nombres se parten en más renglones. */
@@ -2694,16 +2908,6 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
   }
   .totems:has(li strong, li[data-estado='llamada']) {
     --l: 152px;
-  }
-  /* Los tres botones del cierre, en una sola fila. */
-  .cierre-botones {
-    gap: 10px;
-  }
-  .cierre-botones .boton,
-  .cierre-botones .boton-grande {
-    padding-inline: 15px;
-    font-size: 17px;
-    white-space: nowrap;
   }
   .totems:not([data-franja]) ul {
     grid-template-columns: repeat(auto-fit, minmax(0, 184px));
@@ -2732,9 +2936,41 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     font-size: 29px;
   }
 }
+/* Antes que partir la barra, de quien atiende quedan sus iniciales. */
+@media (min-width: 861px) and (max-width: 1095px) {
+  .barra-demo ~ .barra-fin:has(.boton ~ .boton ~ .boton) .barra-quien > :is(b, span) {
+    display: none;
+  }
+}
+@media (min-width: 861px) and (max-width: 984px) {
+  .barra-demo ~ .barra-fin .barra-quien > :is(b, span) {
+    display: none;
+  }
+  .barra-demo ~ .barra-fin > .boton {
+    padding-inline: 10px;
+  }
+  /* Con el aviso y el botón de Administrar, queda solo el logo. */
+  .barra:has(.barra-demo ~ .barra-fin > .boton ~ .boton ~ .boton) > :first-child > span {
+    display: none;
+  }
+}
+@media (min-width: 861px) and (max-width: 950px) {
+  .barra {
+    column-gap: 12px;
+  }
+  .barra .turno button {
+    padding-inline: 12px;
+  }
+}
+@media (min-width: 861px) and (max-width: 912px) {
+  .barra-quien > :is(b, span) {
+    display: none;
+  }
+}
 @media (max-width: 860px) {
-  .barra-demo {
-    max-width: none;
+  .barra,
+  .barra-fin {
+    flex-wrap: wrap;
   }
   .turno {
     order: 3;
@@ -2742,9 +2978,17 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     grid-template-columns: 1fr 1fr;
     width: 100%;
   }
+  /* Con una sola fila los tres botones caben al lado del logo. */
+  .barra > span:first-child > span {
+    display: none;
+  }
   .acceso,
   .revision {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Una entrada con poco texto no se separa de la pared. */
+  .acceso {
+    grid-template-rows: auto 1fr;
   }
   .acceso-pared {
     position: relative;
@@ -2753,6 +2997,21 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
   }
   .acceso-quien {
     --d: 150px;
+  }
+  /* Con campos por llenar, la pared les deja más lugar. */
+  .acceso:has(form) .acceso-pared {
+    height: 176px;
+  }
+  .acceso:has(form) .acceso-quien {
+    --d: 112px;
+  }
+  .acceso-caja {
+    align-self: start;
+    width: 100%;
+  }
+  .acceso-caja .boton-grande {
+    justify-self: stretch;
+    width: 100%;
   }
   .acceso-placa {
     display: none;
@@ -2804,6 +3063,44 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
     max-width: calc(100% - 28px);
     margin-inline: auto;
   }
+  /* Un aviso se lee entero: la ventana se ensancha y, si hace falta, crece. */
+  .cliente:has(.cortina) {
+    display: grid;
+    width: min(100vw - 28px, 440px);
+    height: auto;
+    min-height: var(--alto);
+  }
+  .cliente:has(.cortina) > video {
+    position: absolute;
+    inset: 0;
+  }
+  .cortina {
+    position: relative;
+    gap: 10px;
+    padding: 20px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .cortina h2 {
+    font-size: 23px;
+  }
+  /* Los hilos quedan debajo de la última línea, no encima. */
+  .cortina-privada {
+    padding-bottom: 60px;
+  }
+  .cortina-privada .hilos {
+    bottom: -7%;
+    height: 24%;
+  }
+  .cortina-escudo {
+    width: 60px;
+    height: 60px;
+    margin-bottom: 0;
+  }
+  .cortina-escudo svg {
+    width: 34px;
+    height: 34px;
+  }
   .apuntador {
     grid-template-rows: none;
   }
@@ -2821,20 +3118,53 @@ body:has(.cobro-cuerpo > .problema) .mensaje-red {
   .cajon-caja {
     padding-inline: 18px;
   }
-  /* Las cinco caben en un teléfono, aun con la cuenta de pendientes. */
-  .pestanas {
-    gap: 2px;
+  .cajon-caja > header {
+    margin-inline: -18px;
+    padding-inline: 18px 8px;
   }
+  .grupo > ul,
+  ul.grupo:not(:empty) {
+    padding-inline: 18px;
+  }
+  .grupo .renglon {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  .renglon > .boton {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .renglon > :is(.grupo-botones, .enlace-respuesta) {
+    grid-column: 1 / -1;
+  }
+  .renglon > .grupo-botones > .boton {
+    padding-inline: 12px;
+  }
+  .renglon > .grupo-botones > .boton,
+  .seguro > .boton {
+    flex: 1 1 auto;
+  }
+  .codigo,
+  .cajon-forma {
+    padding-inline: 22px;
+  }
+  /* Las cinco caben en un teléfono: la cuenta de pendientes va en la esquina y no ocupa lugar. */
   .pestanas button {
-    gap: 4px;
+    position: relative;
     padding-inline: 2px;
-    font-size: 15px;
+    font-size: clamp(13px, 3.85vw, 15px);
+  }
+  .pestanas .cuenta-n {
+    position: absolute;
+    top: -1px;
+    right: -5px;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: 5px;
+    font-size: 12px;
   }
   .codigo-n {
     font-size: 56px;
-  }
-  .codigo-clave {
-    font-size: 25px;
   }
   .mensajes {
     right: 16px;

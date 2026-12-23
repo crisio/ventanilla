@@ -1,4 +1,4 @@
-/* Entrar con enlace y recordar el equipo. Colores y botones vienen de base.css y asesor.css. */
+/* Entrar con enlace, recordar el equipo y salir. Colores y botones vienen de base.css y asesor.css. */
 .enlace-botones {
   display: flex;
   flex-wrap: wrap;
@@ -9,82 +9,295 @@
   display: flex;
   gap: 6px;
   align-items: center;
+  font-weight: 500;
 }
-/* «Esta cuenta está en una llamada en otro equipo» va centrada. */
-.reemplazo .enlace-botones {
-  justify-content: center;
+/* Seguir como estaba o entrar con el enlace: del mismo ancho, una debajo de la otra. */
+.enlace-escoja {
+  display: grid;
+  justify-content: start;
 }
-/* Vacíos no ocupan un renglón, pero siguen ahí para que el lector de pantalla los anuncie. */
-.enlace-respuesta:not(:has(p)),
-.acceso-caja > [role='alert']:empty {
-  position: absolute;
+.enlace-escoja .boton {
+  justify-self: stretch;
 }
-.enlace-texto {
-  width: 100%;
-  padding: 14px 16px;
-  border-radius: var(--r2);
-  background: var(--marino);
-  font-size: 17px;
+/* Lo que casi nadie necesita va aparte del botón principal. */
+.enlace-aparte {
+  display: grid;
+  gap: 14px;
+  padding: 20px 24px 22px;
+  border-radius: var(--r3);
+  background: var(--fondo);
+  color: var(--tinta-2);
+  text-wrap: pretty;
 }
-
 .enlace-a-mano {
+  padding: 10px 14px;
+  border-radius: var(--r1);
+  background: var(--blanco);
+  color: var(--tinta);
+  font-size: 15px;
   overflow-wrap: anywhere;
   user-select: all;
 }
-/* En la fila de una persona, debajo de sus botones. */
-.grupo li > .enlace-respuesta {
-  flex: 1 1 100%;
+/* Vacíos no ocupan un renglón, pero siguen ahí para que el lector de pantalla los anuncie. */
+.enlace-respuesta:not(:has(p)),
+.acceso-caja [role='alert']:empty {
+  position: absolute;
 }
 
 /* La casilla se toca en todo el renglón, no solo en el cuadrito. */
 .casilla {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: flex-start;
   min-height: 44px;
   cursor: pointer;
 }
 .casilla input {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin: 0;
-  accent-color: var(--azul);
+  border: 2px solid var(--borde);
+  border-radius: 9px;
+  background: var(--blanco) center / 0 no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.500 4.500 4.500L19 7.500'/%3E%3C/svg%3E");
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.16s, border-color 0.16s, background-size 0.2s var(--suave);
+}
+.casilla:hover input {
+  border-color: var(--marino);
+}
+.casilla input:checked {
+  border-color: var(--azul);
+  background-color: var(--azul);
+  background-size: 22px;
 }
 .casilla > span {
   display: grid;
 }
 .casilla b {
+  color: var(--marino);
   font-weight: 600;
 }
 .seguro .casilla {
   flex: 1 1 100%;
+  margin-block: 4px;
 }
 
+/* ───────── la persona está en otro equipo ───────── */
+.reemplazo {
+  display: grid;
+  grid-template-rows: minmax(min-content, 46dvh) 1fr;
+  min-height: 100dvh;
+  background: var(--blanco);
+}
+/* Los dos equipos, parados en el hilo que los conecta, como los tótems de la sala. */
+.lugares {
+  --w: min(38vw, 40dvh, 330px);
+  --letrero: 54px;
+  position: relative;
+  display: flex;
+  gap: clamp(10px, 7vw, 120px);
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  padding: 92px 16px 0;
+  background:
+    linear-gradient(var(--azul) 0 0) 0 calc(100% - var(--letrero)) / 100% 4px no-repeat,
+    linear-gradient(180deg, var(--blanco), var(--azul-claro)) top / 100% calc(100% - var(--letrero)) no-repeat;
+}
+.lugares > .hilos {
+  height: calc(100% - var(--letrero));
+}
+.lugares > span {
+  position: absolute;
+  top: 34px;
+  left: clamp(24px, 4.4vw, 76px);
+}
+.lugar {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: calc(var(--w) * 1.18);
+}
+.lugar-pantalla {
+  position: relative;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  width: var(--w);
+  aspect-ratio: 16 / 10;
+  border: calc(var(--w) * 0.028) solid var(--noche);
+  border-bottom-width: calc(var(--w) * 0.04);
+  border-radius: calc(var(--w) * 0.05) calc(var(--w) * 0.05) 0 0;
+  background: var(--fondo);
+}
+.lugar-otro .lugar-pantalla {
+  background: var(--real);
+}
+/* El teclado de la portátil. */
+.lugar::before {
+  content: '';
+  grid-row: 2;
+  width: 100%;
+  height: calc(var(--w) * 0.05);
+  border-radius: 3px 3px 14px 14px;
+  background: linear-gradient(#dbe4f6, #a9b8dc);
+}
+.lugar::after {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--letrero) - 10px);
+  width: 16px;
+  height: 16px;
+  border: 4px solid var(--azul);
+  border-radius: 50%;
+  background: var(--blanco);
+}
+.lugar-otro::after {
+  background: var(--amarillo);
+}
+.lugar b {
+  grid-row: 3;
+  height: var(--letrero);
+  padding-top: 17px;
+  color: var(--marino);
+  font-size: 18px;
+  line-height: 1.2;
+}
+.lugar .punto {
+  --d: calc(var(--w) * 0.31);
+  translate: -19% 0;
+}
+.lugar [data-ondas='apagadas'] .punto-cara {
+  display: grid;
+  place-items: center;
+  background: var(--blanco);
+  color: #8492ba;
+}
+.lugar i {
+  position: absolute;
+  bottom: 5%;
+  left: 4%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: var(--pastilla);
+  background: var(--verde);
+  color: var(--blanco);
+  font-size: clamp(12px, calc(var(--w) * 0.048), 15px);
+  font-style: normal;
+  font-weight: 600;
+}
+.reemplazo-texto {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  justify-items: center;
+  padding: clamp(18px, 4dvh, 44px) 24px 40px;
+  font-size: 19px;
+  text-align: center;
+}
+.reemplazo h1 {
+  font-size: clamp(30px, min(4vw, 6.4dvh), 52px);
+}
+.reemplazo-texto > p {
+  max-width: 56ch;
+  color: var(--tinta-2);
+  text-wrap: balance;
+}
+.reemplazo-texto > [role='status'] {
+  min-height: 1.5em;
+  color: var(--marino);
+  font-weight: 600;
+}
+.reemplazo-texto .enlace-botones {
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* ───────── salir ───────── */
 .despedida {
-  width: min(480px, calc(100vw - 32px));
+  width: min(500px, calc(100vw - 32px));
   padding: 0;
   border: 0;
   border-radius: var(--r3);
   background: var(--blanco);
   color: var(--tinta);
-  box-shadow: 0 0 60px rgb(11 24 64 / 0.4);
+  box-shadow: 0 0 80px rgb(5 10 40 / 0.5);
+}
+.despedida[open] {
+  animation: aparece 0.3s var(--suave);
 }
 .despedida::backdrop {
-  background: rgb(11 24 64 / 0.55);
+  background: rgb(8 16 62 / 0.62);
 }
-.despedida > div {
+.despedida-pared {
+  position: relative;
   display: grid;
-  gap: 16px;
-  padding: 28px;
+  place-items: center;
+  overflow: hidden;
+  height: 176px;
+  padding-bottom: 22px;
+  background: var(--real);
+}
+.despedida-pared .punto {
+  --d: 84px;
+  translate: -19% 0;
+}
+.despedida-texto {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: 10px 32px 32px;
 }
 .despedida h2 {
-  font-size: 26px;
+  color: var(--marino);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.despedida .enlace-botones {
+  margin-top: 6px;
 }
 
-/* En el teléfono, una pantalla de entrada con poco texto no se separa de la fachada. */
+@media (min-width: 861px) {
+  /* Cada color del título en su renglón. */
+  .reemplazo .tono {
+    display: block;
+  }
+}
 @media (max-width: 860px) {
-  .acceso {
+  .reemplazo {
     grid-template-rows: auto 1fr;
+  }
+  .lugares {
+    padding-top: 118px;
+  }
+  .lugar b {
+    font-size: 16px;
+  }
+  .lugar i {
+    padding: 5px;
+  }
+  .lugar i > span {
+    display: none;
+  }
+  .reemplazo-texto {
+    padding-top: 26px;
+  }
+  .despedida-texto {
+    padding: 6px 22px 24px;
+  }
+  .despedida h2 {
+    font-size: 25px;
+  }
+  .enlace-escoja,
+  .despedida .enlace-botones,
+  .reemplazo-texto .enlace-botones {
+    display: grid;
+    justify-content: stretch;
+    width: 100%;
   }
 }

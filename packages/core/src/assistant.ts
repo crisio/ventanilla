@@ -80,6 +80,8 @@ export type AssistantEvent =
   | { type: 'pago'; payment: Payment }
   /** `lector`: no encendió. `por_confirmar`: hay un cobro anterior que el banco no ha aclarado. */
   | { type: 'pago_no_disponible'; why: 'lector' | 'por_confirmar' }
+  /** Otro tótem tiene un cobro de esa factura y su lector no ha confirmado cómo terminó. */
+  | { type: 'pago_en_otro_totem'; minutes: number }
   /** Demasiadas cuentas consultadas en este tótem en la última hora. */
   | { type: 'busqueda_bloqueada' }
   /** La base no contestó: no se sabe si el código existe. */
@@ -126,6 +128,8 @@ const OTHER: Choice = { id: 'otra_cuenta', label: 'Pagar otra cuenta', kind: 'se
 const YES = (label: string): Choice => ({ id: 'si', label, kind: 'primary' });
 const NO = (label: string): Choice => ({ id: 'no', label, kind: 'secondary' });
 const NONE: View = { kind: 'ninguna' };
+
+export const inMinutes = (n: number): string => (n === 1 ? 'un minuto' : `${toWords(n)} minutos`);
 
 type SayInput = Omit<Partial<Say>, 'text'> & { text: string; asks?: Asked | null | undefined };
 const TAPS = ['persona', 'pagar', 'sin_servicio', 'que_me_llamen', 'si', 'no', 'adios', 'detener', 'otra_cuenta'] as const;
@@ -417,6 +421,12 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         return done({ text: `${what}. No se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?`, mood: 'concerned', choices: retry, asks: 'pagar' });
       }
       if (p.uncertain) return unsure();
+      if (p.byHand) {
+        const known = 'Ya lo revisamos con el banco: no se le cobró nada.';
+        if (s.account?.code !== p.customerCode) return menu(`${known} ¿Le ayudo con algo más?`);
+        s.step = 'ofrecer_pago';
+        return done({ text: `${known} ¿Lo intentamos otra vez?`, mood: 'warm', choices: retry, asks: 'pagar' });
+      }
       if (p.state === 'vencido') {
         s.step = 'ofrecer_pago';
         return done({ text: 'Apagué el lector porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?', mood: 'warm', choices: retry, asks: 'pagar' });
@@ -438,6 +448,15 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
     case 'pago_no_disponible':
       if (ev.why === 'por_confirmar') return unsure();
       return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', { mood: 'concerned' });
+
+    case 'pago_en_otro_totem':
+      s.step = 'ofrecer_pago';
+      return done({
+        text: `Hay un cobro de esa factura en otra de nuestras pantallas, y su lector todavía no me confirma si cobró. Espere ${inMinutes(ev.minutes)} y lo intentamos otra vez; así no se le cobra dos veces.`,
+        mood: 'concerned',
+        choices: [YES('Intentar de nuevo'), NO('Ahora no'), ...help],
+        asks: 'pagar',
+      });
 
     case 'vuelve_de_llamada':
       if (ctx.charging !== undefined) {

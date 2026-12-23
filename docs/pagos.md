@@ -34,6 +34,7 @@ stateDiagram-v2
 ```
 
 - Un cobro a la vez por tótem, y un solo tótem a la vez por factura.
+- Apagado un cobro, otro tótem espera a que el primer lector confirme que no cobró: casi siempre uno o dos segundos, y dos minutos a lo más. A quien lo intente antes se le dice cuánto esperar (`cobro_en_otro_totem`). Mientras tanto, la consola dice *Apagando el lector*, no que no se cobró.
 - En `procesando` no se cancela: el banco ya puede haber cobrado.
 - Mientras hay un cobro en marcha la atención no se cierra, aunque el cliente se aleje o se corte la red, y la cámara deja de enviar video al asesor.
 - Un resultado repetido no cambia nada.
@@ -57,6 +58,8 @@ Un cobro va a revisión (`needs_review`) cuando:
 - llega la respuesta firmada del lector, aunque sea días después. Si nadie puso la tarjeta, o la orden nunca llegó al lector, el puente también lo firma y la factura se suelta sola al volver la conexión. La excepción es un puente recién instalado: con el cuaderno vacío no puede asegurar que el equipo anterior no haya cobrado, y espera a una persona;
 - alguien marca *No se cobró* en *Pendientes*, con el reporte del banco a la vista;
 - un **supervisor** marca *Sí se cobró*: la factura queda pagada y el servicio se reactiva.
+
+Si el cliente sigue frente al tótem, lo que se conteste en *Pendientes* sale enseguida en la pantalla y Lucía lo dice. Con otro cobro ya encendido en ese tótem, no lo interrumpe.
 
 Si aparece *El resultado del pinpad no trae una firma válida*, el secreto del puente no es el que tiene el servidor: el banco sí cobró, pero aquí no cuenta. Deje de cobrar en ese tótem, [ponga un secreto nuevo](../tools/pinpad-bridge/README.md#ponerlo-en-un-tótem) y busque ese cobro en el banco. Haga siempre un cobro de prueba después de cambiarlo.
 
