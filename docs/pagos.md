@@ -49,7 +49,7 @@ Un cobro va a revisión (`needs_review`) cuando:
 | Aprobado después de vencer o cancelarse | Confirmar en el reporte del banco. Si el cliente pagó otra vez, devolverle uno. |
 | Aprobado, pero alguna factura ya estaba pagada | Pago doble: devolver o dejar como saldo a favor. |
 | **Sin confirmar:** venció con la tarjeta puesta y nunca hubo respuesta | Buscarlo en el reporte del banco y contestar en *Pendientes*. Ver abajo. |
-| La base no contestó justo al aprobar | El cliente vio su aprobación; las facturas se marcan solas al volver la base. Comprobar que así fue. |
+| La base no contestó justo al aprobar | El cliente vio su aprobación; las facturas se marcan solas al volver la base, y mientras tanto no se pueden cobrar otra vez. Comprobar que así fue. |
 
 **Un cobro sin confirmar bloquea sus facturas.** Nadie sabe si el banco cobró, así que al cliente se le pide que no pague otra vez y ningún tótem puede volver a cobrarlas. Se libera de tres formas:
 

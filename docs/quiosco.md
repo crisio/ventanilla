@@ -125,7 +125,7 @@ Probado con Chrome 159 en Linux: todas quedan activas, la cámara, el micrófono
 - Pantalla y disco sin suspensión. La página pide mantener la pantalla encendida, pero el sistema puede ignorarla.
 - Actualizaciones de madrugada, con reinicio. Chrome debe seguir actualizándose: es la pared entre el tótem e internet.
 - Sin notificaciones, sin teclado en pantalla, sin gestos de borde.
-- Disco cifrado: la vinculación y `puente.json` están ahí. Si roban el equipo, borre el tótem en *Administrar*: queda fuera en el acto.
+- Disco cifrado: la vinculación y `puente.json` están ahí. Si roban el equipo, quite el tótem en *Administrar → Tótems*: queda fuera en el acto. Si le avisa que hay un cobro en curso, toque *Quitarlo de todos modos*.
 - Puertos USB que no se usen, tapados.
 
 ## Antes de abrir al público

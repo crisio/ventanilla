@@ -118,4 +118,6 @@ De noche es igual sin la columna del asesor: Lucía pide el código, dice cuánt
 | No carga el 3D | Un retrato fijo. La atención funciona igual. |
 | Se abre el mismo tótem dos veces | Gana el más nuevo; el anterior lo dice en pantalla. |
 
+Esos 15 segundos corren desde que el servidor nota el corte. Si alguien cierra o recarga la página, lo nota enseguida. Si se cae el internet o el asesor cierra la laptop, nadie avisa y se nota por el silencio: en una llamada, el cliente vuelve a la fila unos 50 segundos después del corte, un minuto a lo más. Mientras tanto ve "Conectando…" y puede terminar la llamada. Sin llamada se espera más.
+
 Los mensajes entre pantallas y hub están en `packages/core/src/protocol.ts`, y todo lo que llega por la red pasa por ese validador antes de usarse.

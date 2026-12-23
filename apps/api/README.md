@@ -21,7 +21,7 @@ npm run dev                                                # http://localhost:87
 
 ```bash
 npm run typecheck -w @ventanilla/api
-npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; la IA y TURN, imitados
+npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; la IA, TURN y el despliegue, imitados
 ```
 
 ## Dónde está cada cosa
@@ -35,6 +35,7 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/auth.ts`, `src/admin.ts` | Entradas, vinculación, asesores, pendientes, recibos |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
 | `src/config.ts` | Modelos, plazos y límites: lo que se ajusta sin tocar la lógica |
+| `src/company.ts` | Lee y revisa `COMPANY`. También la usa el despliegue. |
 | `scripts/desplegar.sh` | El despliegue completo. Se puede repetir sin riesgo. |
 
 Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas de la demostración.
@@ -50,9 +51,11 @@ Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas
 | `PAYMENTS_MODE` | variable | `simulado` acepta cobros sin firma. Cualquier otro valor exige la firma del puente. |
 | `COMPANY` | variable | Nombre, horario y conocimientos de Lucía, en JSON |
 
-Al desplegar desde GitHub, las variables del repositorio reemplazan a las de `wrangler.jsonc`. `ALLOWED_ORIGINS` siempre se reemplaza: si no la define, se usa la dirección donde se publica el sitio. `PAYMENTS_MODE` y `COMPANY`, solo si las define.
+**Lo que no se define al desplegar sigue como está publicado**, y el registro lo avisa. Así una instalación que ya exige firmas no vuelve a `simulado` por omisión. Para volver atrás hay que escribirlo: `PAYMENTS_MODE=simulado`, `COMPANY={}`. La primera vez valen las de `wrangler.jsonc`: cobros simulados y empresa de demostración.
 
-Una instalación que ya exige firmas **no vuelve a `simulado` por omisión**: si despliega sin `PAYMENTS_MODE`, se conserva el modo que está publicado y el registro lo avisa. Para volver a simular hay que escribir `PAYMENTS_MODE=simulado`.
+Desde GitHub se usan las variables del repositorio. Si no define `ALLOWED_ORIGINS`, va la dirección donde se publica el sitio.
+
+Una `COMPANY` mal escrita detiene el despliegue antes de tocar nada. Si está incompleta se publica, con un aviso: lo que falta sale de la empresa de demostración.
 
 Borrar un secreto de GitHub **no** lo borra del Worker. Para quitar el de instalación, desde esta carpeta: `npx wrangler secret delete SETUP_TOKEN`.
 
@@ -66,7 +69,9 @@ Un supervisor con sesión ve en `GET /api/estado` un `diagnostico` con lo que fa
 CLOUDFLARE_API_TOKEN=… ALLOWED_ORIGINS=https://su-usuario.github.io apps/api/scripts/desplegar.sh
 ```
 
-**No use `npx wrangler deploy`.** Publica lo que dice `wrangler.jsonc`: el sitio perdería la conexión, porque `ALLOWED_ORIGINS` apunta a `localhost`, y los cobros volverían a `simulado`. El script se encarga de las dos cosas. Mande también `COMPANY` si la tiene, o saldrá la empresa de demostración.
+`ALLOWED_ORIGINS` y `COMPANY` solo hacen falta la primera vez o para cambiarlas. Sin una dirección del sitio, ni aquí ni publicada, el script se detiene.
+
+**No use `npx wrangler deploy`.** Publica lo que dice `wrangler.jsonc`: el sitio perdería la conexión, porque `ALLOWED_ORIGINS` apunta a `localhost`, saldría la empresa de demostración y los cobros volverían a `simulado`.
 
 Si la cuenta nunca ha tenido un subdominio `workers.dev`, el script registra uno: desde GitHub, con el nombre del dueño del repositorio; a mano, con lo que diga `SUBDOMINIO`. Es de toda la cuenta y se cambia en el panel.
 
@@ -84,12 +89,12 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `POST /api/totems` `{name, place}` | supervisor | 201 `{kiosk, code, expiresAt}` |
 | `POST /api/totems/:id/codigo` | supervisor | `{code, expiresAt}` |
 | `POST /api/totems/:id/puente` | supervisor | `{secret}`, una sola vez; el anterior deja de valer |
-| `DELETE /api/totems/:id` | supervisor | `{ok}` y se corta la conexión |
+| `DELETE /api/totems/:id` | supervisor | `{ok}` y se corta la conexión. Con `?forzar=1`, aunque haya un cobro abierto. |
 | `POST /api/totems/vincular` `{code}` | equipo nuevo | `{token, kiosk}` |
 | `GET /api/asesores` | supervisor | `{asesores: [{id, user, name, title, role, createdAt}]}` |
 | `POST /api/asesores` `{user, name, title, role, key}` | supervisor | 201 `{operator}` |
 | `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión |
-| `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros}` |
+| `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros, total}`: hasta 200 de cada uno, los más viejos primero; `total` dice cuántos hay |
 | `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
 | `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos |
 | `GET /api/ws?ticket=…` | con boleto | WebSocket; los mensajes están en `packages/core/src/protocol.ts` |
@@ -99,13 +104,13 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 
 **La contraseña nunca llega.** `key` es `hex(PBKDF2-SHA256(contraseña, "ventanilla:v1:" + usuario, 600000, 256 bits))`, con el usuario en minúsculas. El servidor guarda solo un HMAC de esa clave.
 
-**Un código nuevo no desconecta al tótem.** El equipo anterior sigue atendiendo hasta que alguien usa el código; en ese momento pierde el acceso. Mientras hay un cobro abierto en un tótem, darlo de baja o cambiarle el código o el secreto responde 409 `cobro_en_curso`.
+**Un código nuevo no desconecta al tótem.** El equipo anterior sigue atendiendo hasta que alguien usa el código; en ese momento pierde el acceso. Mientras hay un cobro abierto en un tótem, darlo de baja o cambiarle el código o el secreto responde 409 `cobro_en_curso`. Si se lo robaron, la baja con `?forzar=1` no espera: si ya había una tarjeta puesta, ese cobro queda en *Pendientes*.
 
 **Cierres del WebSocket:**
 
 | Código | Qué pasó | Qué hace la pantalla |
 |---|---|---|
-| 4000 | Dejó de dar señales (50 s un tótem, 130 s un asesor) | Vuelve a conectarse |
+| 4000 | Dejó de dar señales: 35 s en una llamada; si no, 50 s un tótem y 130 s un asesor | Vuelve a conectarse |
 | 4001 | Se abrió en otra pantalla | Se detiene |
 | 4003 | Se le retiró el acceso o venció la sesión | Se detiene |
 
@@ -132,11 +137,11 @@ La tabla escapa las barras por ser Markdown; el texto lleva `|` sin nada antes.
 
 ## Cuando algo falla
 
-- **D1 no responde justo cuando el banco aprueba.** El cliente ve su pago aprobado, el cobro queda en *Pendientes* y la factura se marca sola cuando la base vuelve.
+- **D1 no responde justo cuando el banco aprueba.** El cliente ve su pago aprobado, el cobro queda en *Pendientes* y la factura se marca sola cuando la base vuelve. Mientras tanto nadie puede volver a cobrarla.
 - **El aprobado llega tarde**, con el cobro ya vencido. El dinero ya salió, así que se paga la factura y se reactiva, y queda en *Pendientes → Cobros* para que una persona lo compare con el banco.
 - **El banco nunca contesta**, con la tarjeta puesta. El cobro queda *sin confirmar* y esas facturas no se pueden cobrar otra vez hasta que alguien lo aclare. Ver [pagos](../../docs/pagos.md#cuando-el-banco-contesta-tarde).
 - **El mismo resultado llega varias veces.** Se aplica una.
-- **Se va la luz en una oficina.** A los 50 segundos el tótem se da por desconectado y tiene un margen para volver a su atención donde iba.
+- **Se va la luz en una oficina, o el asesor cierra la laptop.** Nadie avisa: se nota por el silencio, a los tiempos del código 4000. Se revisa cada 10 segundos en una llamada y cada 30 si no. De ahí corren 15 segundos para volver a donde iba.
 - **La IA falla o tarda.** La voz pasa al navegador y Lucía ofrece los botones. El modelo de lenguaje no puede encender el lector ni confirmar nada: eso lo decide el cliente con un toque o una frase que el núcleo reconoce por sí mismo.
 
 ## Límites
@@ -145,14 +150,14 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 
 | Qué | Cuánto |
 |---|---|
-| Contraseñas equivocadas | 5 en 15 minutos por usuario y dirección; 25 por usuario desde cualquier parte |
+| Contraseñas equivocadas | 5 en 15 minutos por usuario y dirección; 25 por usuario entre todas. Cada dirección suma como mucho 5 a esos 25. |
 | Sesión de asesor | 12 horas. No se corta a media llamada. |
 | Código de vinculación | 15 minutos, un uso |
 | Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |
 | Audio escuchado por tótem | 200 MB al día (unas 2 horas) |
 | Peticiones de voz | 30 por minuto y tótem, de cada tipo |
 
-Los de "por minuto" los lleva Cloudflare, son aproximados y se cuentan por ubicación. Los demás son exactos.
+Los de "por minuto" los lleva Cloudflare, son aproximados y se cuentan por ubicación. Los demás son exactos. En IPv6, todo el bloque de una conexión (/64) cuenta como una sola dirección.
 
 ## Cambiar las tablas
 

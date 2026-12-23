@@ -9,7 +9,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 | Video de la cámara, sin llamada | A ninguna parte. Un detector dentro del propio navegador dice si hay una cara y dónde. No reconoce a nadie. | No |
 | Video y audio de la llamada | Del tótem al asesor, cifrado entre los dos equipos. En redes cerradas pasa por un servidor de Cloudflare que lo retransmite sin poder abrirlo. | No. No hay función de grabar. |
 | Lo que el cliente le dice a Lucía | Solo la frase, de cuando empieza a hablar a cuando calla, a Cloudflare Workers AI para pasarla a texto. Lucía no escucha mientras habla. | El audio no. El texto vive mientras dura la atención, para que el asesor sepa de qué viene; al terminar se borra. |
-| Frases que las reglas no entienden | El texto, a un modelo de lenguaje en Workers AI, para clasificarlas. | No |
+| Frases que las reglas no entienden | El texto y las últimas 6 líneas de la conversación, a un modelo de lenguaje en Workers AI, para clasificarlas. En esas líneas se tapan los números de 4 cifras o más: código, teléfono y deuda. Sí pueden ir su primer nombre y los números dichos en palabras. | No |
 | Lo que Lucía contesta | El texto, a Workers AI para convertirlo en voz. | Las frases fijas, sí: quedan en caché hasta 30 días sin uso. Las que nombran al cliente, repiten su código o dicen lo que debe, **no se guardan**. |
 | Código, nombre, lugar, plan, teléfono, facturas | Base de datos (Cloudflare D1). El teléfono completo nunca sale de ahí: el asesor ve los últimos 4. | Sí, sin fecha de borrado |
 | Pagos | D1: monto, autorización, marca, últimos 4. Nunca la tarjeta. | Sí, sin fecha de borrado |

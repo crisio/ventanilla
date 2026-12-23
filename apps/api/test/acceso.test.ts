@@ -66,6 +66,31 @@ describe('sesión de asesores', () => {
     expect(await audits()).toContain('sesion.bloqueada');
   });
 
+  it('insistir desde pocos lugares no le cierra la puerta al asesor en todos los demás', async () => {
+    await newOperator(boss, 'constante');
+    // Dos direcciones porque el límite por minuto frena antes a una sola.
+    for (const ip of [newIp(), newIp()]) {
+      const codes: number[] = [];
+      for (let i = 0; i < 18; i++) codes.push((await api('/api/sesion', { ip, body: { user: 'constante', key: await key('mala') } })).status);
+      expect(codes.filter((c) => c === 401)).toHaveLength(5);
+    }
+    expect((await api('/api/sesion', { body: { user: 'constante', key: await key('constante') } })).status).toBe(200);
+  });
+
+  it('desde muchos lugares a la vez sí se cierra: 25 intentos por usuario', async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 27; i++) codes.push((await api('/api/sesion', { body: { user: 'repartido', key: await key('mala') } })).status);
+    expect(codes).toEqual([...Array<number>(25).fill(401), 429, 429]);
+  });
+
+  it('en IPv6, todo el bloque de una conexión cuenta como un solo lugar', async () => {
+    const from = async (ip: string) => (await api('/api/sesion', { ip, body: { user: 'seis', key: await key('mala') } })).status;
+    const codes: number[] = [];
+    for (const ip of ['2001:db8:0:7::1', '2001:db8:0:7:aaaa::2', '2001:db8::7:1:2:3:4', '2001:DB8:0:7:1:2:3:5', '2001:0db8:0000:0007::9', '2001:db8:0:7::a']) codes.push(await from(ip));
+    expect(codes).toEqual([401, 401, 401, 401, 401, 429]);
+    expect(await from('2001:db8:0:8::1')).toBe(401);
+  });
+
   it('intentos en paralelo no se saltan el límite', async () => {
     const ip = newIp();
     const k = await key('mala');
@@ -126,8 +151,16 @@ describe('permisos', () => {
     const d = await newOperator(boss, 'puntual');
     const s = await operatorScreen(d.token);
     await s.until('bienvenida');
+    // Un boleto pedido justo antes de salir tampoco sirve; el de su otra sesión, sí.
+    const kept = await ticketFor(d.token);
+    const other = await api<Login>('/api/sesion', { body: { user: 'puntual', key: await key('puntual') } });
+    const good = await ticketFor(other.data.token);
     await api('/api/sesion', { method: 'DELETE', token: d.token });
     expect((await s.untilClosed()).code).toBe(4003);
+    expect((await upgrade(kept)).status).toBe(401);
+    const r = await upgrade(good);
+    expect(r.status).toBe(101);
+    r.webSocket!.accept();
   });
 });
 

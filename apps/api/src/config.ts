@@ -1,4 +1,5 @@
-import { DEMO_COMPANY, type CompanyConfig, type Schedule } from '@ventanilla/core';
+import { DEMO_COMPANY, type CompanyConfig } from '@ventanilla/core';
+import { readCompany } from './company.ts';
 
 /** Todo lo que se ajusta sin tocar la lógica. */
 
@@ -68,50 +69,10 @@ export const allowedOrigins = (env: Env): string[] =>
 /** Solo "simulado" simula. Un valor mal escrito exige firma: es preferible no cobrar a aprobar de mentira. */
 export const isSimulated = (env: Env): boolean => env.PAYMENTS_MODE === 'simulado';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const text = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() !== '' && v.length <= max ? v.trim() : undefined);
-
-function schedule(v: unknown): Schedule | null {
-  if (!isObj(v) || typeof v.timeZone !== 'string' || !Array.isArray(v.days) || v.days.length !== 7) return null;
-  try {
-    new Intl.DateTimeFormat('es', { timeZone: v.timeZone });
-  } catch {
-    return null;
-  }
-  const minute = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 24 * 60;
-  const days: Schedule['days'] = [];
-  for (const d of v.days as unknown[]) {
-    if (d === null) days.push(null);
-    else if (isObj(d) && minute(d.open) && minute(d.close) && d.open < d.close) days.push({ open: d.open, close: d.close });
-    else return null;
-  }
-  return { timeZone: v.timeZone, days };
-}
-
 /** Empresa configurada en COMPANY (objeto o texto JSON). `problems` dice qué se ignoró, para el supervisor. */
 export function companyOf(env: Env): { company: CompanyConfig; problems: string[] } {
-  const problems: string[] = [];
-  let raw = env.COMPANY;
-  if (typeof raw === 'string' && raw.trim() !== '') {
-    try {
-      raw = JSON.parse(raw);
-    } catch {
-      problems.push('COMPANY no es JSON válido; se usan los datos de demostración.');
-    }
-  }
-  const o = isObj(raw) ? raw : {};
-  const pick = <T>(key: string, value: T | null | undefined, fallback: T): T => {
-    if (value !== null && value !== undefined) return value;
-    if (o[key] !== undefined) problems.push(`COMPANY.${key} no es válido; se usa el de demostración.`);
-    return fallback;
-  };
-  const company: CompanyConfig = {
-    name: pick('name', text(o.name, 60), DEMO_COMPANY.name),
-    assistantName: pick('assistantName', text(o.assistantName, 30), DEMO_COMPANY.assistantName),
-    schedule: pick('schedule', schedule(o.schedule), DEMO_COMPANY.schedule),
-    knowledge: pick('knowledge', text(o.knowledge, 8_000), DEMO_COMPANY.knowledge),
-  };
-  if (o.name === undefined && problems.length === 0) problems.push('Falta COMPANY: se usan el nombre, el horario y los planes de la empresa de demostración.');
-  return { company, problems };
+  const { given, wrong } = readCompany(env.COMPANY);
+  const problems = wrong.map((w) => (w === 'COMPANY' ? 'COMPANY no es JSON válido; se usan los datos de demostración.' : `${w} no es válido; se usa el de demostración.`));
+  if (given.name === undefined && problems.length === 0) problems.push('Falta COMPANY: se usan el nombre, el horario y los planes de la empresa de demostración.');
+  return { company: { ...DEMO_COMPANY, ...given }, problems };
 }

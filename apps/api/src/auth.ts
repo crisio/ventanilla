@@ -58,15 +58,18 @@ export function readOperator(f: Fields): NewOperator {
 /**
  * Cuenta el intento antes de revisar la clave: aunque lleguen cien a la vez, solo los
  * primeros se comprueban. Vale igual para usuarios que no existen, así no se delatan.
+ * `place`: solo se cuenta si ese lugar no está cerrado. Así, insistir desde un solo lugar no
+ * le cierra la puerta al asesor en todos los demás.
  */
-function countAttempt(db: D1Database, key: string, now: number): D1PreparedStatement {
+function countAttempt(db: D1Database, key: string, now: number, place = key): D1PreparedStatement {
   return db.prepare(
-    `INSERT INTO login_attempts (key, fails, first_at) VALUES (?1, 1, ?2)
+    `INSERT INTO login_attempts (key, fails, first_at)
+     SELECT ?1, 1, ?2 WHERE ?1 = ?3 OR (SELECT fails FROM login_attempts WHERE key = ?3) <= ${LOGIN.perPlace}
      ON CONFLICT (key) DO UPDATE SET
        fails = CASE WHEN first_at <= ?2 - ${LOGIN.windowMs} THEN 1 ELSE fails + 1 END,
        first_at = CASE WHEN first_at <= ?2 - ${LOGIN.windowMs} THEN ?2 ELSE first_at END
      RETURNING fails, first_at`,
-  ).bind(key, now);
+  ).bind(key, now, place);
 }
 interface Attempt { fails: number; first_at: number }
 
@@ -80,11 +83,11 @@ export async function login(env: Env, req: Request, f: Fields): Promise<Login> {
   ]);
   const [byPlace, byUser, found] = await env.DB.batch<unknown>([
     countAttempt(env.DB, placeKey, now),
-    countAttempt(env.DB, userKey, now),
+    countAttempt(env.DB, userKey, now, placeKey),
     env.DB.prepare('SELECT id, name, title, role, key_hash FROM operators WHERE user = ?1 AND disabled_at IS NULL').bind(user),
   ]);
   const place = byPlace?.results[0] as Attempt;
-  const anywhere = byUser?.results[0] as Attempt;
+  const anywhere = (byUser?.results[0] as Attempt | undefined) ?? { fails: 0, first_at: 0 };
   const row = found?.results[0] as (OperatorInfo & { role: Role; key_hash: string }) | undefined;
 
   const until = Math.max(place.fails > LOGIN.perPlace ? place.first_at : 0, anywhere.fails > LOGIN.perUser ? anywhere.first_at : 0);
