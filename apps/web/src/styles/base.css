@@ -7,6 +7,8 @@
 /* La marca de ASI Network, tomada de asi.hn. Cómo se usa: docs/marca.md. */
 :root {
   color-scheme: light;
+  /* Que el modo oscuro del navegador no le cambie los colores a la marca. */
+  color-scheme: only light;
 
   --marino: #0b1b5e;
   --noche: #0a1444;

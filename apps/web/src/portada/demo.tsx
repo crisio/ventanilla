@@ -93,11 +93,11 @@ function closeSoundNote(): void {
 /** «L 999.99» no se parte entre dos renglones. */
 const whole = (text: string): string => text.replace(/\bL (?=\d)/g, 'L\u00a0');
 const PLACE = { totem: 'En el tótem', asesor: 'En la consola' } as const;
-const GO = { totem: 'Ir al tótem', asesor: 'Ir a la consola' } as const;
+const SIDE = { totem: 'Tótem', asesor: 'Consola' } as const;
 
 /**
- * En un teléfono el tótem es más alto que lo que deja ver el navegador, y sus botones
- * están abajo. Con cada paso, y al volver a esta pestaña, la página baja hasta ellos.
+ * En un teléfono acostado el tótem es más alto que la pantalla, y sus botones están abajo.
+ * Con cada paso, y al volver a este lado, la página baja hasta ellos.
  */
 effect(() => {
   if (tab.value !== 'totem' || at.value === 0) return;
@@ -126,8 +126,18 @@ function Demo() {
   );
 }
 
+const DayNight = () => (
+  <div class="hora" data-sigue={at.value === null} role="group" aria-label="Hora de la demostración">
+    <button type="button" aria-pressed={mode === 'dia'} onClick={() => mode !== 'dia' && restart('dia')}><Sun size={20} /><span><i>Es de </i><u>día</u></span></button>
+    <button type="button" aria-pressed={mode === 'noche'} onClick={() => mode !== 'noche' && restart('noche')}><Moon size={20} /><span><i>Es de </i><u>noche</u></span></button>
+  </div>
+);
+const Again = () => <button type="button" class="b b-nuevo" onClick={() => restart(mode)}><Refresh size={20} /><span>Empezar de nuevo</span></button>;
+
+/** En un teléfono es el pie del tótem: el logo, el paso al otro lado y el guion. */
 function Bar() {
   const s = step.value;
+  const other = tab.value === 'totem' ? 'asesor' : 'totem';
   const n = at.value;
   const { notice } = track.value;
   return (
@@ -140,15 +150,16 @@ function Bar() {
           ? <p class="paso-ayuda paso-ojo"><Alert size={20} />{notice}</p>
           : <p class="paso-ayuda">{(s && whole(s.hint)) ?? (mode === 'dia' ? 'Ahora véala de noche, con Lucía sola.' : 'Ahora véala de día, con una persona.')}</p>}
       </div>
-      {s && s.where !== tab.value && layout.value === 'juntos' && <button type="button" class="b b-ir" onClick={() => (tab.value = s.where)}>{GO[s.where]}</button>}
-      <div class="hora" data-sigue={n === null} role="group" aria-label="Hora de la demostración">
-        <button type="button" aria-pressed={mode === 'dia'} onClick={() => mode !== 'dia' && restart('dia')}><Sun size={20} /><span><i>Es de </i><u>día</u></span></button>
-        <button type="button" aria-pressed={mode === 'noche'} onClick={() => mode !== 'noche' && restart('noche')}><Moon size={20} /><span><i>Es de </i><u>noche</u></span></button>
-      </div>
+      {layout.value === 'juntos' && (
+        <button type="button" class="b b-ir" data-sigue={s?.where !== other ? undefined : s.id === 'disponible' ? 'luego' : 'ya'} onClick={() => (tab.value = other)}>
+          {s?.id === 'contesta' && other === 'asesor' ? 'Contestar' : SIDE[other]}{s?.where === other && <span class="oculto">, el paso que sigue es ahí</span>}
+        </button>
+      )}
+      <DayNight />
       {layout.value === 'juntos' && (
         <button type="button" class="b b-guion" aria-expanded={panel.value} aria-controls={panel.value ? 'guion' : undefined} onClick={togglePanel}><span>Guion<i> y códigos</i></span></button>
       )}
-      <button type="button" class="b b-nuevo" onClick={() => restart(mode)}><Refresh size={20} /><span>Empezar de nuevo</span></button>
+      <Again />
       <ol class="avance" aria-hidden="true">
         {steps.map((x, i) => <li key={x.id} class={n === null || i < n ? 'hecho' : i === n ? 'ahora' : ''} />)}
       </ol>
@@ -164,7 +175,7 @@ function Stage() {
       <div class="pestanas" role="tablist" aria-label="Pantalla que se ve">
         {(['totem', 'asesor'] as const).map((w) => (
           <button key={w} type="button" role="tab" id={`tab-${w}`} aria-controls={`lado-${w}`} aria-selected={tab.value === w} onClick={() => (tab.value = w)}>
-            {w === 'totem' ? 'Tótem' : 'Consola'}{s?.where === w && tab.value !== w && <span class="aqui">Sigue aquí</span>}
+            {SIDE[w]}{s?.where === w && tab.value !== w && <span class="aqui">Sigue aquí</span>}
           </button>
         ))}
       </div>
@@ -349,6 +360,8 @@ function Panel() {
         ))}
         <button ref={close} type="button" class="cerrar" aria-label="Cerrar el guion" onClick={() => (panel.value = false)}><X /></button>
       </div>
+      {/* En un teléfono no caben en la barra. */}
+      <div class="mando"><DayNight /><Again /></div>
       <div class="guion-hoja" key={sheet.value}>
         {sheet.value === 'guion' && <Script />}
         {sheet.value === 'codigos' && <Codes />}

@@ -80,7 +80,8 @@ const dial = async (p, digits) => {
 /** Un botón cortado abajo no se puede tocar: la pantalla no se desliza. Y Lucía tiene que verse con todo y barbilla. */
 const fits = async (p, what) => {
   const was = p.viewportSize();
-  for (const [width, height] of [[768, 1366], [1080, 1920], [540, 960]]) {
+  // Las dos últimas son lo que queda de un iPhone y de uno chico con las barras de Safari, dentro del marco de la demo.
+  for (const [width, height] of [[768, 1366], [1080, 1920], [540, 960], [367, 563], [332, 484]]) {
     await p.setViewportSize({ width, height });
     const bad = await p.evaluate(async () => {
       const counter = document.querySelector('.mostrador');
@@ -88,7 +89,7 @@ const fits = async (p, what) => {
       await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       const top = counter.getBoundingClientRect().top;
       const cut = [...counter.querySelectorAll('.opcion, .teclas button, .enlace')]
-        .filter((b) => { const r = b.getBoundingClientRect(); return r.top < top || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth; })
+        .filter((b) => { const r = b.getBoundingClientRect(); return r.top < top - 1 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth; })
         .map((b) => b.textContent || b.className);
       return top < innerHeight * 0.255 ? [...cut, 'el mostrador le tapa la cara a Lucía'] : cut;
     });

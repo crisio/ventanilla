@@ -13,7 +13,7 @@ npm run dev
 
 Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su navegador, sin servidor ni cuentas. Permita la cámara y el micrófono. Pruebe con el código **1002**: don Ramón, suspendido por una factura de L 999.99.
 
-También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador.
+También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` convierte el teléfono en el tótem: abajo se pasa a la consola.
 
 ## Qué es real y qué es simulado
 

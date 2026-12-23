@@ -32,6 +32,8 @@ body {
   /* La espera se compone en 100 unidades de ancho; en una pantalla menos alta se achica entera y se centra. */
   --u: min(1cqw, var(--alto) * 0.005625);
   --orilla: calc((100cqw - 100 * var(--u)) / 2);
+  /* La hoja hace lo mismo: si la pantalla es menos alta que un tótem, todo va un poco más chico y sigue cabiendo entero. */
+  --w: max(min(1cqw, var(--alto) * 0.00602), 0.8cqw);
   /* El punto de la i: dónde está el círculo de quien atiende. */
   --px: calc(var(--orilla) + 41.5 * var(--u));
   --py: calc(var(--cinta) + var(--alto) * 0.462);
@@ -39,8 +41,8 @@ body {
   /* Las esquinas de la hoja: 28 px en un tótem de 540 de ancho. */
   --esquina: 5.2cqw;
   --borde: 0.42cqw solid var(--marino);
-  /* Lo menos que mide de alto lo que se toca, también en un teléfono. */
-  --dedo: 44px;
+  /* Lo menos que mide de alto lo que se toca, también en un teléfono; en uno muy bajito cede un poco para que quepa todo. */
+  --dedo: min(44px, var(--alto) * 0.0865);
 }
 /* Más angosto solo queda en la demostración, en una computadora: ahí se usa el ratón. */
 @media (max-width: 319px) {
@@ -577,16 +579,16 @@ body {
   inset-inline: 0;
   bottom: 0;
   max-height: 74cqh;
-  padding: 5cqw 6cqw max(5.5cqw, env(safe-area-inset-bottom));
+  padding: calc(5 * var(--w)) calc(6 * var(--w)) max(5.5 * var(--w), env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 4cqw;
+  gap: calc(4 * var(--w));
   background: #fff;
   color: var(--marino);
   /* La raya amarilla se afila en las esquinas, como en las tarjetas de «Paga tu factura». */
-  border-top: 1.1cqw solid var(--amarillo);
+  border-top: calc(1.1 * var(--w)) solid var(--amarillo);
   border-radius: var(--esquina) var(--esquina) 0 0;
-  box-shadow: 0 -2cqw 8cqw rgb(4 9 36 / 0.3);
+  box-shadow: 0 calc(-2 * var(--w)) calc(8 * var(--w)) rgb(4 9 36 / 0.3);
   animation: subir 700ms 350ms var(--suave) backwards;
 }
 @keyframes subir {
@@ -596,15 +598,15 @@ body {
 }
 .mostrador :focus-visible,
 .ficha :focus-visible {
-  outline: 0.8cqw solid var(--foco, var(--azul));
-  outline-offset: 0.6cqw;
+  outline: calc(0.8 * var(--w)) solid var(--foco, var(--azul));
+  outline-offset: calc(0.6 * var(--w));
 }
 .dialogo {
   display: grid;
-  gap: 1.6cqw;
+  gap: calc(1.6 * var(--w));
 }
 .subtitulo {
-  font-size: 5.6cqw;
+  font-size: calc(5.6 * var(--w));
   font-weight: 600;
   line-height: 1.26;
   letter-spacing: -0.015em;
@@ -612,7 +614,7 @@ body {
   text-wrap: pretty;
 }
 .subtitulo[data-largo='true'] {
-  font-size: 4.8cqw;
+  font-size: calc(4.8 * var(--w));
 }
 .subtitulo span {
   white-space: nowrap;
@@ -624,9 +626,9 @@ body {
 .oido {
   display: flex;
   align-items: center;
-  gap: 2.4cqw;
-  min-height: 9cqw;
-  font-size: 3.7cqw;
+  gap: calc(2.4 * var(--w));
+  min-height: calc(9 * var(--w));
+  font-size: calc(3.7 * var(--w));
   font-weight: 600;
   color: var(--azul);
 }
@@ -638,9 +640,9 @@ body {
 }
 /* La señal del logo dice quién habla: late con la voz de Lucía y crece con la de quien está enfrente. */
 .oido-senal {
-  width: 9cqw;
-  height: 9cqw;
-  padding-left: 1.7cqw;
+  width: calc(9 * var(--w));
+  height: calc(9 * var(--w));
+  padding-left: calc(1.7 * var(--w));
   flex: none;
   display: flex;
   align-items: center;
@@ -649,8 +651,8 @@ body {
   transition: background-color 250ms;
 }
 .oido-senal .pulso {
-  width: 3.3cqw;
-  height: 3.3cqw;
+  width: calc(3.3 * var(--w));
+  height: calc(3.3 * var(--w));
 }
 .oido .eco {
   display: none;
@@ -689,71 +691,71 @@ body {
 }
 
 .mostrador[data-vista='teclado'] {
-  gap: 2.8cqw;
-  padding-top: 3.4cqw;
+  gap: calc(2.8 * var(--w));
+  padding-top: calc(3.4 * var(--w));
 }
 [data-vista='teclado'] .subtitulo,
 [data-vista='cuenta'] .subtitulo,
 [data-vista='cobro'] .subtitulo {
-  font-size: 4.5cqw;
+  font-size: calc(4.5 * var(--w));
 }
 [data-vista='cuenta'] .opcion:not(.primary) {
-  min-height: max(var(--dedo), 12.6cqw);
+  min-height: max(var(--dedo), 12.6 * var(--w));
 }
 [data-vista='teclado'] .opcion,
 [data-vista='cobro'] .opcion {
-  min-height: max(var(--dedo), 11.5cqw);
+  min-height: max(var(--dedo), 11.5 * var(--w));
 }
 .mostrador[data-vista='cobro'] {
-  gap: 3.2cqw;
-  padding-top: 4.4cqw;
+  gap: calc(3.2 * var(--w));
+  padding-top: calc(4.4 * var(--w));
 }
 [data-vista='cuenta'] .opcion.primary {
-  min-height: 16cqw;
+  min-height: calc(16 * var(--w));
 }
 .mostrador[data-vista='cuenta'] {
-  gap: 3cqw;
-  padding-block: 4cqw 4.6cqw;
+  gap: calc(3 * var(--w));
+  padding-block: calc(4 * var(--w)) calc(4.6 * var(--w));
 }
 /* En la fila se comparte el lugar con el turno: todo un poco más junto. */
 .mostrador[data-fila='true'] {
-  gap: 3cqw;
+  gap: calc(3 * var(--w));
 }
 [data-vista='cuenta'] .subtitulo[data-largo='true'] {
-  font-size: 4.4cqw;
+  font-size: calc(4.4 * var(--w));
 }
 [data-fila='true'][data-vista='cuenta'] .subtitulo {
-  font-size: 4.05cqw;
+  font-size: calc(4.05 * var(--w));
 }
 [data-fila='true'][data-vista='cuenta'] .opcion.primary {
-  min-height: 15cqw;
+  min-height: calc(15 * var(--w));
 }
 /* Con una frase larga arriba, el último botón tiene que seguir despegado del borde. */
 .mostrador[data-vista='teclado']:has(.subtitulo[data-largo='true']) {
-  gap: 2.5cqw;
-  padding-top: 3cqw;
+  gap: calc(2.5 * var(--w));
+  padding-top: calc(3 * var(--w));
 }
 [data-vista='teclado'] .subtitulo[data-largo='true'] {
-  font-size: 4.15cqw;
+  font-size: calc(4.15 * var(--w));
   line-height: 1.24;
 }
 
 .opciones {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2.8cqw;
+  gap: calc(2.8 * var(--w));
   flex: none;
 }
 .opcion {
-  min-height: 14.5cqw;
-  padding: 1.4cqw 3.4cqw;
+  min-height: calc(14.5 * var(--w));
+  padding: calc(1.4 * var(--w)) calc(3.4 * var(--w));
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1.8cqw;
+  gap: calc(1.8 * var(--w));
   border: var(--borde);
-  border-radius: 7.6cqw;
-  font-size: 4.4cqw;
+  border-radius: calc(7.6 * var(--w));
+  font-size: calc(4.4 * var(--w));
   font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.012em;
@@ -773,18 +775,18 @@ body {
 }
 .opcion.primary {
   grid-column: 1/-1;
-  min-height: 17cqw;
+  min-height: calc(17 * var(--w));
   border: 0;
   border-radius: var(--pastilla);
-  font-size: 6.2cqw;
+  font-size: calc(6.2 * var(--w));
   font-weight: 700;
   letter-spacing: -0.02em;
   background: var(--boton);
   color: var(--marino);
-  box-shadow: 0 1.4cqw 4cqw rgb(255 184 0 / 0.42);
+  box-shadow: 0 calc(1.4 * var(--w)) calc(4 * var(--w)) rgb(255 184 0 / 0.42);
 }
 .opcion.person {
-  padding-inline: 2.6cqw 2cqw;
+  padding-inline: calc(2.6 * var(--w)) calc(2 * var(--w));
   background: var(--marino);
   color: #fff;
   text-align: left;
@@ -793,7 +795,7 @@ body {
   color: var(--amarillo);
 }
 .opcion small {
-  font-size: 3.6cqw;
+  font-size: calc(3.6 * var(--w));
   font-weight: 600;
   color: var(--tinta-2);
 }
@@ -802,11 +804,11 @@ body {
 }
 .enlace {
   min-height: var(--dedo);
-  margin-inline: -2.4cqw;
+  margin-inline: calc(-2.4 * var(--w));
   background: none;
   border: 0;
-  border-radius: 3cqw;
-  padding: 2cqw 2.4cqw;
+  border-radius: calc(3 * var(--w));
+  padding: calc(2 * var(--w)) calc(2.4 * var(--w));
   font-weight: 600;
   color: var(--azul);
   text-decoration: underline;
@@ -815,7 +817,7 @@ body {
 }
 /* La raya del foco va dentro de lo que se toca: por fuera roza la letra de al lado. */
 .enlace:focus-visible {
-  outline-offset: -0.8cqw;
+  outline-offset: calc(-0.8 * var(--w));
 }
 
 .buscando {
@@ -824,9 +826,9 @@ body {
   place-items: center;
 }
 .buscando .pulso {
-  width: 17cqw;
-  height: 17cqw;
-  translate: -7cqw 0;
+  width: calc(17 * var(--w));
+  height: calc(17 * var(--w));
+  translate: calc(-7 * var(--w)) 0;
 }
 .buscando circle {
   fill: var(--marino);
@@ -838,55 +840,55 @@ body {
 /* ───── teclado ───── */
 .teclado {
   display: grid;
-  gap: 3cqw;
+  gap: calc(3 * var(--w));
 }
 .visor {
   display: flex;
   justify-content: center;
-  gap: 2.6cqw;
+  gap: calc(2.6 * var(--w));
 }
 .visor b {
-  width: 14cqw;
-  height: 13.5cqw;
+  width: calc(14 * var(--w));
+  height: calc(13.5 * var(--w));
   display: grid;
   place-items: center;
-  border-radius: 3cqw;
+  border-radius: calc(3 * var(--w));
   background: var(--fondo);
-  box-shadow: inset 0 0 0 0.35cqw #7685b3;
-  font: 700 8.8cqw/1 var(--letra);
+  box-shadow: inset 0 0 0 calc(0.35 * var(--w)) #7685b3;
+  font: 700 calc(8.8 * var(--w))/1 var(--letra);
   font-variant-numeric: tabular-nums;
 }
 .visor b[data-lleno='true'] {
   background: #fff;
-  box-shadow: inset 0 0 0 0.5cqw var(--marino);
+  box-shadow: inset 0 0 0 calc(0.5 * var(--w)) var(--marino);
 }
 .visor b[data-turno='true'] {
   background: #fff;
-  box-shadow: inset 0 0 0 0.8cqw var(--azul), 0 0 0 1.2cqw var(--azul-claro);
+  box-shadow: inset 0 0 0 calc(0.8 * var(--w)) var(--azul), 0 0 0 calc(1.2 * var(--w)) var(--azul-claro);
 }
 [data-que='telefono'] .visor {
-  gap: 1.2cqw;
+  gap: calc(1.2 * var(--w));
 }
 [data-que='telefono'] .visor b {
-  width: 9.6cqw;
-  height: 13cqw;
-  border-radius: 2.4cqw;
-  font-size: 7.2cqw;
+  width: calc(9.6 * var(--w));
+  height: calc(13 * var(--w));
+  border-radius: calc(2.4 * var(--w));
+  font-size: calc(7.2 * var(--w));
 }
 [data-que='telefono'] .visor b:nth-child(4) {
-  margin-right: 3cqw;
+  margin-right: calc(3 * var(--w));
 }
 .teclas {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1.8cqw 2.2cqw;
+  gap: calc(1.8 * var(--w)) calc(2.2 * var(--w));
 }
 .teclas button {
-  height: max(var(--dedo), 12cqw);
-  border: 0.35cqw solid #7685b3;
-  border-radius: 6cqw;
+  height: max(var(--dedo), 12 * var(--w));
+  border: calc(0.35 * var(--w)) solid #7685b3;
+  border-radius: calc(6 * var(--w));
   background: #fff;
-  font-size: 7cqw;
+  font-size: calc(7 * var(--w));
   font-weight: 600;
   line-height: 1;
   display: grid;
@@ -905,7 +907,7 @@ body {
 .teclas .listo {
   border: 0;
   background: var(--boton);
-  font-size: 5cqw;
+  font-size: calc(5 * var(--w));
   font-weight: 700;
 }
 .teclas .listo:disabled {
@@ -927,18 +929,18 @@ body {
   overflow: hidden;
   border-radius: var(--esquina);
   background: #fff;
-  box-shadow: 0 0 0 0.3cqw var(--linea), 0 1.2cqw 4cqw rgb(11 27 94 / 0.1);
+  box-shadow: 0 0 0 calc(0.3 * var(--w)) var(--linea), 0 calc(1.2 * var(--w)) calc(4 * var(--w)) rgb(11 27 94 / 0.1);
 }
 .cuenta-plan {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3cqw;
-  padding: 2.4cqw 3.4cqw 4cqw 4.4cqw;
+  gap: calc(3 * var(--w));
+  padding: calc(2.4 * var(--w)) calc(3.4 * var(--w)) calc(4 * var(--w)) calc(4.4 * var(--w));
   background: var(--real);
   color: var(--amarillo);
-  font-size: 3.6cqw;
+  font-size: calc(3.6 * var(--w));
   font-weight: 700;
   line-height: 1.15;
 }
@@ -946,15 +948,15 @@ body {
 .cuenta-plan::after {
   content: '';
   position: absolute;
-  inset: auto -4% -0.2cqw;
-  height: 2.2cqw;
+  inset: auto -4% calc(-0.2 * var(--w));
+  height: calc(2.2 * var(--w));
   border-radius: 50% 50% 0 0 / 100% 100% 0 0;
   background: #fff;
 }
 .cuenta-plan strong {
   display: block;
-  margin-top: 0.6cqw;
-  font-size: 6.6cqw;
+  margin-top: calc(0.6 * var(--w));
+  font-size: calc(6.6 * var(--w));
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -965,11 +967,11 @@ body {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2cqw;
-  padding: 1.6cqw 4cqw 1.6cqw 3cqw;
+  gap: calc(2 * var(--w));
+  padding: calc(1.6 * var(--w)) calc(4 * var(--w)) calc(1.6 * var(--w)) calc(3 * var(--w));
   border-radius: var(--pastilla);
   background: #fff;
-  font-size: 4cqw;
+  font-size: calc(4 * var(--w));
   font-weight: 700;
   line-height: 1.08;
   color: var(--rojo);
@@ -985,40 +987,40 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3cqw;
-  padding: 1cqw 4.4cqw 0;
-  font-size: 3.8cqw;
+  gap: calc(3 * var(--w));
+  padding: calc(1 * var(--w)) calc(4.4 * var(--w)) 0;
+  font-size: calc(3.8 * var(--w));
   line-height: 1.2;
 }
 .cuenta-quien:last-child {
-  padding-bottom: 2.6cqw;
+  padding-bottom: calc(2.6 * var(--w));
 }
 /* Se toca en una zona más grande que la letra. */
 .cuenta-quien .enlace {
   flex: none;
-  margin-block: -2cqw;
-  padding-block: 3cqw;
-  font-size: 3.7cqw;
+  margin-block: calc(-2 * var(--w));
+  padding-block: calc(3 * var(--w));
+  font-size: calc(3.7 * var(--w));
 }
 .cuenta-quien .enlace:focus-visible {
   /* Más adentro: arriba la taparía la curva azul del plan. */
-  outline-offset: -1.9cqw;
+  outline-offset: calc(-1.9 * var(--w));
 }
 .cuenta ul {
-  padding: 1.8cqw 4.4cqw 3cqw;
+  padding: calc(1.8 * var(--w)) calc(4.4 * var(--w)) calc(3 * var(--w));
 }
 .cuenta li {
   display: flex;
   justify-content: space-between;
-  gap: 3cqw;
-  padding-top: 1.5cqw;
-  font-size: 4.4cqw;
+  gap: calc(3 * var(--w));
+  padding-top: calc(1.5 * var(--w));
+  font-size: calc(4.4 * var(--w));
   font-weight: 600;
   line-height: 1.25;
 }
 .cuenta li + li {
-  margin-top: 1.5cqw;
-  border-top: 0.25cqw solid var(--linea);
+  margin-top: calc(1.5 * var(--w));
+  border-top: calc(0.25 * var(--w)) solid var(--linea);
 }
 .cuenta .cifra {
   white-space: nowrap;
@@ -1035,13 +1037,13 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 3.4cqw;
-  margin: -5cqw -6cqw 0;
-  padding: 4cqw 6cqw 8.6cqw;
-  border-radius: var(--esquina) var(--esquina) 0 0 / 4.1cqw 4.1cqw 0 0;
+  gap: calc(3.4 * var(--w));
+  margin: calc(-5 * var(--w)) calc(-6 * var(--w)) 0;
+  padding: calc(4 * var(--w)) calc(6 * var(--w)) calc(8.6 * var(--w));
+  border-radius: var(--esquina) var(--esquina) 0 0 / calc(4.1 * var(--w)) calc(4.1 * var(--w)) 0 0;
   background: var(--marino);
   color: #fff;
-  font-size: 3.7cqw;
+  font-size: calc(3.7 * var(--w));
   line-height: 1.3;
   /* Sobre marino, el azul del foco no se ve. */
   --foco: var(--amarillo);
@@ -1049,14 +1051,14 @@ body {
 .fila::after {
   content: '';
   position: absolute;
-  inset: auto 0 -0.1cqw;
+  inset: auto 0 calc(-0.1 * var(--w));
   height: var(--esquina);
   border-radius: var(--esquina) var(--esquina) 0 0;
   background: #fff;
 }
 .fila strong {
   display: block;
-  font-size: 4.6cqw;
+  font-size: calc(4.6 * var(--w));
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
@@ -1069,36 +1071,36 @@ body {
 }
 .fila .enlace {
   flex: none;
-  margin-block: -3cqw;
-  padding-block: 4cqw;
+  margin-block: calc(-3 * var(--w));
+  padding-block: calc(4 * var(--w));
   color: #fff;
 }
 .fila .enlace:focus-visible {
-  outline-offset: -1.6cqw;
+  outline-offset: calc(-1.6 * var(--w));
 }
 /* Con lugar de sobra, la salida va debajo y la letra crece. */
 .mostrador:not([data-vista='cuenta'], [data-vista='cobro'], [data-vista='teclado'], :has(.subtitulo[data-largo='true'])) .fila {
   flex-wrap: wrap;
-  gap: 0 3.4cqw;
+  gap: 0 calc(3.4 * var(--w));
   strong {
-    font-size: 5.4cqw;
+    font-size: calc(5.4 * var(--w));
   }
   p {
-    flex-basis: 60cqw;
+    flex-basis: calc(60 * var(--w));
   }
   .enlace {
-    margin: 0 0 -2cqw 12cqw;
-    padding-block: 2.6cqw;
+    margin: 0 0 calc(-2 * var(--w)) calc(12 * var(--w));
+    padding-block: calc(2.6 * var(--w));
   }
 }
 .fila + * {
   /* Sube sobre la orilla redonda de la hoja, que si no le tapa la punta. */
   position: relative;
-  margin-top: -2cqw;
+  margin-top: calc(-2 * var(--w));
 }
 .fila-pulso {
-  width: 11cqw;
-  height: 11cqw;
+  width: calc(11 * var(--w));
+  height: calc(11 * var(--w));
   flex: none;
   display: grid;
   place-items: center;
@@ -1113,7 +1115,7 @@ body {
   }
   70%,
   to {
-    box-shadow: 0 0 0 3cqw rgb(255 200 0 / 0);
+    box-shadow: 0 0 0 calc(3 * var(--w)) rgb(255 200 0 / 0);
   }
 }
 /* Con algo más en pantalla o una respuesta larga, como la lista de oficinas, del turno basta lo principal: si no, la hoja le tapa la boca a Lucía. */
@@ -1121,25 +1123,25 @@ body {
 [data-vista='cobro'] .fila,
 [data-vista='teclado'] .fila,
 .mostrador:has(.subtitulo[data-largo='true']) .fila {
-  padding-block: 1.8cqw 6.6cqw;
+  padding-block: calc(1.8 * var(--w)) calc(6.6 * var(--w));
 }
 [data-vista='teclado'] .fila {
-  margin-top: -3.4cqw;
+  margin-top: calc(-3.4 * var(--w));
 }
 [data-vista='teclado']:has(.subtitulo[data-largo='true']) .fila {
-  margin-top: -3cqw;
+  margin-top: calc(-3 * var(--w));
 }
 :is([data-vista='cuenta'], [data-vista='teclado']) .fila + * {
-  margin-top: -3.2cqw;
+  margin-top: calc(-3.2 * var(--w));
 }
 [data-vista='cuenta'] .fila {
-  margin-top: -4cqw;
+  margin-top: calc(-4 * var(--w));
 }
 [data-vista='cobro'] .fila {
-  margin-top: -4.4cqw;
+  margin-top: calc(-4.4 * var(--w));
 }
 :is([data-vista='cuenta'], [data-vista='cobro'], [data-vista='teclado'], :has(.subtitulo[data-largo='true'])) .fila strong {
-  font-size: 4.2cqw;
+  font-size: calc(4.2 * var(--w));
 }
 [data-vista='cuenta'] .fila small,
 [data-vista='cobro'] .fila small,
@@ -1151,33 +1153,33 @@ body {
 [data-vista='cobro'] .fila-pulso,
 [data-vista='teclado'] .fila-pulso,
 .mostrador:has(.subtitulo[data-largo='true']) .fila-pulso {
-  width: 8.6cqw;
-  height: 8.6cqw;
+  width: calc(8.6 * var(--w));
+  height: calc(8.6 * var(--w));
 }
 
 /* ───── llamada ───── */
 .llamada {
   display: flex;
   align-items: center;
-  gap: 3cqw;
+  gap: calc(3 * var(--w));
 }
 /* Quién le atiende, sobre su propia imagen. */
 .letrero {
   position: absolute;
-  left: 4cqw;
-  bottom: calc(100% + 4.4cqw);
-  max-width: 88cqw;
+  left: calc(4 * var(--w));
+  bottom: calc(100% + 4.4 * var(--w));
+  max-width: calc(88 * var(--w));
   display: flex;
   align-items: center;
-  gap: 8cqw;
-  padding: 2.4cqw 5.4cqw 2.4cqw 4cqw;
+  gap: calc(8 * var(--w));
+  padding: calc(2.4 * var(--w)) calc(5.4 * var(--w)) calc(2.4 * var(--w)) calc(4 * var(--w));
   border-radius: var(--esquina);
   background: var(--marino);
   color: #fff;
-  font-size: 3.5cqw;
+  font-size: calc(3.5 * var(--w));
   font-weight: 500;
   line-height: 1.25;
-  box-shadow: 0 1.4cqw 4cqw rgb(4 9 36 / 0.35);
+  box-shadow: 0 calc(1.4 * var(--w)) calc(4 * var(--w)) rgb(4 9 36 / 0.35);
   transition: opacity 300ms 200ms;
 }
 /* Con las hojas cerradas ya se lee quién viene. */
@@ -1186,26 +1188,26 @@ body {
   transition: none;
 }
 .letrero .pulso {
-  width: 4.4cqw;
-  height: 4.4cqw;
+  width: calc(4.4 * var(--w));
+  height: calc(4.4 * var(--w));
   flex: none;
 }
 .letrero-nombre {
-  font-size: 5.8cqw;
+  font-size: calc(5.8 * var(--w));
   font-weight: 700;
   line-height: 1.12;
   letter-spacing: -0.02em;
 }
 .llamada-estado {
   flex: 1;
-  font-size: 3.7cqw;
+  font-size: calc(3.7 * var(--w));
   font-weight: 500;
   line-height: 1.28;
   color: var(--tinta-2);
 }
 .redondo {
-  width: 15cqw;
-  height: 15cqw;
+  width: calc(15 * var(--w));
+  height: calc(15 * var(--w));
   flex: none;
   display: grid;
   place-items: center;
@@ -1218,25 +1220,25 @@ body {
   color: #fff;
 }
 .colgar {
-  height: 15cqw;
-  padding-inline: 5cqw 5.6cqw;
+  height: calc(15 * var(--w));
+  padding-inline: calc(5 * var(--w)) calc(5.6 * var(--w));
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2cqw;
+  gap: calc(2 * var(--w));
   border: 0;
   border-radius: var(--pastilla);
   background: var(--rojo);
   color: #fff;
-  font-size: 4.6cqw;
+  font-size: calc(4.6 * var(--w));
   font-weight: 700;
 }
 .yo {
   position: absolute;
-  top: calc(var(--cinta) + 4cqw);
-  right: 4cqw;
-  width: 27cqw;
-  height: 27cqw;
+  top: calc(var(--cinta) + 4 * var(--w));
+  right: calc(4 * var(--w));
+  width: calc(27 * var(--w));
+  height: calc(27 * var(--w));
   color: #fff;
   animation: aparecer 400ms 700ms backwards;
 }
@@ -1257,19 +1259,19 @@ body {
 .yo video {
   object-fit: cover;
   background: var(--noche);
-  box-shadow: 0 0 0 0.9cqw #fff, 0 1.6cqw 5cqw rgb(4 9 36 / 0.45);
+  box-shadow: 0 0 0 calc(0.9 * var(--w)) #fff, 0 calc(1.6 * var(--w)) calc(5 * var(--w)) rgb(4 9 36 / 0.45);
   transform: scaleX(-1);
 }
 .yo figcaption {
   position: absolute;
-  bottom: -2.4cqw;
+  bottom: calc(-2.4 * var(--w));
   left: 50%;
   translate: -50% 0;
-  padding: 0.7cqw 3cqw;
+  padding: calc(0.7 * var(--w)) calc(3 * var(--w));
   border-radius: var(--pastilla);
   background: #fff;
   color: var(--marino);
-  font-size: 3.4cqw;
+  font-size: calc(3.4 * var(--w));
   font-weight: 700;
   line-height: 1.3;
 }
@@ -1277,10 +1279,10 @@ body {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 0.8cqw;
-  padding: 0 4cqw 3cqw;
+  gap: calc(0.8 * var(--w));
+  padding: 0 calc(4 * var(--w)) calc(3 * var(--w));
   background: var(--marino);
-  font-size: 3.2cqw;
+  font-size: calc(3.2 * var(--w));
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
@@ -1292,8 +1294,8 @@ body {
 /* ───── cobro ───── */
 .cobro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 35cqw;
-  gap: 1cqw 5cqw;
+  grid-template-columns: minmax(0, 1fr) calc(35 * var(--w));
+  gap: calc(1 * var(--w)) calc(5 * var(--w));
 }
 .cobro-datos {
   display: grid;
@@ -1301,33 +1303,34 @@ body {
   justify-items: start;
 }
 .cobro-que {
-  font-size: 4cqw;
+  font-size: calc(4 * var(--w));
   line-height: 1.3;
   color: var(--tinta-2);
 }
 .cobro-que strong {
+  white-space: nowrap;
   color: var(--marino);
 }
 .cobro-monto {
   /* Que quepa entero junto al lector: --letras es el largo del monto. */
-  font-size: min(10.6cqw, 88cqw / var(--letras));
+  font-size: min(10.6 * var(--w), 88 * var(--w) / var(--letras));
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.12;
   white-space: nowrap;
 }
 .cobro-paso {
-  margin-top: 1.6cqw;
-  font-size: 4.5cqw;
+  margin-top: calc(1.6 * var(--w));
+  font-size: calc(4.5 * var(--w));
   font-weight: 600;
   line-height: 1.24;
 }
 .cobro-privado {
-  margin-top: 2.6cqw;
+  margin-top: calc(2.6 * var(--w));
   display: flex;
-  gap: 1.6cqw;
+  gap: calc(1.6 * var(--w));
   align-items: center;
-  font-size: 3.6cqw;
+  font-size: calc(3.6 * var(--w));
   line-height: 1.22;
   color: var(--verde);
   font-weight: 600;
@@ -1338,39 +1341,39 @@ body {
 /* La tarjeta de la demostración se asoma un poco hacia este lado. */
 .cobro-datos .opcion {
   justify-self: stretch;
-  margin: 3cqw 3.4cqw 0 0;
-  padding-inline: 2cqw;
-  font-size: 4.1cqw;
+  margin: calc(3 * var(--w)) calc(3.4 * var(--w)) 0 0;
+  padding-inline: calc(2 * var(--w));
+  font-size: calc(4.1 * var(--w));
   white-space: nowrap;
 }
 .lector {
   position: relative;
-  height: 55cqw;
-  padding: 2.4cqw;
-  border-radius: var(--esquina) var(--esquina) 4cqw 4cqw;
+  height: calc(55 * var(--w));
+  padding: calc(2.4 * var(--w));
+  border-radius: var(--esquina) var(--esquina) calc(4 * var(--w)) calc(4 * var(--w));
   background: linear-gradient(155deg, #22357f, #0a1444 62%);
-  box-shadow: inset 0 0.4cqw 0 rgb(255 255 255 / 0.28), inset 0 -1cqw 0 rgb(4 9 36 / 0.6), 0 2.4cqw 5cqw -1cqw rgb(4 9 36 / 0.5);
+  box-shadow: inset 0 calc(0.4 * var(--w)) 0 rgb(255 255 255 / 0.28), inset 0 calc(-1 * var(--w)) 0 rgb(4 9 36 / 0.6), 0 calc(2.4 * var(--w)) calc(5 * var(--w)) calc(-1 * var(--w)) rgb(4 9 36 / 0.5);
 }
 .lector-pantalla {
-  height: 25cqw;
+  height: calc(25 * var(--w));
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 0.5cqw;
-  border-radius: 3cqw;
+  gap: calc(0.5 * var(--w));
+  border-radius: calc(3 * var(--w));
   background: var(--real);
   color: #fff;
-  font-size: 5cqw;
+  font-size: calc(5 * var(--w));
   font-weight: 700;
   line-height: 1.25;
 }
 .lector-pantalla .cifra {
-  font-size: min(5.2cqw, 44cqw / var(--letras));
+  font-size: min(5.2 * var(--w), 44 * var(--w) / var(--letras));
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
 .lector-pantalla small {
-  font-size: 2.8cqw;
+  font-size: calc(2.8 * var(--w));
   font-weight: 600;
 }
 .lector-pantalla svg {
@@ -1389,16 +1392,16 @@ body {
   background: var(--amarillo);
   color: var(--marino);
   align-content: start;
-  padding-top: 2.6cqw;
+  padding-top: calc(2.6 * var(--w));
 }
 .puntos {
   display: flex;
-  gap: 1.2cqw;
-  margin-top: 0.8cqw;
+  gap: calc(1.2 * var(--w));
+  margin-top: calc(0.8 * var(--w));
 }
 .puntos i {
-  width: 1.6cqw;
-  height: 1.6cqw;
+  width: calc(1.6 * var(--w));
+  height: calc(1.6 * var(--w));
   border-radius: 50%;
   background: var(--marino);
   animation: hablar 1.1s infinite;
@@ -1410,15 +1413,15 @@ body {
   animation-delay: 0.32s;
 }
 .lector-teclas {
-  margin-top: 2.4cqw;
+  margin-top: calc(2.4 * var(--w));
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1.4cqw;
-  padding-inline: 1.6cqw;
+  gap: calc(1.4 * var(--w));
+  padding-inline: calc(1.6 * var(--w));
 }
 .lector-teclas i {
-  height: 3.6cqw;
-  border-radius: 1.8cqw;
+  height: calc(3.6 * var(--w));
+  border-radius: calc(1.8 * var(--w));
   background: #3a4c96;
 }
 .lector-teclas i:nth-child(10) {
@@ -1432,38 +1435,38 @@ body {
 }
 .tarjeta {
   position: absolute;
-  left: -5.6cqw;
-  bottom: -2.4cqw;
-  width: 36cqw;
-  height: 22cqw;
-  padding: 2.6cqw 2.8cqw;
+  left: calc(-5.6 * var(--w));
+  bottom: calc(-2.4 * var(--w));
+  width: calc(36 * var(--w));
+  height: calc(22 * var(--w));
+  padding: calc(2.6 * var(--w)) calc(2.8 * var(--w));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-start;
   overflow: hidden;
   border: 0;
-  border-radius: 3cqw;
+  border-radius: calc(3 * var(--w));
   background: linear-gradient(135deg, #ffd91a, #ffb800);
   color: var(--marino);
-  font-size: 3.7cqw;
+  font-size: calc(3.7 * var(--w));
   font-weight: 700;
   line-height: 1.12;
   text-align: left;
-  box-shadow: 0 1.8cqw 4cqw rgb(4 9 36 / 0.45), inset 0 0 0 0.3cqw rgb(255 255 255 / 0.4);
+  box-shadow: 0 calc(1.8 * var(--w)) calc(4 * var(--w)) rgb(4 9 36 / 0.45), inset 0 0 0 calc(0.3 * var(--w)) rgb(255 255 255 / 0.4);
   transform: rotate(-7deg);
   transition: transform 700ms var(--suave);
   animation: ofrecer 1.1s 600ms 2 ease-in-out;
 }
 .tarjeta:focus-visible {
   /* Media tarjeta queda sobre el lector, que es oscuro: ahí se ve la raya blanca; sobre la hoja, la azul. */
-  box-shadow: 0 0 0 0.6cqw #fff, 0 1.8cqw 4cqw rgb(4 9 36 / 0.45);
+  box-shadow: 0 0 0 calc(0.6 * var(--w)) #fff, 0 calc(1.8 * var(--w)) calc(4 * var(--w)) rgb(4 9 36 / 0.45);
 }
 .tarjeta i {
   position: relative;
-  width: 6cqw;
-  height: 4.6cqw;
-  border-radius: 1cqw;
+  width: calc(6 * var(--w));
+  height: calc(4.6 * var(--w));
+  border-radius: calc(1 * var(--w));
   background: linear-gradient(90deg, transparent 47%, rgb(11 27 94 / 0.35) 47% 53%, transparent 53%), linear-gradient(transparent 46%, rgb(11 27 94 / 0.35) 46% 54%, transparent 54%), #fff6d6;
 }
 .tarjeta span {
@@ -1471,10 +1474,10 @@ body {
 }
 .tarjeta-ondas {
   position: absolute;
-  top: 3.4cqw;
-  right: 9.6cqw;
-  width: 3.2cqw;
-  height: 3.2cqw;
+  top: calc(3.4 * var(--w));
+  right: calc(9.6 * var(--w));
+  width: calc(3.2 * var(--w));
+  height: calc(3.2 * var(--w));
   overflow: visible;
 }
 .tarjeta-ondas g {
@@ -1485,18 +1488,18 @@ body {
 }
 @keyframes ofrecer {
   50% {
-    transform: rotate(-7deg) translateY(-1.8cqw);
+    transform: rotate(-7deg) translateY(calc(-1.8 * var(--w)));
   }
 }
 .cobro:not([data-paso='espera']) .tarjeta {
   animation: none;
   opacity: 1;
-  transform: translate(5.1cqw, -12.6cqw) rotate(0) scale(0.82);
+  transform: translate(calc(5.1 * var(--w)), calc(-12.6 * var(--w))) rotate(0) scale(0.82);
 }
 .simulado {
   grid-column: 1/-1;
-  margin-top: 2.6cqw;
-  font-size: 3.4cqw;
+  margin-top: calc(2.6 * var(--w));
+  font-size: calc(3.4 * var(--w));
   color: var(--tinta-2);
 }
 .simulado .enlace {
@@ -1506,20 +1509,20 @@ body {
 .cobro-no {
   display: flex;
   align-items: center;
-  gap: 4cqw;
-  padding: 4.4cqw;
+  gap: calc(4 * var(--w));
+  padding: calc(4.4 * var(--w));
   border-radius: var(--esquina);
   background: var(--rojo-claro);
-  font-size: 4.3cqw;
+  font-size: calc(4.3 * var(--w));
   line-height: 1.28;
 }
 .cobro-no strong {
-  font-size: 5.6cqw;
+  font-size: calc(5.6 * var(--w));
   line-height: 1.2;
 }
 .cobro-no span {
-  width: 15cqw;
-  height: 15cqw;
+  width: calc(15 * var(--w));
+  height: calc(15 * var(--w));
   flex: none;
   display: grid;
   place-items: center;
@@ -1540,8 +1543,8 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 3.4cqw;
-  padding: 3.8cqw 4.4cqw 4cqw 5cqw;
+  gap: calc(3.4 * var(--w));
+  padding: calc(3.8 * var(--w)) calc(4.4 * var(--w)) calc(4 * var(--w)) calc(5 * var(--w));
   overflow: hidden;
   border-radius: var(--esquina);
   background: var(--real);
@@ -1565,21 +1568,21 @@ body {
 .aprobado-titulo {
   display: flex;
   align-items: center;
-  gap: 2.6cqw;
-  font-size: 5cqw;
+  gap: calc(2.6 * var(--w));
+  font-size: calc(5 * var(--w));
   font-weight: 700;
   line-height: 1.1;
 }
 .aprobado-sello {
-  width: 11.4cqw;
-  height: 11.4cqw;
+  width: calc(11.4 * var(--w));
+  height: calc(11.4 * var(--w));
   flex: none;
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: var(--verde);
-  box-shadow: 0 0 0 0.8cqw #fff, 0 0 0 1.7cqw var(--amarillo);
-  margin: 1.7cqw 0.8cqw 1cqw 1.5cqw;
+  box-shadow: 0 0 0 calc(0.8 * var(--w)) #fff, 0 0 0 calc(1.7 * var(--w)) var(--amarillo);
+  margin: calc(1.7 * var(--w)) calc(0.8 * var(--w)) calc(1 * var(--w)) calc(1.5 * var(--w));
   animation: brincar 620ms 120ms cubic-bezier(0.3, 1.7, 0.5, 1) backwards;
 }
 @keyframes brincar {
@@ -1599,16 +1602,16 @@ body {
 }
 .papelitos i {
   position: absolute;
-  width: 1.1cqw;
-  height: 2.6cqw;
-  border-radius: 0.6cqw;
+  width: calc(1.1 * var(--w));
+  height: calc(2.6 * var(--w));
+  border-radius: calc(0.6 * var(--w));
   background: var(--amarillo);
   transform: rotate(var(--gira));
   animation: volar 1300ms calc(280ms + var(--n) * 45ms) cubic-bezier(0.14, 0.9, 0.3, 1) backwards;
 }
 .papelitos i:nth-child(3n) {
-  height: 1.4cqw;
-  width: 1.4cqw;
+  height: calc(1.4 * var(--w));
+  width: calc(1.4 * var(--w));
   background: #fff;
 }
 .papelitos i:nth-child(4n) {
@@ -1616,7 +1619,7 @@ body {
 }
 @keyframes volar {
   from {
-    transform: translate(calc(12.7cqw - var(--x)), calc(12.7cqw - var(--y))) rotate(-160deg) scale(0.2);
+    transform: translate(calc(12.7 * var(--w) - var(--x)), calc(12.7 * var(--w) - var(--y))) rotate(-160deg) scale(0.2);
     opacity: 0;
   }
   12% {
@@ -1624,8 +1627,8 @@ body {
   }
 }
 .aprobado-monto {
-  margin-top: 0.8cqw;
-  font-size: min(10.4cqw, 86cqw / var(--letras));
+  margin-top: calc(0.8 * var(--w));
+  font-size: min(10.4 * var(--w), 86 * var(--w) / var(--letras));
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.1;
@@ -1633,19 +1636,19 @@ body {
 }
 .aprobado-red {
   width: fit-content;
-  margin-top: 1cqw;
-  padding: 0.9cqw 3cqw 0.9cqw 2.2cqw;
+  margin-top: calc(1 * var(--w));
+  padding: calc(0.9 * var(--w)) calc(3 * var(--w)) calc(0.9 * var(--w)) calc(2.2 * var(--w));
   display: flex;
   align-items: center;
-  gap: 1.4cqw;
+  gap: calc(1.4 * var(--w));
   border-radius: var(--pastilla);
   background: #fff;
   color: var(--verde);
-  font-size: 3.9cqw;
+  font-size: calc(3.9 * var(--w));
   font-weight: 700;
 }
 .aprobado-detalle b {
-  padding: 0.3cqw 2.2cqw;
+  padding: calc(0.3 * var(--w)) calc(2.2 * var(--w));
   border-radius: var(--pastilla);
   background: var(--amarillo);
   color: var(--marino);
@@ -1654,25 +1657,25 @@ body {
 .aprobado-detalle {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4cqw 2.4cqw;
-  margin-top: 1.6cqw;
-  font-size: 3.1cqw;
+  gap: calc(0.4 * var(--w)) calc(2.4 * var(--w));
+  margin-top: calc(1.6 * var(--w));
+  font-size: calc(3.1 * var(--w));
   line-height: 1.4;
 }
 .aprobado-qr {
-  width: 28cqw;
+  width: calc(28 * var(--w));
   flex: none;
-  padding: 2.2cqw 2.2cqw 1.6cqw;
-  border-radius: 3.4cqw;
+  padding: calc(2.2 * var(--w)) calc(2.2 * var(--w)) calc(1.6 * var(--w));
+  border-radius: calc(3.4 * var(--w));
   background: #fff;
   color: var(--marino);
   text-align: center;
-  font-size: 3.4cqw;
+  font-size: calc(3.4 * var(--w));
   font-weight: 700;
 }
 .aprobado-qr svg {
   width: 100%;
-  margin-bottom: 0.8cqw;
+  margin-bottom: calc(0.8 * var(--w));
 }
 
 /* ───── encender, vincular y ajustes ───── */
@@ -1689,61 +1692,72 @@ body {
 .encendido h1 b {
   color: var(--amarillo);
 }
-/* El botón es el punto de la i: ahí mismo aparece después Lucía. */
-.encender {
+/* Lo mismo que se ve ya encendido (`.avatar[data-quien='humano']` en la espera): al tocar el botón, la cara no salta. */
+.encendido .ventana {
+  background: linear-gradient(#a9c4e6, #6f93c9);
+}
+.retrato {
+  --h: calc(max(80cqh, 80cqw / var(--forma)) / 0.985);
   position: absolute;
-  left: var(--px);
-  top: var(--py);
-  width: calc(46 * var(--u));
-  height: calc(46 * var(--u));
-  translate: -73.9% -52%;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: calc(1.4 * var(--u));
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--marino);
-  font-size: calc(7.6 * var(--u));
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  transition: scale 160ms;
-}
-.encender:active {
-  scale: 0.97;
-}
-.encender .pulso {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.encender > :not(.pulso) {
-  position: relative;
+  top: calc(var(--py) - var(--pr) * 0.84 - var(--corona) * var(--h));
+  left: calc(var(--px) - var(--ojos) * var(--forma) * var(--h));
+  height: var(--h);
+  width: calc(var(--h) * var(--forma));
+  max-width: none;
+  animation: asomarse 500ms;
 }
 .encender-texto {
   position: absolute;
-  top: calc(var(--cinta) + var(--alto) * 0.694);
+  top: calc(var(--cinta) + var(--alto) * 0.7);
   left: calc(var(--orilla) + 7.5 * var(--u));
   right: calc(var(--orilla) + 7.5 * var(--u));
   display: grid;
-  gap: calc(2.6 * var(--u));
+  gap: calc(2.3 * var(--u));
+  font-size: calc(3.5 * var(--u));
 }
-/* Con el enlace al lector, un poco más junto: si no, se corta abajo. */
-.encender-texto:has(.enlace) {
-  gap: calc(1.6 * var(--u));
+.encender-texto .nota {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c9d6ff;
 }
-.encendido .nota {
-  font-size: calc(3.4 * var(--u));
-}
-.encendido .enlace {
-  justify-self: start;
+/* Para quien instala; los clientes nunca ven esta pantalla. */
+.instalar {
+  position: absolute;
+  top: calc(var(--cinta) + 4.5cqw);
+  right: 4.5cqw;
+  width: max(11cqw, 44px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(4 9 36 / 0.35);
   color: #fff;
 }
-.encender-texto .enlace {
-  margin-top: calc(-0.8 * var(--u));
+.encender {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2.2 * var(--u));
+  min-height: max(calc(14 * var(--u)), var(--dedo));
+  border: 0;
+  border-radius: var(--pastilla);
+  background: var(--boton);
+  color: var(--marino);
+  font-size: calc(6.4 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  box-shadow: 0 calc(1.4 * var(--u)) calc(4.5 * var(--u)) rgb(4 9 36 / 0.3);
+}
+/* También se enciende tocando la cara. */
+.encender::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--alto) * -0.5) 0 100%;
+}
+.encender:active {
+  filter: brightness(0.95);
 }
 .encendido-hoja {
   position: absolute;

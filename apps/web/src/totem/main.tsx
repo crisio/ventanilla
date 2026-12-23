@@ -1,11 +1,13 @@
 import '../styles/base.css';
 import './totem.css';
 import { render, type ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
-import { localTime, type KioskInfo } from '@ventanilla/core';
+import { useEffect, useState } from 'preact/hooks';
+import { localTime, type HumanPack, type KioskInfo } from '@ventanilla/core';
 import { api_, ApiError, IS_LOCAL } from '../lib/config.ts';
 import { linkKioskLocal, linkKioskRemote } from '../lib/link.ts';
+import { demoNow } from '../lib/local-hub.ts';
 import { BRIDGE_HELP, BridgePinpad, loadBridgeConfig, saveBridgeConfig } from '../pinpad/driver.ts';
+import { Settings } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
 import { Kiosk } from './kiosk.ts';
 import { Signal, Sky, skyVars } from './scene.tsx';
@@ -36,14 +38,47 @@ function boot(p: Paired | null): Kiosk {
 /** Antes de atender: el mismo cielo de la espera. Todas las oficinas están en Honduras. */
 function Start({ children }: { children: ComponentChildren }) {
   return (
-    <main class="escenario" data-fase="reposo" style={skyVars(localTime(Date.now(), 'America/Tegucigalpa').hour)}>
+    <main class="escenario" data-fase="reposo" style={skyVars(localTime(IS_LOCAL ? demoNow() : Date.now(), 'America/Tegucigalpa').hour)}>
       <div class="encendido"><Sky />{children}</div>
       {IS_LOCAL && <DemoBand />}
     </main>
   );
 }
+/** Quien va a atender, en el mismo lugar donde aparece ya encendido: al tocar el botón solo cambian las palabras. */
+function Face({ token }: { token: string | null }) {
+  const [face, setFace] = useState<{ src: string; pack?: HumanPack } | null>(null);
+  useEffect(() => {
+    const gone = new AbortController();
+    let mine = '';
+    void (async () => {
+      const { chooseAvatar } = await import('../avatar/index.ts');
+      const who = await chooseAvatar(token);
+      if (typeof who === 'string') return { src: `${import.meta.env.BASE_URL}avatar/lucia-poster.webp` };
+      mine = URL.createObjectURL(await who.load(who.pack.poster, gone.signal));
+      return { src: mine, pack: who.pack };
+    })()
+      .then((f) => (gone.signal.aborted ? URL.revokeObjectURL(mine) : setFace(f)))
+      // Sin retrato queda el círculo con sus ondas; el botón funciona igual.
+      .catch(() => undefined);
+    return () => {
+      gone.abort();
+      URL.revokeObjectURL(mine);
+    };
+  }, [token]);
+  const p = face?.pack;
+  return (
+    <>
+      <div class="ventana">
+        {face && (p
+          ? <img class="retrato" src={face.src} alt="" style={{ '--ojos': p.eyes[0] / p.width, '--corona': (p.face[1] - p.face[3] * 0.48) / p.height, '--forma': p.width / p.height }} />
+          : <div class="avatar" data-quien="3d"><img src={face.src} alt="" /></div>)}
+      </div>
+      <Signal class="senal" />
+    </>
+  );
+}
 const Power = () => (
-  <svg viewBox="0 0 24 24" style={{ width: '1.5em' }} fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" style={{ width: '1.25em' }} fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
     <path d="M12 3v8M6.6 6.6a7.6 7.6 0 1 0 10.8 0" />
   </svg>
 );
@@ -75,13 +110,14 @@ function App() {
     return (
       <Start>
         <Motto />
-        <button class="encender" onClick={on}><Signal solid class="pulso" /><Power /><span>Encender</span></button>
+        <Face token={paired?.token ?? null} />
         <div class="encender-texto">
           <h1>Esta es su <b>ventanilla</b></h1>
-          <p>Vamos a pedir permiso para la cámara y el micrófono. La cámara solo nota si hay alguien enfrente; el video sale de aquí únicamente durante una llamada.</p>
-          <p class="nota">{IS_LOCAL ? 'Todo corre en este navegador, con clientes inventados.' : `${paired?.kiosk.name}, ${paired?.kiosk.place}`}</p>
-          {!IS_LOCAL && <button class="enlace" onClick={() => setSettings(true)}>Ajustes del lector de tarjetas</button>}
+          <button class="encender" onClick={on}><Power />Encender</button>
+          <p>Pediremos permiso para la cámara y el micrófono. La cámara solo nota si hay alguien; el video sale de aquí solo durante una llamada.</p>
+          {!IS_LOCAL && <p class="nota">{paired?.kiosk.name}, {paired?.kiosk.place}</p>}
         </div>
+        {!IS_LOCAL && <button class="instalar" aria-label="Lector de tarjetas" title="Lector de tarjetas" onClick={() => setSettings(true)}><Settings size="55%" /></button>}
       </Start>
     );
   }

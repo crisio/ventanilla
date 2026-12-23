@@ -289,13 +289,15 @@ try {
   await kiosk.goto(KIOSK);
   await kiosk.getByPlaceholder('ABCD-2345').fill(code);
   await kiosk.getByRole('button', { name: 'Vincular' }).click();
-  await kiosk.getByRole('button', { name: 'Ajustes del lector' }).click();
+  await kiosk.getByRole('button', { name: 'Lector de tarjetas' }).click();
   await kiosk.getByLabel('Puerto').fill(String(PIN));
   await kiosk.getByLabel('Clave de la pantalla').fill(pin.token);
   await kiosk.getByRole('button', { name: 'Conectar el lector' }).click();
   await kiosk.getByText('El lector contestó').waitFor();
   await snap(kiosk, '03-ajustes');
   await kiosk.getByRole('button', { name: 'Listo' }).click();
+  await kiosk.locator('.ventana img').waitFor();
+  await snap(kiosk, '03-encender');
   await kiosk.getByRole('button', { name: 'Encender' }).click();
   await kiosk.locator('.invitacion').click();
   step('tótem vinculado, con el lector conectado');

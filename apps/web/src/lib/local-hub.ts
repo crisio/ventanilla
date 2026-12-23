@@ -42,6 +42,9 @@ function clockOffset(): number {
   return target - Date.now();
 }
 
+/** La hora que tiene la demostración. */
+export const demoNow = (): number => Date.now() + clockOffset();
+
 const read = <T>(k: string): T | null => {
   try {
     return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null;
