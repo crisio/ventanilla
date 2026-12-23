@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_CUSTOMERS, type Payment } from '@ventanilla/core';
-import { accountLine, clock, dueWords, goalWords, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace } from './words.ts';
+import { accountLine, clock, dueWords, goalWords, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords } from './words.ts';
 
 /** martes 22 dic 2026, 12:30 en Tegucigalpa */
 const NOON = Date.UTC(2026, 11, 22, 18, 30);
@@ -65,6 +65,11 @@ describe('señal en palabras', () => {
     expect(qualityWords('conectada', { ...stats, lossPct: 20 }, true).tone).toBe('mal');
     expect(qualityWords('inestable', stats, true).tone).toBe('mal');
   });
+});
+
+it('dice qué le falta a un tótem', () => {
+  expect(troubleWords(['lector'])).toBe('Sin lector de tarjetas');
+  expect(troubleWords(['camara', 'microfono', 'lector'])).toBe('Sin cámara, micrófono ni lector de tarjetas');
 });
 
 describe('volver a medio cobro', () => {

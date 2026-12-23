@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import type { CustomerAccount, CustomerHit, Invoice } from '@ventanilla/core';
+import { CANCELLED_AT_READER, type CustomerAccount, type CustomerHit, type Invoice } from '@ventanilla/core';
 import { Alert, Card, Check, Search, X } from '../ui/icons.tsx';
 import { Spinner, useNow } from './bits.tsx';
 import type { Desk } from './desk.ts';
@@ -135,6 +135,8 @@ function AccountCard({ desk, account: a }: { desk: Desk; account: CustomerAccoun
   const total = picked.reduce((n, i) => n + i.amountCents, 0);
   const cut = a.status === 'suspendido';
   const partial = cut && picked.length > 0 && picked.length < pending.length;
+  const kiosk = desk.live.value?.brief.kiosk.id;
+  const noReader = desk.kiosks.value?.find((k) => k.id === kiosk)?.trouble?.includes('lector');
 
   return (
     <article class="ficha" key={a.code}>
@@ -153,6 +155,7 @@ function AccountCard({ desk, account: a }: { desk: Desk; account: CustomerAccoun
           </fieldset>
           <p class="cobro-total"><span>Total</span><b class="cifra">{money(total)}</b></p>
           {partial && <p class="cobro-nota">Con {picked.length === 1 ? 'esta factura' : 'estas facturas'} el servicio sigue suspendido: se reactiva al pagar todas.</p>}
+          {noReader && <p class="problema" role="status"><Alert /> <span>El lector de este tótem no responde. Avísele a su supervisor; mientras tanto, no podrá cobrar aquí.</span></p>}
           <button class="boton boton-principal boton-cobrar" disabled={total === 0 || desk.charging.value}>
             {desk.charging.value ? <><Spinner /> Encendiendo el lector</> : total === 0 ? 'Elija qué factura va a pagar' : <><Card size={28} /> <span>Encender lector por <span class="cifra">{money(total)}</span></span></>}
           </button>
@@ -240,7 +243,7 @@ function PaymentLive({ desk }: { desk: Desk }) {
   if (p.state === 'rechazado' || p.state === 'cancelado' || p.state === 'vencido') {
     return (
       <div class="cobro-vivo resultado-mal" role="status">
-        <h2>{p.state === 'rechazado' ? 'El banco no aprobó la tarjeta' : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado'}</h2>
+        <h2>{p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado'}</h2>
         <p>{p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}No se cobró nada.</p>
         <Amount who={who} cents={p.amountCents} />
         <button type="button" class="boton boton-principal boton-cobrar" disabled={!a || desk.charging.value} onClick={() => desk.charge(p.invoiceIds)}>

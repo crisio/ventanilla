@@ -1,4 +1,4 @@
-import { DEMO_COMPANY, Hub, MemoryData, type PeerId } from '@ventanilla/core';
+import { DEMO_COMPANY, Hub, LIMITS, MemoryData, type PeerId } from '@ventanilla/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Frame } from '../lib/local-hub.ts';
 import { current, follow, jump, SAMPLES, SCRIPT, start, type Mode, type Track } from './guion.ts';
@@ -92,7 +92,7 @@ describe('guion de día', () => {
     await kiosk({ t: 'hola' });
     await kiosk({ t: 'toca', id: 'persona' });
     await kiosk({ t: 'presencia', present: false });
-    now += 16_000;
+    now += LIMITS.queueAwayMs;
     await hub.tick();
     expect(at()).toBe('llega');
     expect(track.notice).toMatch(/antes de tiempo/);

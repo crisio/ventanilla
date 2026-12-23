@@ -688,6 +688,11 @@ h1 {
   font-style: normal;
   font-weight: 620;
 }
+.calle li strong {
+  color: color-mix(in oklab, var(--teja) 80%, black);
+  font-size: 16px;
+  text-wrap: balance;
+}
 .calle li[data-estado='espera'] em {
   justify-self: center;
   padding: 2px 12px;

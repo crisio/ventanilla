@@ -1,5 +1,5 @@
 import type {
-  Availability, CustomerAccount, CustomerHit, IceServer, KioskInfo, KioskPayment, KioskStatus,
+  Availability, CustomerAccount, CustomerHit, IceServer, KioskInfo, KioskPayment, KioskStatus, KioskTrouble,
   OperatorInfo, Payment, PaymentOutcome, SessionBrief, TranscriptLine,
 } from './types.ts';
 import type { Say } from './assistant.ts';
@@ -30,7 +30,10 @@ export type FromKiosk =
   | { t: 'pago_resultado'; paymentId: string; outcome: PaymentOutcome }
   /** `lector` = no lo canceló el cliente: el lector no pudo encender y es seguro que no se cobró. */
   | { t: 'pago_cancelar'; paymentId: string; reason?: 'lector' }
-  | { t: 'calificar'; stars: number };
+  | { t: 'calificar'; stars: number }
+  /** La llamada lleva rato sin imagen ni sonido, aunque este tótem sí tiene conexión. */
+  | { t: 'sin_senal'; callId: string }
+  | { t: 'equipo'; trouble: KioskTrouble[] };
 
 /* ─────────────── asesor → hub ─────────────── */
 export type FromOperator =
@@ -82,6 +85,7 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const str = (v: unknown, max: number, min = 1): v is string => typeof v === 'string' && v.length >= min && v.length <= max;
 const optStr = (v: unknown, max: number): v is string | undefined => v === undefined || str(v, max, 0);
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
+const TROUBLES: KioskTrouble[] = ['camara', 'microfono', 'lector'];
 const ID = /^[\w-]{1,64}$/;
 const id = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
 
@@ -127,6 +131,8 @@ export function parseFromKiosk(m: unknown): FromKiosk | null {
       if (!id(m.id) || !(m.value === undefined || (typeof m.value === 'string' && /^\d{1,12}$/.test(m.value)))) return null;
       return m.value === undefined ? { t: 'toca', id: m.id } : { t: 'toca', id: m.id, value: m.value };
     case 'rtc': return rtc(m);
+    case 'sin_senal': return id(m.callId) ? { t: 'sin_senal', callId: m.callId } : null;
+    case 'equipo': return Array.isArray(m.trouble) && m.trouble.length <= TROUBLES.length ? { t: 'equipo', trouble: TROUBLES.filter((x) => (m.trouble as unknown[]).includes(x)) } : null;
     case 'pago_avance': return id(m.paymentId) ? { t: 'pago_avance', paymentId: m.paymentId } : null;
     case 'pago_cancelar':
       if (!id(m.paymentId)) return null;

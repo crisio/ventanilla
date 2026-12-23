@@ -1,12 +1,12 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import {
   localTime,
-  type Availability, type FaceBox, type KioskInfo, type KioskPayment, type OperatorInfo, type PaymentOutcome, type Say, type ToKiosk,
+  type Availability, type FaceBox, type KioskInfo, type KioskPayment, type KioskTrouble, type OperatorInfo, type PaymentOutcome, type Say, type ToKiosk,
 } from '@ventanilla/core';
 import type { AvatarStage } from '../avatar/types.ts';
 import { IS_LOCAL } from '../lib/config.ts';
 import type { KioskLink } from '../lib/link.ts';
-import { openMedia, type MediaProblem } from '../lib/media.ts';
+import { openMedia, stopMedia, type MediaProblem } from '../lib/media.ts';
 import { Call } from '../lib/rtc.ts';
 import { type BridgePinpad, createPinpad, deliverOutcomes, PinpadError, type SimulatedPinpad } from '../pinpad/driver.ts';
 import { Eyes } from './eyes.ts';
@@ -68,7 +68,14 @@ export class Kiosk {
   /** Respuesta que el hub todavía no confirma. */
   private answered: { id: string; outcome: PaymentOutcome } | null = null;
   private clearPay = 0;
+  private lightsOut = 0;
   private turn = 0;
+  /** Ya se tocó «Encender»: antes no hay cámara que reclamar. */
+  private readonly awake = signal(false);
+  /** Cuenta las veces que se abrió la cámara: la última manda. */
+  private sensing = 0;
+  private reopening = 0;
+  private noSignal = 0;
 
   constructor(private readonly o: KioskOptions) {
     this.muted.value = o.muted;
@@ -88,6 +95,8 @@ export class Kiosk {
       // El avatar no gasta GPU mientras hay una persona en pantalla.
       this.stage.value?.setActive(this.phase.value !== 'llamada' || this.shut.value);
     });
+    effect(() => this.watchCall());
+    effect(() => this.reportTrouble());
   }
 
   get status() {
@@ -119,10 +128,32 @@ export class Kiosk {
   /** Debe llamarse desde un toque: el navegador exige un gesto para sonar y pedir cámara. */
   async powerOn(): Promise<void> {
     this.audio();
+    void this.keepAwake();
+    navigator.mediaDevices?.addEventListener('devicechange', () => {
+      if (this.mediaProblem.peek()) this.reopen(1000, true); // Alguien volvió a conectar el cable.
+    });
+    await this.openSenses();
+    this.awake.value = true;
+  }
+
+  /** Abre cámara y micrófono. Se repite sola si alguien desconecta y vuelve a conectar un cable. */
+  private async openSenses(): Promise<void> {
+    const mine = ++this.sensing;
+    clearTimeout(this.reopening);
+    this.eyes?.stop();
+    this.eyes = null;
+    this.ear?.dispose();
+    this.ear = null;
+    stopMedia(this.media.value);
     const { stream, problem } = await openMedia();
+    if (mine !== this.sensing) return stopMedia(stream);
     this.media.value = stream;
     this.mediaProblem.value = problem;
-    void this.keepAwake();
+    for (const t of stream?.getTracks() ?? []) t.addEventListener('ended', () => mine === this.sensing && this.reopen(600));
+    if (this.call.value) void this.call.value.setLocal(stream);
+    // Un permiso negado no se vuelve a pedir solo: le saldría el aviso a un cliente.
+    if (problem === 'sin_equipo' || problem === 'ocupado') this.reopen(stream ? 60_000 : 15_000);
+
     const heard = {
       onText: (text: string) => this.hear(text),
       onStart: () => {
@@ -135,7 +166,11 @@ export class Kiosk {
       },
     };
     if (IS_LOCAL) this.ear = browserEar(heard);
-    else if (stream?.getAudioTracks().length && this.o.token) this.ear = await serverEar(stream, this.o.token, heard).catch(() => null);
+    else if (stream?.getAudioTracks().length && this.o.token) {
+      const ear = await serverEar(stream, this.o.token, heard).catch(() => null);
+      if (mine !== this.sensing) return ear?.dispose();
+      this.ear = ear;
+    }
     if (stream?.getVideoTracks().length) {
       this.eyes = new Eyes({
         presence: (p) => {
@@ -147,6 +182,42 @@ export class Kiosk {
       this.eyes.start(stream).catch((e: unknown) => console.warn('[presencia] sin detector; se atiende al tocar', e));
     }
     if (this.listening.value) this.ear?.open();
+  }
+
+  private reopen(ms: number, now = false): void {
+    clearTimeout(this.reopening);
+    this.reopening = window.setTimeout(() => {
+      // Si algo todavía sirve, no se interrumpe a quien está hablando.
+      const alive = this.media.value?.getTracks().every((t) => t.readyState === 'live');
+      if (!now && alive && this.phase.value !== 'reposo') this.reopen(15_000);
+      else void this.openSenses();
+    }, ms);
+  }
+
+  /** Lo que no funciona se le avisa al call center: en la tienda no hay quien lo note. */
+  private reportTrouble(): (() => void) | void {
+    const reader = this.pinpad.value;
+    const kinds = new Set(this.media.value?.getTracks().map((t) => t.kind));
+    if (!this.awake.value || this.status.value !== 'conectado' || !reader) return;
+    const trouble: KioskTrouble[] = [];
+    if (!kinds.has('video')) trouble.push('camara');
+    if (!kinds.has('audio')) trouble.push('microfono');
+    if (reader.status.value === 'desconectado') trouble.push('lector');
+    // El lector tarda un instante en conectar al encender.
+    const t = setTimeout(() => this.o.link.send({ t: 'equipo', trouble }), 3000);
+    return () => clearTimeout(t);
+  }
+
+  /** Aquí hay red y aun así no llega nada del asesor: que el cliente no se quede hablando solo. */
+  private watchCall(): void {
+    const quiet = this.call.value && this.call.value.state.value !== 'conectada' && this.status.value === 'conectado';
+    if (!quiet) {
+      clearTimeout(this.noSignal);
+      this.noSignal = 0;
+    } else this.noSignal ||= window.setTimeout(() => {
+      this.noSignal = 0;
+      if (this.callId) this.o.link.send({ t: 'sin_senal', callId: this.callId });
+    }, 20_000);
   }
 
   private async keepAwake(): Promise<void> {
@@ -177,7 +248,10 @@ export class Kiosk {
   private checkGone(): void {
     if (this.phase.value !== 'avatar' || this.eyes?.present || this.speaking.value || this.paying.value) return;
     const limit = this.eyes?.ok ? 20_000 : 60_000;
-    if (performance.now() - this.lastActivity > limit) this.o.link.send({ t: 'presencia', present: false });
+    if (performance.now() - this.lastActivity <= limit) return;
+    // Sin conexión nadie va a mandar a limpiar la pantalla, y ahí puede haber una cuenta.
+    if (this.status.value === 'conectado') this.o.link.send({ t: 'presencia', present: false });
+    else this.reset();
   }
 
   /* ───────── lo que hace el cliente ───────── */
@@ -214,7 +288,9 @@ export class Kiosk {
   }
   cancelPayment(): void {
     const p = this.payment.value;
-    if (p?.state === 'esperando_tarjeta') this.o.link.send({ t: 'pago_cancelar', paymentId: p.id });
+    if (p?.state !== 'esperando_tarjeta') return;
+    this.o.link.send({ t: 'pago_cancelar', paymentId: p.id });
+    if (this.status.value !== 'conectado') this.pinpad.value?.cancel();
   }
   rate(stars: number): void {
     this.o.link.send({ t: 'calificar', stars });
@@ -239,6 +315,8 @@ export class Kiosk {
         this.usePinpad(m.simulated);
         this.tickClock();
         if (this.eyes?.present) this.o.link.send({ t: 'presencia', present: true });
+        // La tarjeta entró mientras no había conexión: el hub quizá ya dio el cobro por vencido.
+        if (this.carded) this.o.link.send({ t: 'pago_avance', paymentId: this.carded });
         return;
       case 'disponibilidad':
         this.availability.value = m.availability;
@@ -332,6 +410,8 @@ export class Kiosk {
   private async onCall(m: Extract<ToKiosk, { t: 'llamada' }>): Promise<void> {
     this.hush();
     const resumed = this.phase.value === 'llamada';
+    // Si había apagado su micrófono, sigue apagado: no se entera de que la llamada es otra.
+    const mute = resumed && this.call.value?.micOn.peek() === false;
     this.call.value?.close();
     const call = new Call({ callId: m.callId, role: 'totem', ice: m.ice, send: (callId, signal) => this.o.link.send({ t: 'rtc', callId, signal }) });
     this.callId = m.callId;
@@ -343,6 +423,7 @@ export class Kiosk {
       this.call.value = call;
     });
     if (this.paying.value) call.setCam(false);
+    if (mute) call.setMic(false);
     await Promise.all([call.setLocal(this.media.value), sleep(1500)]);
     if (this.callId !== m.callId) return;
     this.phase.value = 'llamada';
@@ -384,21 +465,27 @@ export class Kiosk {
   private onPayment(p: KioskPayment, what: string): void {
     this.touch();
     clearTimeout(this.clearPay);
+    clearTimeout(this.lightsOut);
     this.payment.value = p;
     this.paymentFor.value = what;
     if (p.state === 'procesando') this.closeEar();
     // Mientras usa la tarjeta, el asesor no ve la cámara: ni el número ni el PIN.
     this.call.value?.setCam(!this.paying.value);
 
-    if (this.paying.value) this.charge(p);
-    else {
+    if (this.paying.value) {
+      this.charge(p);
+      // Si se cae la conexión, el lector se apaga solo a la hora que dijo el hub.
+      if (p.state === 'esperando_tarjeta') this.lightsOut = window.setTimeout(() => this.pinpad.value?.cancel(), p.expiresAt - this.now());
+    } else {
       if (p.state === 'cancelado' || p.state === 'vencido') this.pinpad.value?.cancel();
       if (this.answered?.id === p.id) this.answered = null;
+      // El recibo se queda hasta que la persona lo cierre o se vaya.
+      if (p.state === 'aprobado') return;
       this.clearPay = window.setTimeout(
         () => {
           if (this.payment.value?.id === p.id) this.payment.value = null;
         },
-        p.state === 'aprobado' ? 45_000 : p.uncertain ? 25_000 : 6000,
+        p.uncertain ? 25_000 : 6000,
       );
     }
   }
@@ -422,6 +509,7 @@ export class Kiosk {
       ?.charge(p, { onCard })
       .then((outcome) => {
         this.answered = { id: p.id, outcome };
+        if (this.carded === p.id) this.carded = null;
         this.answer();
       })
       .catch((e: unknown) => this.readerFailed(p, e));

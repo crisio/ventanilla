@@ -98,7 +98,8 @@ Un cobro puede quedar sin respuesta *después* de que el cliente puso la tarjeta
 - Cada cobro se escribe en disco **antes** de encender la terminal, y cada resultado antes de avisarlo.
 - Si se va la luz o se corta el cable con la tarjeta puesta, el cobro queda **incierto**. El puente le sigue preguntando a la terminal y no acepta otro cobro hasta saber.
 - Repetir la orden con el mismo identificador nunca cobra otra vez: devuelve lo que ya pasó.
-- Un aprobado se ofrece a la pantalla durante 24 horas, aunque se reinicie todo, hasta que el servidor confirme que lo registró.
+- Todo resultado se ofrece a la pantalla, aunque se reinicie todo y pasen días, hasta que el servidor confirme que lo registró.
+- Un cobro que se canceló en el lector también sale firmado: así el servidor sabe que no se cobró y suelta la factura.
 - Si la terminal no puede averiguarlo, lo cierra una persona con el reporte del banco a la vista y el puente apagado:
 
 ```bash

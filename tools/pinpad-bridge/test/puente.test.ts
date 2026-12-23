@@ -202,7 +202,45 @@ describe('cuando algo se corta', () => {
     rig.terminal.break(new Error('puerto cerrado'));
     await c.toPhase('p1', 'incierto');
     rig.terminal.next = [{ state: 'cancelado' }];
+    // Ya hubo tarjeta: hace falta un "no" firmado para que el hub suelte la factura.
+    await c.toPhase('p1', 'final');
+    assert.deepEqual(outcomeOf(c.last('cobro')), { approved: false, declineReason: 'Se canceló en el lector', signature: sign(SECRET, pay('p1'), { approved: false }) });
+  });
+
+  it('un cancelado sin tarjeta también se firma y se ofrece hasta que el hub lo reciba', async () => {
+    const a = await rig.client().hello();
+    a.send({ t: 'cobrar', payment: pay('p1') });
+    await a.toPhase('p1', 'esperando');
+    a.send({ t: 'cancelar', paymentId: 'p1' });
+    await a.toPhase('p1', 'cancelado');
+    const signature = sign(SECRET, pay('p1'), { approved: false });
+    assert.equal(outcomeOf(a.last('cobro')).signature, signature);
+
+    const b = await rig.client().hello();
+    const pending = b.last('lista')!.pending as { paymentId: string; outcome: { signature: string } }[];
+    assert.deepEqual(pending.map((p) => [p.paymentId, p.outcome.signature]), [['p1', signature]]);
+    b.send({ t: 'registrado', paymentId: 'p1' });
+    const c = await rig.client().hello();
+    assert.deepEqual(c.last('lista')!.pending, []);
+    c.send({ t: 'cobrar', payment: pay('p1') });
     await c.toPhase('p1', 'cancelado');
+    assert.equal(rig.terminal.sales.length, 1);
+  });
+
+  it('un aprobado de hace una semana se sigue ofreciendo', async () => {
+    const old = Date.now() - 7 * 24 * 60 * 60_000;
+    await rig.down();
+    rig = await new Rig().up({ now: () => old });
+    const a = await rig.client().hello();
+    a.send({ t: 'cobrar', payment: pay('p1') });
+    await a.toPhase('p1', 'esperando');
+    rig.terminal.card();
+    rig.terminal.finish({ state: 'aprobado', authCode: '482913', last4: '4242' });
+    await a.toPhase('p1', 'final');
+    await rig.crash();
+    await rig.up();
+    const b = await rig.client().hello();
+    assert.equal((b.last('lista')!.pending as unknown[]).length, 1);
   });
 
   it('un cobro que no conoce lo dice', async () => {

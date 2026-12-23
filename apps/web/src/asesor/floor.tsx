@@ -7,7 +7,7 @@ import { SelfView, Spinner, useNow } from './bits.tsx';
 import type { Desk, WrapUp } from './desk.ts';
 import { mediaHelp } from './mirror.tsx';
 import { Hills, House, houseState } from './scene.tsx';
-import { clock, customerQuotes, goalWords, hourNow, money, plural, shortName, spokenTime, summaryText, ofPlace, thePlace } from './words.ts';
+import { clock, customerQuotes, goalWords, hourNow, money, plural, shortName, spokenTime, summaryText, ofPlace, thePlace, troubleWords } from './words.ts';
 
 export function Floor({ desk }: { desk: Desk }) {
   const now = useNow(desk);
@@ -185,7 +185,7 @@ function Street({ desk, now }: { desk: Desk; now: number }) {
           return (
             <li key={k.id} data-estado={state}>
               <House state={state} index={i} />
-              <p><b>{k.place}</b><span>{k.name}</span><em>{stateWords(k)}{state === 'espera' && at ? <span class="cifra"> {clock(now - at)}</span> : ''}</em></p>
+              <p><b>{k.place}</b><span>{k.name}</span><em>{stateWords(k)}{state === 'espera' && at ? <span class="cifra"> {clock(now - at)}</span> : ''}</em>{k.trouble && state !== 'apagado' && <strong>{troubleWords(k.trouble)}</strong>}</p>
             </li>
           );
         })}

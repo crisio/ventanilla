@@ -1,4 +1,4 @@
-import { formatMoney, greetingFor, localTime, type CustomerAccount, type Payment, type SessionBrief } from '@ventanilla/core';
+import { CANCELLED_AT_READER, formatMoney, greetingFor, localTime, type CustomerAccount, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
 import type { CallState, CallStats } from '../lib/rtc.ts';
 
 /** Todo lo que la consola dice en palabras. Funciones puras, para poder probarlas. */
@@ -115,12 +115,18 @@ export function paymentLine(p: Payment, customer: string | undefined, reactivate
     case 'esperando_tarjeta': return `${cap(`${name}ya le encendí el lector`)} por ${money(p.amountCents)}. Acerque, inserte o deslice su tarjeta.`;
     case 'procesando': return 'Muy bien. Deje la tarjeta ahí un momento, el banco está contestando.';
     case 'aprobado': return `Listo, ya quedó pagado${reactivated ? ' y su internet ya está activo' : ''}. ¿Le ayudo con algo más?`;
-    case 'rechazado': return 'El banco no aprobó la tarjeta y no se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?';
+    case 'rechazado': return p.declineReason === CANCELLED_AT_READER ? 'Se canceló en el lector y no se le cobró nada. ¿Lo intentamos otra vez?' : 'El banco no aprobó la tarjeta y no se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?';
     case 'vencido': return p.uncertain ? 'El banco no nos ha confirmado su pago. Por favor no pague otra vez; lo vamos a revisar y le avisamos.' : 'El lector se apagó porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?';
     case 'cancelado': return p.declineReason ? 'El lector no encendió. No se le cobró nada; deme un momento y lo intento otra vez.' : 'Apagué el lector. No se le cobró nada.';
   }
 }
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "Sin cámara ni lector": lo que ese tótem no puede hacer ahora mismo. */
+export function troubleWords(t: readonly KioskTrouble[]): string {
+  const names = t.map((x) => ({ camara: 'cámara', microfono: 'micrófono', lector: 'lector de tarjetas' })[x]);
+  return names.length ? `Sin ${names.length > 1 ? `${names.slice(0, -1).join(', ')} ni ` : ''}${names.at(-1)}` : '';
+}
 
 export type Quality = { tone: 'bien' | 'regular' | 'mal' | 'esperando'; text: string; hint?: string };
 

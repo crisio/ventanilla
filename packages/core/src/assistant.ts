@@ -70,7 +70,9 @@ export type AssistantEvent =
   | { type: 'busqueda_bloqueada' }
   | { type: 'vuelve_de_llamada'; lost: boolean }
   | { type: 'espera_larga' }
-  | { type: 'silencio' };
+  | { type: 'silencio' }
+  /** La base no contestó al buscar la cuenta. */
+  | { type: 'busqueda_fallo' };
 
 export interface Ctx {
   company: CompanyConfig;
@@ -311,6 +313,9 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
       if (p.state === 'cancelado') return menu('Está bien, no se le cobró nada. ¿Le ayudo con algo más?');
       return done(null);
     }
+
+    case 'busqueda_fallo':
+      return askCode('Disculpe, no pude consultar su cuenta; no fue por su código. ');
 
     case 'busqueda_bloqueada':
       s.step = 'algo_mas';

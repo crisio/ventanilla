@@ -507,7 +507,7 @@ export class BridgePinpad implements PinpadDriver {
   private onPhase(m: Extract<FromBridge, { t: 'cobro' }>): void {
     if (m.phase === 'final' && m.outcome) return this.finished(m.paymentId, m.outcome);
     const job = this.job;
-    if (!job || job.p.id !== m.paymentId) return;
+    if (!job || job.p.id !== m.paymentId) return; // Lo que falte por entregar vuelve en `lista`.
     switch (m.phase) {
       case 'con_tarjeta':
       case 'incierto':
@@ -519,6 +519,8 @@ export class BridgePinpad implements PinpadDriver {
         }
         return;
       case 'cancelado':
+        // Viene firmado: si el hub se quedó con la duda, con esto suelta la factura.
+        if (m.outcome) this.keep(m.paymentId, m.outcome);
         return this.fail(new PinpadError('cancelado', m.message ?? 'Se apagó el lector. No se cobró nada.'));
       case 'rehusado':
         return this.fail(new PinpadError(this.terminalReady ? 'ocupado' : 'desconectado', m.message ?? 'El lector no pudo empezar el cobro.'));
@@ -530,8 +532,14 @@ export class BridgePinpad implements PinpadDriver {
 
   private finished(paymentId: string, outcome: PaymentOutcome): void {
     if (this.acked.has(paymentId)) return this.send({ t: 'registrado', paymentId });
-    if (!this.undelivered.value.has(paymentId)) this.undelivered.value = new Map(this.undelivered.value).set(paymentId, outcome);
+    this.keep(paymentId, outcome);
     if (this.job?.p.id === paymentId) this.end()?.done.resolve(outcome);
+  }
+
+  private keep(paymentId: string, outcome: PaymentOutcome): void {
+    // La firma cambia si al puente le corrigieron el secreto: vale la nueva.
+    if (this.undelivered.value.get(paymentId)?.signature === outcome.signature && this.undelivered.value.has(paymentId)) return;
+    this.undelivered.value = new Map(this.undelivered.value).set(paymentId, outcome);
   }
 
   private fail(e: PinpadError): void {
@@ -577,6 +585,8 @@ export function deliverOutcomes(pinpad: BridgePinpad, link: KioskLink, confirmMs
         timers.delete(m.payment.id);
         pinpad.settled(m.payment.id);
       }
+      // Firma que no cuadra (secreto mal copiado): el puente lo sigue guardando hasta que se corrija.
+      if (m.t === 'error' && m.code === 'no_permitido') forget();
       // El hub se cayó a medio registro: no cuenta como entregado.
       if (m.t === 'error' && m.code === 'fallo_interno') {
         forget();

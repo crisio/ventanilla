@@ -335,4 +335,39 @@ describe('entrega al hub', () => {
     off();
     pin.dispose();
   });
+
+  it('una firma que no cuadra no cuenta como entregada, y la corregida se vuelve a mandar', async () => {
+    const pin = await online();
+    const l = fakeLink();
+    const off = deliverOutcomes(pin, l.link);
+    line().say({ t: 'cobro', paymentId: 'viejo', phase: 'final', outcome: OK });
+    l.emit({ t: 'error', code: 'no_permitido', message: '' });
+    const beat = setInterval(() => line().onmessage?.({ data: 'pong' }), 5000);
+    await pass(61_000);
+    clearInterval(beat);
+    expect(line().types()).not.toContain('registrado');
+    expect(pin.undelivered.value.size).toBe(1);
+
+    const fixed = { ...OK, signature: 'la nueva' };
+    line().drop();
+    await reconnect({ pending: [{ paymentId: 'viejo', outcome: fixed }] });
+    expect(l.sent.at(-1)).toEqual({ t: 'pago_resultado', paymentId: 'viejo', outcome: fixed });
+    off();
+    pin.dispose();
+  });
+
+  it('un cancelado firmado también se le entrega', async () => {
+    const pin = await online();
+    const l = fakeLink();
+    const off = deliverOutcomes(pin, l.link);
+    const w = watch(pin.charge(real(), { onCard: () => undefined }));
+    pin.cancel();
+    const no = { approved: false, declineReason: 'Se canceló en el lector', signature: 'no' };
+    line().say({ t: 'cobro', paymentId: 'p1', phase: 'cancelado', outcome: no });
+    await pass(0);
+    expect(w.error).toMatchObject({ code: 'cancelado', safe: true });
+    expect(l.sent).toEqual([{ t: 'pago_resultado', paymentId: 'p1', outcome: no }]);
+    off();
+    pin.dispose();
+  });
 });

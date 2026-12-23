@@ -19,6 +19,7 @@ export interface Entry {
   phase: Phase;
   createdAt: number;
   updatedAt: number;
+  /** Firmado. También lo lleva un cancelado: prueba que no se cobró. */
   outcome?: Outcome;
   /** El hub ya lo registró. */
   delivered?: boolean;

@@ -27,7 +27,8 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ID = /^[\w-]{1,64}$/;
 const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
-const DAY = 24 * 60 * 60_000;
+/** El hub reconoce esta frase: no es un rechazo del banco. */
+const CANCELLED = 'Se canceló en el lector';
 
 /**
  * Un cobro a la vez, sin adivinar nunca. El monto llega de la página, pero el
@@ -52,7 +53,7 @@ export class Bridge {
     for (const e of [...this.o.ledger.entries.values()]) {
       if (e.phase === 'esperando' || e.phase === 'con_tarjeta') this.move(e, 'incierto');
       // Si el secreto cambió mientras había un resultado sin entregar, la firma vieja ya no sirve.
-      else if (e.phase === 'final' && !e.delivered && e.outcome) {
+      else if (e.outcome && !e.delivered) {
         const signature = sign(this.o.secret, e, e.outcome);
         if (signature !== e.outcome.signature) this.o.ledger.save({ ...e, outcome: { ...e.outcome, signature } });
       }
@@ -114,7 +115,7 @@ export class Bridge {
         break;
       case 'registrado': {
         const e = isId(m.paymentId) ? this.o.ledger.get(m.paymentId) : undefined;
-        if (e?.phase === 'final' && !e.delivered) this.o.ledger.save({ ...e, delivered: true });
+        if (e?.outcome && !e.delivered) this.o.ledger.save({ ...e, delivered: true });
         return;
       }
     }
@@ -179,10 +180,11 @@ export class Bridge {
       this.move(e, 'incierto');
       return this.recoverSoon(this.o.recoverMs);
     }
-    if (r.state === 'cancelado') return this.move(e, 'cancelado');
-    const outcome = this.outcome(e, r);
-    this.o.ledger.save({ ...this.current(e), phase: 'final', outcome, updatedAt: this.o.now() });
-    this.o.log(`Cobro ${e.id}: ${outcome.approved ? `aprobado, autorización ${outcome.authCode ?? 'sin código'}` : `rechazado (${outcome.declineReason ?? 'sin motivo'})`}.`);
+    // Cancelado también se firma: si el hub se quedó con la duda, es la prueba de que no se cobró.
+    const outcome = this.outcome(e, r.state === 'cancelado' ? { state: 'rechazado', reason: CANCELLED } : r);
+    const phase = r.state === 'cancelado' && this.current(e).phase === 'esperando' ? 'cancelado' : 'final';
+    this.o.ledger.save({ ...this.current(e), phase, outcome, updatedAt: this.o.now() });
+    this.o.log(`Cobro ${e.id}: ${outcome.approved ? `aprobado, autorización ${outcome.authCode ?? 'sin código'}` : phase === 'cancelado' ? 'cancelado sin tarjeta' : `rechazado (${outcome.declineReason ?? 'sin motivo'})`}.`);
     this.answer(e.id);
     this.floor();
   }
@@ -247,10 +249,10 @@ export class Bridge {
   }
 
   private pending(): { paymentId: string; outcome: Outcome }[] {
-    const since = this.o.now() - DAY; // El hub acepta resultados tardíos hasta por un día.
-    return [...this.o.ledger.entries.values()]
-      .filter((e) => e.phase === 'final' && !e.delivered && e.updatedAt >= since)
-      .slice(-50)
+    const left = [...this.o.ledger.entries.values()].filter((e) => e.outcome && !e.delivered);
+    // Los aprobados primero: es dinero que ya salió de la cuenta de alguien.
+    return left.sort((a, b) => Number(b.outcome!.approved) - Number(a.outcome!.approved))
+      .slice(0, 50)
       .map((e) => ({ paymentId: e.id, outcome: e.outcome! }));
   }
 

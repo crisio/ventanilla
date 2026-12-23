@@ -340,6 +340,7 @@ export class Desk {
   answer(sessionId: string): void {
     if (this.live.peek() || this.answering.peek() || this.status.peek() !== 'conectado') return;
     this.answering.value = sessionId;
+    this.hungUp = null; // Lo contesta de nuevo: ya no es la llamada que colgó sin conexión.
     this.send({ t: 'atender', sessionId });
     this.later(6000, () => {
       if (this.answering.peek() !== sessionId) return;
