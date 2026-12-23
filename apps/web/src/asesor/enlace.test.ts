@@ -218,6 +218,19 @@ it('un enlace incompleto se explica, también cuando ya hay alguien dentro', asy
   expect(s.farewell.value).toBeNull();
 });
 
+it('después de salir no dice que esa persona sigue dentro, aunque antes haya pegado otro enlace', async () => {
+  const s = await arrive();
+  await s.acceptInvite();
+  for (const link of [LINK.replace(/.$/, 'Z'), LINK]) {
+    s.place.hash = `#entrar=${link}`;
+    s.takeInvite();
+    await s.start();
+  }
+  expect(s.session.value).toMatchObject({ token: 'va_enlace' });
+  expect(await s.signOut()).toBe(true);
+  expect([s.session.value, s.inside.value, live.size]).toEqual([null, [], 0]);
+});
+
 it('si ya hay alguien dentro puede seguir igual, sin gastar el enlace', async () => {
   remember('va_ana', ANA);
   const s = await arrive();

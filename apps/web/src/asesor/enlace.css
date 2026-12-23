@@ -10,6 +10,10 @@
   gap: 6px;
   align-items: center;
 }
+/* «Esta cuenta está en una llamada en otro equipo» va centrada. */
+.reemplazo .enlace-botones {
+  justify-content: center;
+}
 /* Vacíos no ocupan un renglón, pero siguen ahí para que el lector de pantalla los anuncie. */
 .enlace-respuesta:not(:has(p)),
 .acceso-caja > [role='alert']:empty {

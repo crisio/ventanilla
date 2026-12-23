@@ -70,7 +70,7 @@ Se entra una sola vez, con un enlace que hace un supervisor o con contraseña, y
 - **Queda guardada en el navegador.** Cerrar la ventana o apagar no la cierra. Quien se siente en esa computadora, con ese usuario, entra sin que se le pregunte nada.
 - **El enlace queda en el historial del navegador**, aunque la página lo quite de la barra de direcciones. Uno de una vez ya usado no le sirve a nadie. El que sirve siempre sí, y también uno que se abrió y no se usó, hasta que venza.
 - **La bitácora dice qué cuenta fue, no quién estaba sentado.**
-- **No se ve cuál equipo es cuál.** La consola dice cuántos tiene cada persona, no dónde están. Son 20 como mucho: al sumar otro se olvida el que lleva más tiempo sin usarse.
+- **No se ve cuál equipo es cuál.** La consola dice cuántos tiene cada persona, no dónde están. Son 20 como mucho: al sumar otro se olvida el que lleva más días sin usarse; si todos entraron el mismo día, el primero, aunque esté en uso.
 
 **Cómo se corta**, siempre en *Administrar → Asesores*:
 

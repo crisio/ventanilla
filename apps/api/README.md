@@ -207,7 +207,7 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 |---|---|
 | Contraseñas equivocadas | 5 en 15 minutos por usuario y dirección; 25 por usuario entre todas. Cada dirección suma como mucho 5 a esos 25. |
 | Sesión de asesor | 12 horas. No se corta a media llamada. |
-| Sesión en un equipo recordado | 400 días desde el último uso; 20 por persona. Al sumar otra se borra la que lleva más tiempo sin usarse. |
+| Sesión en un equipo recordado | 400 días desde el último uso; 20 por persona. Al sumar otra se borra la que lleva más días sin usarse (el uso se anota una vez al día). |
 | Enlace para entrar | Una vez y antes de 7 días. El que sirve siempre, hasta que se cambie; solo para asesores. Cada supervisor puede hacer 20 por minuto. |
 | Código de vinculación | 15 minutos, un uso |
 | Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |

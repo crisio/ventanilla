@@ -61,7 +61,7 @@ export const LIFE = {
   auditDays: 730,
 };
 
-/** Equipos recordados por persona. Al sumar otro se olvida el que lleva más tiempo sin usarse. */
+/** Equipos recordados por persona. Al sumar otro se olvida el que lleva más días sin usarse: el uso se anota una vez al día. */
 export const MAX_DEVICES = 20;
 
 export const LOGIN = {

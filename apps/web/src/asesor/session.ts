@@ -208,6 +208,7 @@ export function leave(why: string | null = null): void {
   const s = session.value;
   if (!s) return;
   forget(s.token);
+  kept.value = kept.value.filter((g) => g.token !== s.token);
   keep('sessionStorage', KEY_IN, null);
   s.desk.dispose();
   session.value = null;
