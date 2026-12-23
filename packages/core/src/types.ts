@@ -77,8 +77,8 @@ export interface Payment {
   /** El lector avisó que había una tarjeta. */
   carded?: boolean;
   /**
-   * Terminó con la tarjeta puesta, o con el tótem sin conexión: nadie sabe si el banco
-   * cobró. Mientras siga así, esas facturas no se pueden volver a cobrar.
+   * Terminó con la tarjeta puesta, con el tótem sin conexión o sin que el lector confirmara que
+   * se apagó: nadie sabe si el banco cobró. Mientras siga así, esas facturas no se pueden volver a cobrar.
    */
   uncertain?: boolean;
   /**
@@ -100,6 +100,8 @@ export type KioskPayment = Omit<Payment, 'requestedBy' | 'sessionId'>;
 
 /** Motivo de un "no" firmado por el puente cuando la terminal asegura que no llegó a cobrar. */
 export const CANCELLED_AT_READER = 'Se canceló en el lector';
+/** Motivo cuando el lector ni encendió, según el tótem. Tampoco es un rechazo del banco. */
+export const READER_SILENT = 'El lector de tarjetas no respondió';
 
 /** Lo que le falta a un tótem para atender completo. Lo ve el asesor antes de contestar. */
 export type KioskTrouble = 'camara' | 'microfono' | 'lector';

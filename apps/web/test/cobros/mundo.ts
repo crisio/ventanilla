@@ -128,6 +128,9 @@ export class Pinpad {
   bank = new Map<string, { state: 'aprobado' | 'rechazado'; authCode?: string; last4: string }>();
   sales: { id: string; at: number }[] = [];
   listeners = new Map<string, { onCard(): void; done(r: any): void }>();
+  /** No hace caso cuando se le pide apagarse: sigue encendida hasta que `hears()`. */
+  deaf = false;
+  private unheard: (() => void) | null = null;
   onLight: (id: string) => void = () => {};
   light(id: string, cents: number) {
     this.lit = { id, cents, card: false, since: Date.now() };
@@ -159,6 +162,17 @@ export class Pinpad {
     this.listeners.get(id)?.done({ state: 'cancelado' });
     return true;
   }
+  /** Le piden apagarse. */
+  ask(f: () => void): void {
+    if (this.deaf) this.unheard = f;
+    else f();
+  }
+  /** Vuelve a hacer caso, y cumple lo que tenía pendiente. */
+  hears(): void {
+    this.deaf = false;
+    this.unheard?.();
+    this.unheard = null;
+  }
   timeout(): void {
     if (this.lit && !this.lit.card) {
       const { id } = this.lit;
@@ -181,12 +195,14 @@ class Adapter {
     return new Promise<any>((res) => {
       this.m.listeners.set(r.id, { onCard: () => !this.dead && onCard(), done: (x) => !this.dead && res(x) });
       stop.addEventListener('abort', () => {
-        if (this.dead) return;
-        const l = this.m.lit;
-        if (l?.id === r.id && !l!.card) {
-          this.m.lit = null;
-          res({ state: 'cancelado' });
-        }
+        this.m.ask(() => {
+          if (this.dead) return;
+          const l = this.m.lit;
+          if (l?.id === r.id && !l!.card) {
+            this.m.lit = null;
+            res({ state: 'cancelado' });
+          }
+        });
       });
     });
   }
@@ -194,7 +210,7 @@ class Adapter {
     const done = this.m.bank.get(r.id);
     if (done) return done;
     if (this.m.lit?.id === r.id) {
-      if (this.m.lit!.card) return { state: 'incierto' };
+      if (this.m.lit!.card || this.m.deaf) return { state: 'incierto' };
       this.m.lit = null;
     }
     return { state: 'cancelado' };

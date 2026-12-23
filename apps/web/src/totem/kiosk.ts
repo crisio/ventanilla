@@ -1,7 +1,7 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import {
   localTime,
-  type Availability, type FaceBox, type KioskInfo, type KioskPayment, type KioskTrouble, type OperatorInfo, type PaymentOutcome, type Say, type ToKiosk,
+  type Availability, type FaceBox, type FromKiosk, type KioskInfo, type KioskPayment, type KioskTrouble, type OperatorInfo, type PaymentOutcome, type Say, type ToKiosk,
 } from '@ventanilla/core';
 import { audioSession, resumeAudio, unlockAudio } from '../avatar/audio.ts';
 import type { AvatarStage } from '../avatar/types.ts';
@@ -21,6 +21,8 @@ export interface KioskOptions {
   token: string | null;
   muted: boolean;
 }
+
+type Refusal = Extract<FromKiosk, { t: 'pago_cancelar' }>;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Espera a que se cumpla. Lee señales adentro para enterarse de los cambios. */
@@ -86,8 +88,8 @@ export class Kiosk {
   private carded: string | null = null;
   /** Respuesta que el hub todavía no confirma. */
   private answered: { id: string; outcome: PaymentOutcome } | null = null;
-  /** Cobro que el cliente rechazó sin conexión: el hub todavía no lo sabe. */
-  private refused: string | null = null;
+  /** El cliente dijo que no y el hub quizá no se enteró: si repite ese cobro, se le contesta esto. */
+  private refused: Refusal | null = null;
   private clearPay = 0;
   private again = 0;
   private lightsOut = 0;
@@ -350,10 +352,14 @@ export class Kiosk {
   cancelPayment(): void {
     const p = this.payment.value;
     if (p?.state !== 'esperando_tarjeta') return;
-    this.o.link.send({ t: 'pago_cancelar', paymentId: p.id });
-    if (this.status.value === 'conectado') return;
-    this.refused = p.id;
-    this.pinpad.value?.cancel();
+    const reader = this.pinpad.value;
+    const unsent = reader?.kind === 'puente' && reader.unsent(p.id);
+    const no: Refusal = { t: 'pago_cancelar', paymentId: p.id };
+    // Si la orden ni salió, lo avisa `readerFailed` con el motivo: sin él, el hub lo dejaría en duda.
+    if (!unsent) this.o.link.send(no);
+    if (!unsent && this.status.value === 'conectado') return;
+    this.refused = no;
+    reader?.cancel();
   }
   rate(stars: number): void {
     this.o.link.send({ t: 'calificar', stars });
@@ -571,7 +577,7 @@ export class Kiosk {
   private charge(p: KioskPayment): void {
     if (this.answered?.id === p.id) return this.answer();
     // Dijo que no mientras no había conexión: el lector no se vuelve a encender.
-    if (this.refused === p.id && p.state === 'esperando_tarjeta') return this.o.link.send({ t: 'pago_cancelar', paymentId: p.id });
+    if (this.refused?.paymentId === p.id && p.state === 'esperando_tarjeta') return this.o.link.send(this.refused);
     if (this.charging === p.id) {
       if (this.carded === p.id && p.state === 'esperando_tarjeta') this.o.link.send({ t: 'pago_avance', paymentId: p.id });
       return;
@@ -609,7 +615,9 @@ export class Kiosk {
     if (this.charging === p.id) this.charging = null;
     // Si no es seguro que no se cobró, no se cancela: el hub lo deja por revisar.
     if (!(e instanceof PinpadError) || !e.safe || e.code === 'cerrado') return;
-    this.o.link.send(e.code === 'cancelado' ? { t: 'pago_cancelar', paymentId: p.id } : { t: 'pago_cancelar', paymentId: p.id, reason: 'lector' });
+    const no: Refusal = e.code === 'cancelado' ? { t: 'pago_cancelar', paymentId: p.id } : { t: 'pago_cancelar', paymentId: p.id, reason: 'lector' };
+    if (this.refused?.paymentId === p.id) this.refused = no; // Si este aviso se pierde, al volver se repite con su motivo.
+    this.o.link.send(no);
   }
 
   dismissReceipt(): void {

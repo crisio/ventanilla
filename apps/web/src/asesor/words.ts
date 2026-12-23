@@ -1,4 +1,4 @@
-import { CANCELLED_AT_READER, formatMoney, greetingFor, localTime, unconfirmed, type CustomerAccount, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
+import { CANCELLED_AT_READER, READER_SILENT, formatMoney, greetingFor, localTime, unconfirmed, type CustomerAccount, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
 import type { CallState, CallStats } from '../lib/rtc.ts';
 
 /** Todo lo que la consola dice en palabras. Funciones puras, para poder probarlas. */
@@ -109,18 +109,19 @@ export function accountLine(a: CustomerAccount): string {
 }
 
 /** Qué decir en cada paso del cobro. */
-export function paymentLine(p: Payment, customer: string | undefined, reactivated: boolean, now: number): string {
+export function paymentLine(p: Payment, customer: string | undefined, reactivated: boolean): string {
   const name = customer ? `${firstName(customer)}, ` : '';
   if (p.state !== 'aprobado' && p.uncertain) return 'El banco no nos ha confirmado su pago. Por favor no pague otra vez; lo vamos a revisar y le avisamos.';
-  if (unconfirmed(p, now)) return 'Deme un momento, estoy apagando el lector.';
+  if (unconfirmed(p)) return 'Deme un momento, estoy apagando el lector.';
   if (p.byHand && p.state !== 'aprobado') return 'Ya lo revisamos con el banco y no se le cobró nada. ¿Lo intentamos otra vez?';
+  if (p.declineReason === READER_SILENT && p.state !== 'aprobado') return 'El lector no encendió. No se le cobró nada; deme un momento y lo intento otra vez.';
   switch (p.state) {
     case 'esperando_tarjeta': return `${cap(`${name}ya le encendí el lector`)} por ${money(p.amountCents)}. Acerque, inserte o deslice su tarjeta.`;
     case 'procesando': return 'Muy bien. Deje la tarjeta ahí un momento, el banco está contestando.';
     case 'aprobado': return `Listo, ya quedó pagado${reactivated ? ' y su internet ya está activo' : ''}. ¿Le ayudo con algo más?`;
     case 'rechazado': return p.declineReason === CANCELLED_AT_READER ? 'Se canceló en el lector y no se le cobró nada. ¿Lo intentamos otra vez?' : 'El banco no aprobó la tarjeta y no se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?';
     case 'vencido': return 'El lector se apagó porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?';
-    case 'cancelado': return p.declineReason ? 'El lector no encendió. No se le cobró nada; deme un momento y lo intento otra vez.' : 'Apagué el lector. No se le cobró nada.';
+    case 'cancelado': return 'Apagué el lector. No se le cobró nada.';
   }
 }
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -155,8 +156,9 @@ export function settleFromAccount(p: Payment, a: CustomerAccount | null): Paymen
   const mine = a.invoices.filter((i) => p.invoiceIds.includes(i.id));
   if (mine.length !== p.invoiceIds.length) return null;
   if (mine.every((i) => i.status === 'pagada')) return { ...p, state: 'aprobado' };
-  // Con la tarjeta puesta y un lector de verdad, una factura pendiente no prueba que no se cobró.
-  return p.state === 'procesando' && !p.simulated ? { ...p, state: 'vencido', uncertain: true } : { ...p, state: 'cancelado' };
+  if (p.simulated) return { ...p, state: 'cancelado' };
+  // Con un lector de verdad, una factura pendiente no prueba que no se cobró.
+  return p.state === 'procesando' ? { ...p, state: 'vencido', uncertain: true } : null;
 }
 
 export interface Outcome {

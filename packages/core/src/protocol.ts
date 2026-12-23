@@ -28,7 +28,7 @@ export type FromKiosk =
   | { t: 'rtc'; callId: string; signal: RtcSignal }
   | { t: 'pago_avance'; paymentId: string }
   | { t: 'pago_resultado'; paymentId: string; outcome: PaymentOutcome }
-  /** `lector` = no lo canceló el cliente: el lector no pudo encender y es seguro que no se cobró. */
+  /** `lector` = no llegó a encender, lo haya cancelado alguien o no: es seguro que no se cobró. */
   | { t: 'pago_cancelar'; paymentId: string; reason?: 'lector' }
   | { t: 'calificar'; stars: number }
   /** La llamada lleva rato sin imagen ni sonido, aunque este tótem sí tiene conexión. */

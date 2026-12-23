@@ -10,7 +10,7 @@ El asesor (o Lucía, fuera de horario) enciende la terminal de **ese** tótem po
 |---|---|---|
 | Servidor (hub) | El monto, sumando las facturas guardadas. Si el cobro existe, venció o se aprobó. | — |
 | Asesor | Qué facturas cobrar, solo durante la llamada y solo de la cuenta que abrió. | Escribir un monto. Cancelar con la tarjeta ya puesta. |
-| Página del tótem | Nada. Transporta mensajes. | Aprobar: no conoce el secreto que firma. |
+| Página del tótem | Solo avisa si la orden de cobrar no llegó a encender el lector. Lo demás lo transporta. | Aprobar: no conoce el secreto que firma. |
 | Puente | Si la terminal está libre. Firma lo que contestó el banco. | Cambiar el monto sin que la firma falle. |
 | Banco | Si se aprueba. | — |
 
@@ -34,7 +34,9 @@ stateDiagram-v2
 ```
 
 - Un cobro a la vez por tótem, y un solo tótem a la vez por factura.
-- Apagado un cobro, otro tótem espera a que el primer lector confirme que no cobró: casi siempre uno o dos segundos, y dos minutos a lo más. A quien lo intente antes se le dice cuánto esperar (`cobro_en_otro_totem`). Mientras tanto, la consola dice *Apagando el lector*, no que no se cobró.
+- Apagado un cobro, otro tótem espera a que el primer lector confirme que no cobró: casi siempre uno o dos segundos. A quien lo intente antes se le dice cuánto esperar (`cobro_en_otro_totem`). Mientras tanto, la consola dice *Apagando el lector*, no que no se cobró.
+- Si a los dos minutos no ha confirmado, el cobro queda sin confirmar en *Pendientes*. La factura nunca se suelta solo porque pasó el tiempo.
+- Si el puente está apagado y la orden de cobrar ni salió, es seguro que no se cobró: el tótem lo avisa y la factura queda libre enseguida.
 - En `procesando` no se cancela: el banco ya puede haber cobrado.
 - Mientras hay un cobro en marcha la atención no se cierra, aunque el cliente se aleje o se corte la red, y la cámara deja de enviar video al asesor.
 - Un resultado repetido no cambia nada.
@@ -50,18 +52,18 @@ Un cobro va a revisión (`needs_review`) cuando:
 |---|---|
 | Aprobado después de vencer o cancelarse | Confirmar en el reporte del banco. Si el cliente pagó otra vez, devolverle uno. |
 | Aprobado, pero alguna factura ya estaba pagada | Pago doble: devolver o dejar como saldo a favor. |
-| **Sin confirmar:** terminó con la tarjeta puesta, o con el tótem sin conexión y el lector encendido | Buscarlo en el reporte del banco y contestar en *Pendientes*. Ver abajo. |
+| **Sin confirmar:** terminó con la tarjeta puesta, con el tótem sin conexión y el lector encendido, o el lector no confirmó en dos minutos que se apagó | Buscarlo en el reporte del banco y contestar en *Pendientes*. Ver abajo. |
 | La base no contestó justo al aprobar | El cliente vio su aprobación; las facturas se marcan solas al volver la base, y mientras tanto no se pueden cobrar otra vez. Comprobar que así fue. |
 
 **Un cobro sin confirmar bloquea sus facturas.** Nadie sabe si el banco cobró, así que al cliente se le pide que no pague otra vez y ningún tótem puede volver a cobrarlas. Se libera de tres formas:
 
-- llega la respuesta firmada del lector, aunque sea días después. Si nadie puso la tarjeta, o la orden nunca llegó al lector, el puente también lo firma y la factura se suelta sola al volver la conexión. La excepción es un puente recién instalado: con el cuaderno vacío no puede asegurar que el equipo anterior no haya cobrado, y espera a una persona;
+- llega la respuesta firmada del lector, aunque sea días después. Si nadie puso la tarjeta, o la orden nunca llegó al lector, el puente también lo firma y la factura se suelta sola al volver la conexión. Hay dos excepciones, y las dos esperan a una persona: un puente recién instalado, que con el cuaderno vacío no puede asegurar que el equipo anterior no haya cobrado, y uno viejo que apaga el lector pero no lo firma. Con ese, cada cobro cancelado o vencido termina en *Pendientes*: actualícelo;
 - alguien marca *No se cobró* en *Pendientes*, con el reporte del banco a la vista;
 - un **supervisor** marca *Sí se cobró*: la factura queda pagada y el servicio se reactiva.
 
-Si el cliente sigue frente al tótem, lo que se conteste en *Pendientes* sale enseguida en la pantalla y Lucía lo dice. Con otro cobro ya encendido en ese tótem, no lo interrumpe.
+Si el cliente sigue frente al tótem, lo que se conteste en *Pendientes* sale enseguida en la pantalla y Lucía lo dice. Con otro cobro ya encendido en ese tótem, no lo interrumpe; si ese termina sin cobrar y el primero sigue sin confirmar, lo último que se ve y se oye es que no pague otra vez.
 
-Si aparece *El resultado del pinpad no trae una firma válida*, el secreto del puente no es el que tiene el servidor: el banco sí cobró, pero aquí no cuenta. Deje de cobrar en ese tótem, [ponga un secreto nuevo](../tools/pinpad-bridge/README.md#ponerlo-en-un-tótem) y busque ese cobro en el banco. Haga siempre un cobro de prueba después de cambiarlo.
+Si aparece *El resultado del pinpad no trae una firma válida*, el secreto del puente no es el que tiene el servidor: si el banco cobró, aquí no cuenta. Deje de cobrar en ese tótem, [ponga un secreto nuevo](../tools/pinpad-bridge/README.md#ponerlo-en-un-tótem) y busque ese cobro en el banco. Haga siempre un cobro de prueba después de cambiarlo.
 
 En los cobros ya aprobados, *Ya lo revisé* solo quita el aviso y anota quién lo revisó. No devuelve dinero ni cambia facturas: la devolución se hace en el portal o la terminal del banco.
 

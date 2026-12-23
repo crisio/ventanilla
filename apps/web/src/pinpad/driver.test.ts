@@ -214,6 +214,23 @@ describe('pinpad por el puente', () => {
     pin.dispose();
   });
 
+  it('cancelar antes de que la orden salga dice que no hubo lector, no que se canceló', async () => {
+    const pin = new BridgePinpad({ port: 47611, token: 'clave' }, {}, socket);
+    const w = watch(pin.charge(real(), { onCard: () => undefined }));
+    await pass(3000);
+    expect(pin.unsent('p1')).toBe(true);
+    pin.cancel();
+    await pass(0);
+    expect(w.error).toMatchObject({ code: 'desconectado', safe: true });
+    // La página se recargó: la anterior quizá sí encendió el lector.
+    const again = watch(pin.charge(real('p2'), { onCard: () => undefined }, true));
+    expect(pin.unsent('p2')).toBe(false);
+    pin.cancel();
+    await pass(10_000);
+    expect(again.open).toBe(true);
+    pin.dispose();
+  });
+
   it('lo que el puente se niega a empezar se rechaza con su motivo', async () => {
     const pin = await online();
     const w = watch(pin.charge(real(), { onCard: () => undefined }));

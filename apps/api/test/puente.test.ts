@@ -162,6 +162,30 @@ it('sin respuesta del banco, la factura queda bloqueada hasta que alguien mire e
   expect((await b.k.until('cobro', (m) => m.payment.state === 'esperando_tarjeta')).payment.id).not.toBe(b.id);
 });
 
+it('si el lector no confirma que se apagó, a los dos minutos sale en Pendientes', async () => {
+  await loadDemo();
+  const t = await newKiosk(boss, 'Tótem sordo');
+  const k = await kioskScreen(t.token);
+  const { id } = await askToPay(k, '1002');
+  k.send({ t: 'pago_cancelar', paymentId: id });
+  await k.until('cobro', (m) => m.payment.state === 'cancelado');
+  const pending = async () => (await api<Pending>('/api/pendientes', { token: boss.token })).data.cobros;
+  expect(await pending()).toEqual([]);
+  await runInDurableObject(hub(), (_i, s) => {
+    const row = s.storage.sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'payments'").one();
+    const all = JSON.parse(row.value) as Record<string, Payment>;
+    all[id]!.decidedAt! -= 2 * 60_000;
+    s.storage.sql.exec("UPDATE state SET value = ? WHERE key = 'payments'", JSON.stringify(all));
+  });
+  await evictDurableObject(hub());
+  await runDurableObjectAlarm(hub());
+  expect((await k.until('aclarar')).payments).toEqual([expect.objectContaining({ id })]);
+  await k.until('avatar', (m) => m.say.text.includes('no vuelva a pagar'));
+  expect(await pending()).toEqual([expect.objectContaining({ id, customerCode: '1002', state: 'cancelado' })]);
+  expect((await api(`/api/pendientes/cobros/${id}/resolver`, { token: boss.token, body: { charged: false } })).status).toBe(200);
+  expect(await pending()).toEqual([]);
+});
+
 it('un tótem robado se puede quitar a medio cobro, y lo que el banco pudo cobrar queda en Pendientes', async () => {
   await loadDemo();
   const t = await newKiosk(boss, 'Tótem robado');

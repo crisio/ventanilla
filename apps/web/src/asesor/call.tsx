@@ -189,7 +189,6 @@ function History({ brief }: { brief: LiveCall['brief'] }) {
 
 function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
   const { brief, call } = live;
-  const now = useNow(desk, 5000);
   const p = desk.payment.value;
   const customer = desk.account.value?.name;
   // Se fija al contestar: que la frase no cambie mientras la está diciendo.
@@ -198,7 +197,7 @@ function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
   const account = desk.account.value;
   const paying = p && !desk.unsure.value;
   const other = account && account.code !== brief.customerCode;
-  const line = paying ? paymentLine(p, customer, desk.reactivated.value, now) : other ? accountLine(account) : opening.current;
+  const line = paying ? paymentLine(p, customer, desk.reactivated.value) : other ? accountLine(account) : opening.current;
   const m = desk.media.value;
   const problem = m.problem && !desk.mediaBusy.value ? mediaHelp(m.problem, desk.hasCam.value, desk.hasMic.value) : null;
 

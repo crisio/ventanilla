@@ -1,7 +1,7 @@
 import { advance, inMinutes, newAssistant, type AssistantEvent, type AssistantState, type Ctx, type Effect } from './assistant.ts';
 import { parseFromKiosk, parseFromOperator, type ErrorCode, type FromKiosk, type FromOperator, type PeerId, type ToKiosk, type ToOperator } from './protocol.ts';
 import { isOpen, localTime, nextOpening } from './schedule.ts';
-import { CANCELLED_AT_READER } from './types.ts';
+import { CANCELLED_AT_READER, READER_SILENT } from './types.ts';
 import type {
   Availability, CompanyConfig, CustomerAccount, CustomerHit, IceServer, KioskInfo, KioskPayment, KioskStatus,
   KioskTrouble, OperatorInfo, Payment, PaymentOutcome, PublicAccount, SessionBrief, SessionMode, TranscriptLine,
@@ -133,7 +133,10 @@ export const LIMITS = {
   /** Cuánto se espera un resultado tardío del banco. */
   lateMs: 24 * 60 * 60_000,
   unconfirmedMs: 30 * 24 * 60 * 60_000,
-  /** Lo recién decidido se repite al reconectar, por si la noticia se perdió en el corte. */
+  /**
+   * Lo recién decidido se repite al reconectar, por si la noticia se perdió en el corte. Es también
+   * lo que se espera a que un lector confirme que se apagó: después, el cobro queda en duda.
+   */
   recentMs: 2 * 60_000,
   /** Cuentas por hora que un tótem puede consultar solo: frena a quien prueba códigos al azar. */
   lookupsPerHour: 60,
@@ -153,10 +156,12 @@ const live = (p: Payment): boolean => p.state === 'esperando_tarjeta' || p.state
 
 /**
  * Aquí se dio por apagado, pero su lector todavía no confirma que no cobró. Lo normal es que tarde
- * uno o dos segundos; si el tótem se quedó sin red, el corte se nota antes de que pase este plazo.
+ * uno o dos segundos. No caduca solo: o se confirma, o a los `recentMs` queda en duda (`tick`).
  */
-export const unconfirmed = (p: Payment, now: number): boolean =>
-  !p.simulated && (p.state === 'cancelado' || p.state === 'vencido') && p.needsReview === undefined && now - (p.decidedAt ?? 0) < LIMITS.recentMs;
+export const unconfirmed = (p: Payment): boolean =>
+  !p.simulated && (p.state === 'cancelado' || p.state === 'vencido') && p.needsReview === undefined;
+/** Hasta cuándo se le espera. */
+const confirmBy = (p: Payment): number => (p.decidedAt ?? 0) + LIMITS.recentMs;
 
 export function toPublic(a: CustomerAccount): PublicAccount {
   const parts = a.name.split(/\s+/);
@@ -205,8 +210,7 @@ export class Hub {
       } else this.toKiosk(k.id, { t: 'sesion_fin' }); // Que no quede a la vista la cuenta de quien ya se fue.
       const p = this.livePayment(k.id) ?? (s && this.recentPayment(s));
       if (p) this.toKiosk(k.id, { t: 'cobro', payment: kioskView(p), description: describe(p) });
-      const payments = Object.values(this.state.payments).filter((x) => x.kioskId === k.id && x.uncertain).map(({ id, nonce, amountCents, createdAt }) => ({ id, nonce, amountCents, createdAt }));
-      if (payments.length) this.toKiosk(k.id, { t: 'aclarar', payments });
+      this.askReader(k.id);
       this.broadcastFloor();
     });
   }
@@ -409,13 +413,13 @@ export class Hub {
         if (m.reason && !p.carded && p.state !== 'aprobado') {
           // El lector ni encendió: es seguro que no se cobró, aunque la noticia llegue tarde.
           if (p.uncertain) {
-            await this.reject(p, 'El lector de tarjetas no respondió');
+            await this.reject(p, READER_SILENT);
             return;
           }
           this.confirmOff(p);
         }
         if (p.state !== 'esperando_tarjeta') return;
-        if (m.reason) p.declineReason = 'El lector de tarjetas no respondió';
+        if (m.reason) p.declineReason = READER_SILENT;
         await this.stopPayment(p, 'cancelado', m.reason ?? 'cliente');
         return;
       }
@@ -504,6 +508,7 @@ export class Hub {
       const now = this.d.now();
       for (const p of Object.values(this.state.payments)) {
         if (live(p) && now >= p.expiresAt) await this.stopPayment(p, 'vencido', 'reloj');
+        else if (unconfirmed(p) && now >= confirmBy(p)) await this.doubt(p);
       }
       for (const s of Object.values(this.state.sessions)) {
         if (!this.state.sessions[s.id]) continue;
@@ -531,7 +536,10 @@ export class Hub {
 
   private nextWake(): number | null {
     const t: number[] = [];
-    for (const p of Object.values(this.state.payments)) if (live(p)) t.push(p.expiresAt);
+    for (const p of Object.values(this.state.payments)) {
+      if (live(p)) t.push(p.expiresAt);
+      else if (unconfirmed(p)) t.push(confirmBy(p));
+    }
     for (const s of Object.values(this.state.sessions)) {
       const paying = !!this.livePayment(s.kioskId);
       if (s.kioskLostAt !== null && !paying) t.push(s.kioskLostAt + LIMITS.graceMs);
@@ -757,12 +765,11 @@ export class Hub {
 
   /** Cobros de estas facturas en otro tótem que todavía no terminan. No están en Pendientes: solo hay que esperar. */
   private elsewhere(kioskId: string, invoiceIds: string[]): Payment[] {
-    const now = this.d.now();
-    return Object.values(this.state.payments).filter((x) => x.kioskId !== kioskId && (live(x) || unconfirmed(x, now)) && x.invoiceIds.some((i) => invoiceIds.includes(i)));
+    return Object.values(this.state.payments).filter((x) => x.kioskId !== kioskId && (live(x) || unconfirmed(x)) && x.invoiceIds.some((i) => invoiceIds.includes(i)));
   }
-  /** En cuántos minutos se va a saber cómo terminaron. */
+  /** En cuántos minutos ya no hay que esperarlos: se sabe cómo terminaron, o quedaron en Pendientes. */
   private minutesLeft(kioskId: string, invoiceIds: string[]): number {
-    const until = this.elsewhere(kioskId, invoiceIds).map((x) => (live(x) ? x.expiresAt : (x.decidedAt ?? 0) + LIMITS.recentMs));
+    const until = this.elsewhere(kioskId, invoiceIds).map((x) => (live(x) ? x.expiresAt : confirmBy(x)));
     return Math.max(1, Math.ceil((Math.max(...until) - this.d.now()) / 60_000));
   }
 
@@ -781,24 +788,33 @@ export class Hub {
     p.decidedAt = this.d.now();
     await this.d.data.updatePayment(p);
     this.log(by, p.uncertain ? 'cobro.incierto' : `cobro.${to}`, p.id);
-    this.announcePayment(p);
-    await this.tellAssistant(p);
+    await this.announceEnd(p);
   }
 
   /** Lo dimos por apagado, pero el tótem quizá no se enteró a tiempo: se bloquea hasta saber qué pasó. */
   private async doubt(p: Payment): Promise<void> {
-    if (p.simulated || (p.state !== 'cancelado' && p.state !== 'vencido') || p.uncertain || p.needsReview !== undefined) return;
+    if (!unconfirmed(p)) return;
     p.uncertain = true;
     p.needsReview = true;
+    p.decidedAt = this.d.now(); // La noticia es de ahora: si hay un corte, se repite.
     await this.d.data.updatePayment(p);
     this.log('reloj', 'cobro.incierto', p.id);
+    this.askReader(p.kioskId);
     await this.announceLate(p);
+  }
+
+  /**
+   * Le pide al puente de ese tótem que aclare lo que sigue en duda. Va la lista completa: si el
+   * puente está apagado, la pantalla la guarda y se la pasa al volver.
+   */
+  private askReader(kioskId: string): void {
+    const payments = Object.values(this.state.payments).filter((x) => x.kioskId === kioskId && x.uncertain).map(({ id, nonce, amountCents, createdAt }) => ({ id, nonce, amountCents, createdAt }));
+    if (payments.length) this.toKiosk(kioskId, { t: 'aclarar', payments });
   }
 
   /** Un corte tarda en notarse: lo que se apagó justo antes pudo no llegarle al lector. */
   private async doubtRecent(kioskId: string): Promise<void> {
-    const since = this.d.now() - LIMITS.recentMs;
-    for (const p of Object.values(this.state.payments)) if (p.kioskId === kioskId && (p.decidedAt ?? 0) >= since) await this.doubt(p);
+    for (const p of Object.values(this.state.payments)) if (p.kioskId === kioskId) await this.doubt(p);
   }
 
   /** Es seguro que no se cobró. */
@@ -870,7 +886,7 @@ export class Hub {
   private confirmOff(p: Payment): void {
     if (p.needsReview !== undefined) return;
     p.needsReview = false;
-    if (!live(p)) this.tellOperator(p);
+    if (!live(p) && !this.doubtBehind(p)) this.tellOperator(p);
   }
 
   /** Una persona comparó el cobro con el reporte del banco: esas facturas se pueden volver a cobrar. */
@@ -897,11 +913,24 @@ export class Hub {
     });
   }
 
-  /** Con otro cobro ya encendido en ese tótem, la pantalla y Lucía son de ese; el asesor se entera igual. */
+  /** Con otro cobro ya encendido en ese tótem, la pantalla y Lucía son de ese. Si termina sin cobrar, la duda sale entonces. */
   private async announceLate(p: Payment): Promise<void> {
     if (this.livePayment(p.kioskId)) return this.tellOperator(p);
+    await this.announceEnd(p);
+  }
+
+  /** Si no cobró y en la misma atención hay otro en duda, lo último que se ve y se oye es la duda. */
+  private async announceEnd(p: Payment): Promise<void> {
+    const doubt = this.doubtBehind(p);
     this.announcePayment(p);
-    await this.tellAssistant(p);
+    if (doubt) this.announcePayment(doubt);
+    await this.tellAssistant(doubt ?? p);
+  }
+
+  /** Otro cobro de esa atención que nadie sabe si se hizo. Con un aprobado manda el recibo. */
+  private doubtBehind(p: Payment): Payment | undefined {
+    if (p.uncertain || p.state === 'aprobado') return undefined;
+    return Object.values(this.state.payments).findLast((x) => x.uncertain && x.sessionId === p.sessionId);
   }
 
   /** El avatar solo comenta el cobro si es él quien atiende. */
@@ -950,10 +979,11 @@ export class Hub {
   private livePayment(kioskId: string): Payment | undefined {
     return Object.values(this.state.payments).find((p) => p.kioskId === kioskId && live(p));
   }
-  /** El último cobro de esta atención, si se decidió hace poco. */
+  /** El último cobro de esta atención, si se decidió hace poco. Si no cobró y hay otro en duda, ese. */
   private recentPayment(s: Session, by?: string): Payment | undefined {
     const since = this.d.now() - LIMITS.recentMs;
-    return Object.values(this.state.payments).filter((p) => p.sessionId === s.id && (p.decidedAt ?? 0) >= since && (!by || p.requestedBy === by)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const p = Object.values(this.state.payments).filter((p) => p.sessionId === s.id && (p.decidedAt ?? 0) >= since && (!by || p.requestedBy === by)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    return (p && this.doubtBehind(p)) ?? p;
   }
   private ownPayment(kioskId: string, id: string): Payment | undefined {
     const p = this.state.payments[id];

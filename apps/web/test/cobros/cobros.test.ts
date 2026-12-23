@@ -63,7 +63,7 @@ const consoleOf = (w: any) => {
   const desk = new Desk({ id: 'a1', name: 'a1', title: 'Asesor' }, 'ASI Network', link);
   onTestFinished(() => desk.dispose());
   /** Lo que se le propone decir al cliente. */
-  const line = () => paymentLine(desk.payment.value!, 'Ramón', false, Date.now());
+  const line = () => paymentLine(desk.payment.value!, 'Ramón', false);
   return { desk, line };
 };
 
@@ -232,6 +232,169 @@ describe('se va la red o la luz con el lector encendido', () => {
     k.pad.answer(true);
     await go(1000);
     expect(k.k.payment.value).toMatchObject({ state: 'vencido', uncertain: true });
+  });
+});
+
+describe('con el puente apagado, la orden de cobrar nunca sale', () => {
+  const DOUBT = /todavía no confirma/;
+  /** El hub ya sabe que a ese tótem le falta el lector, y el cliente pide pagar. */
+  const dead = async () => {
+    const [w, k, k2] = await open('k1', 'k2');
+    k.k.awake.value = true;
+    k.killBridge();
+    await go(10_000);
+    expect(w.hub.state.kiosks.k1.trouble).toContain('lector');
+    await k.payCode('1002');
+    await go(3000); // Antes de los 8 s que la página espera al lector.
+    return { w, k, k2 };
+  };
+  /** Es seguro que no se cobró: nadie espera, ni ahora ni a los dos minutos. */
+  const free = async (w: any, k: any, k2: any) => {
+    expect(row(w).review).toBe(0);
+    expect(w.hub.state.payments.id2).toMatchObject({ needsReview: false });
+    expect(k.says().at(-1)).toMatch(/^No pude encender el lector de tarjetas\. No se le cobró nada/);
+    await k2.payCode('1002');
+    expect(k2.pad.lit).not.toBeNull();
+    await go(5 * MIN);
+    expect(row(w).review).toBe(0);
+    expect(k.pad.sales).toEqual([]);
+  };
+
+  it('si el cliente cancela en la pantalla, no se le habla de dudas ni un instante', async () => {
+    const { w, k, k2 } = await dead();
+    k.k.cancelPayment();
+    await go(500);
+    expect(k.says().join(' ')).not.toMatch(DOUBT);
+    expect(row(w).state).toBe('cancelado');
+    await free(w, k, k2);
+  });
+
+  it('si se lo pide a Lucía, el tótem lo aclara enseguida', async () => {
+    const { w, k, k2 } = await dead();
+    k.k.choose('detener');
+    await go(500);
+    await free(w, k, k2);
+  });
+
+  it('si además no hay red, lo aclara al volver', async () => {
+    const { w, k, k2 } = await dead();
+    k.cut(0, 0);
+    await go(1000);
+    k.k.cancelPayment();
+    await go(1000);
+    expect(k.k.payment.value.state).toBe('cancelado');
+    k.back();
+    await go(5000);
+    await free(w, k, k2);
+  });
+
+  it('el asesor tampoco oye del banco', async () => {
+    const [w, k] = await open('k1');
+    const { desk, line } = consoleOf(w);
+    k.k.awake.value = true;
+    k.killBridge();
+    await call(w, k);
+    await go(10_000);
+    await charge(w);
+    await go(3000);
+    desk.cancelCharge();
+    await go(500);
+    expect(desk.payment.value).toMatchObject({ needsReview: false });
+    expect(line()).toMatch(/^El lector no encendió\. No se le cobró nada/);
+  });
+});
+
+describe('la terminal no confirma que se apagó', () => {
+  it('a los dos minutos queda en Pendientes, y ningún otro tótem enciende por esa factura', async () => {
+    const [w, k, k2] = await open('k1', 'k2');
+    const { desk, line } = consoleOf(w);
+    await call(w, k);
+    await charge(w);
+    const id = last(w);
+    await go(3000);
+    k.pad.deaf = true;
+    desk.cancelCharge();
+    const said = new Set<string>();
+    for (let i = 0; i < 150; i++) {
+      await go(1000);
+      said.add(line());
+    }
+    expect([...said].map((x) => x.slice(0, 22))).toEqual(['Deme un momento, estoy', 'El banco no nos ha con']);
+    expect(row(w, id)).toEqual({ state: 'cancelado', review: 1 });
+    await k2.payCode('1002');
+    expect(k2.pad.lit).toBeNull();
+    expect(k2.says().at(-1)).toMatch(/no vuelva a pagar/);
+    // El primer lector seguía encendido: esa tarjeta sí se cobra, una sola vez.
+    await pays(k);
+    expect(row(w, id)).toEqual({ state: 'aprobado', review: 1 });
+    expect(w.invoice(BILL)).toBe('pagada');
+    expect(k2.pad.sales).toEqual([]);
+  });
+
+  it('si por fin se apaga, la factura se suelta sola', async () => {
+    const [w, k, k2] = await open('k1', 'k2');
+    await k.payCode('1002');
+    await go(3000);
+    k.pad.deaf = true;
+    k.k.cancelPayment();
+    await go(3 * MIN);
+    expect(row(w).review).toBe(1);
+    k.pad.hears();
+    await go(1000);
+    expect(row(w).review).toBe(0);
+    await k2.payCode('1002');
+    expect(k2.pad.lit).not.toBeNull();
+  });
+
+  it('con un puente viejo, que apaga pero no lo firma, espera a una persona y luego se cobra', async () => {
+    const [w, k, k2] = await open('k1', 'k2');
+    const { tell } = k.bridge;
+    k.bridge.tell = (m: any) => tell.call(k.bridge, m.phase === 'cancelado' ? { ...m, outcome: undefined } : m);
+    await k.payCode('1002');
+    await go(3000);
+    k.k.cancelPayment();
+    await go(3 * MIN);
+    expect(k.pad.lit).toBeNull();
+    expect(row(w).review).toBe(1);
+    await w.review('id2', false);
+    await k2.payCode('1002');
+    expect(k2.pad.lit).not.toBeNull();
+    await go(5 * MIN);
+    expect(row(w).review).toBe(0);
+  });
+
+  it('en lo normal, cancelar y pagar enseguida no deja dudas', async () => {
+    const [w, k] = await open('k1');
+    await k.payCode('1002');
+    await go(3000);
+    k.k.cancelPayment();
+    await go(3000);
+    await k.payCode('1002');
+    expect(k.pad.lit).not.toBeNull();
+    await pays(k);
+    await go(10 * MIN);
+    expect(w.d.all('SELECT state, needs_review AS review FROM payments ORDER BY created_at').map((r: any) => ({ ...r }))).toEqual([{ state: 'cancelado', review: 0 }, { state: 'aprobado', review: 0 }]);
+    expect(k.says().join(' ')).not.toMatch(/todavía no confirma/);
+  });
+
+  it('si la tarjeta entró en el primero mientras se intentaba otro, lo último que oye el cliente es la duda', async () => {
+    const [w, k] = await open('k1');
+    await k.payCode('1002');
+    await go(3000);
+    k.pad.deaf = true;
+    k.k.choose('detener');
+    await go(100);
+    k.pad.card();
+    k.k.choose('pagar');
+    k.k.choose('si'); // El lector sigue ocupado con el primero.
+    await go(1000);
+    expect(k.pad.sales).toHaveLength(1);
+    expect(Object.values(w.hub.state.payments).map((p: any) => [p.state, !!p.uncertain])).toEqual([['cancelado', true], ['cancelado', false]]);
+    expect(k.says().at(-1)).toMatch(/todavía no confirma ese cobro\. Por favor no vuelva a pagar/);
+    expect(k.k.payment.value).toMatchObject({ id: 'id2', uncertain: true });
+    k.pad.answer(true);
+    await go(1000);
+    expect(row(w)).toEqual({ state: 'aprobado', review: 1 });
   });
 });
 

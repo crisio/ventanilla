@@ -360,11 +360,17 @@ export class BridgePinpad implements PinpadDriver {
     return job.done.promise;
   }
 
+  /** El puente todavía no recibe la orden de este cobro: cancelarlo ahora es seguro. */
+  unsent(paymentId: string): boolean {
+    return this.job?.p.id === paymentId && !this.job.sent && !this.job.card;
+  }
+
   cancel(): void {
     const job = this.job;
     if (!job || job.card || job.stopping) return;
     job.stopping = true;
-    if (!job.sent) this.fail(new PinpadError('cancelado', 'Se canceló el cobro.'));
+    // La orden ni salió: con este motivo el hub sabe que es seguro que no se cobró.
+    if (!job.sent) this.fail(new PinpadError('desconectado', 'Se canceló antes de que el lector respondiera.'));
     // Si la orden ya salió, solo el puente sabe si la tarjeta entró antes.
     else if (this.authed) this.ask();
     else this.unsure();

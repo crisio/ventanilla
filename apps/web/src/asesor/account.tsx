@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { CANCELLED_AT_READER, unconfirmed, type CustomerAccount, type CustomerHit, type Invoice } from '@ventanilla/core';
+import { CANCELLED_AT_READER, READER_SILENT, unconfirmed, type CustomerAccount, type CustomerHit, type Invoice } from '@ventanilla/core';
 import { Alert, Card, Check, Search, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Spinner, useNow } from './bits.tsx';
 import type { Desk } from './desk.ts';
@@ -241,7 +241,7 @@ function PaymentLive({ desk }: { desk: Desk }) {
     );
   }
 
-  if (unconfirmed(p, now)) {
+  if (unconfirmed(p)) {
     return (
       <Slip head={<Amount who={who} cents={p.amountCents} />}>
         <p class="cobro-duda" role="status"><Spinner /> Apagando el lector. Falta que confirme que no cobró.</p>
@@ -252,7 +252,7 @@ function PaymentLive({ desk }: { desk: Desk }) {
   }
 
   if (p.state === 'rechazado' || p.state === 'cancelado' || p.state === 'vencido') {
-    const title = p.byHand ? 'No se cobró' : p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado';
+    const title = p.byHand ? 'No se cobró' : p.declineReason === READER_SILENT ? 'El lector no encendió' : p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : 'El lector está apagado';
     return (
       <Slip tone="nada" head={<><h2>{title}</h2><Amount who={who} cents={p.amountCents} /></>}>
         <p>{p.byHand ? 'Ya se comparó con el reporte del banco. ' : p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}<b>No se cobró nada.</b></p>

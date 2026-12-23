@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { unconfirmed } from '@ventanilla/core';
+import { LIMITS, unconfirmed } from '@ventanilla/core';
 import { vi } from 'vitest';
 import { go, NOON, ready, rng, world } from './mundo.ts';
 export interface Cfg {
@@ -13,6 +13,8 @@ export interface Cfg {
   bridge: boolean;
   reload: boolean;
   cut: boolean;
+  /** A ratos la terminal no hace caso cuando se le pide apagarse. */
+  deaf: boolean;
   trace?: boolean;
 }
 export const CFG: Cfg = {
@@ -26,6 +28,7 @@ export const CFG: Cfg = {
   bridge: true,
   reload: true,
   cut: true,
+  deaf: true,
 };
 const NOTHING = /no se le cobró nada/i;
 const DOUBT = /todavía no confirma ese cobro/i;
@@ -34,6 +37,7 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
   const c = { ...CFG, ...over };
   vi.useFakeTimers({ now: NOON });
   const r = rng(seed);
+  const luck = rng(seed + 1_000_003); // Aparte, para que lo demás de cada semilla siga igual.
   const pick = <X>(l: X[]): X => l[Math.floor(r() * l.length)]!;
   const bad: string[] = [];
   const log: string[] = [];
@@ -89,7 +93,7 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
     }
     const p = m.t === 'cobro' ? m.payment : null;
     // Mientras el lector no confirma, la consola dice que lo está apagando, no que no se cobró.
-    const waiting = to.startsWith('asesor:') && p && unconfirmed(p, Date.now());
+    const waiting = to.startsWith('asesor:') && p && unconfirmed(p);
     if (p && !p.uncertain && !waiting && ['cancelado', 'vencido', 'rechazado'].includes(p.state)) {
       // A un tótem apagado o sin red no se le dice nada a nadie; al volver le llega que el cobro está en duda.
       const k = ks.find((x) => to === `totem:${x.id}`);
@@ -145,7 +149,7 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
       // La página todavía no nota el corte, o la orden de limpiar va en camino.
       const behind = w.hub.state.kiosks[k.id]?.connId !== k.conn || Date.now() - (cleared.get(`totem:${k.id}`) ?? 0) < 100;
       if (quiet && !behind && shown && sess(shown.id) !== s?.id) V(`I5 en la pantalla de ${k.id} se ve ${shown.id} (${shown.state}) de otra atención`);
-      if (quiet && k.bridge && k.pad.lit && !k.pad.lit.card && sess(k.pad.lit.id) !== s?.id) {
+      if (quiet && k.bridge && !k.pad.deaf && k.pad.lit && !k.pad.lit.card && sess(k.pad.lit.id) !== s?.id) {
         if (Date.now() - (lamp.get(k.id) ?? Infinity) > 8000) V(`I5 ${k.id} en línea con el lector encendido por ${k.pad.lit.id}, de otra atención`);
         else if (!lamp.has(k.id)) lamp.set(k.id, Date.now());
       } else lamp.delete(k.id);
@@ -153,6 +157,7 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
     const pays: any[] = Object.values(w.hub.state.payments);
     const live = pays.filter((p) => p.state === 'esperando_tarjeta' || p.state === 'procesando');
     if (live.length && w.wake() === null) V('I6 cobro vivo sin alarma');
+    for (const p of pays) if (unconfirmed(p) && Date.now() > p.decidedAt + LIMITS.recentMs + 5000) V(`I9 ${p.id} lleva ${Date.now() - p.decidedAt} ms sin que su lector confirme y no está en Pendientes`);
     for (const p of live) if (Date.now() > p.expiresAt + 5000 && !down) V(`I6 ${p.id} vivo ${Date.now() - p.expiresAt} ms después de vencer`);
     if (!down) {
       const rows = new Map<string, any>(w.d.all('SELECT * FROM payments').map((x: any) => [x.id, x]));
@@ -179,6 +184,11 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
     const a = pick(['a1', 'a2']);
     const code = pick(['1002', '2045', '4127', '1002']);
     const n = Math.floor(r() * 34);
+    if (c.deaf && luck() < (k.pad.deaf ? 0.3 : 0.08)) {
+      L(`${k.id} la terminal ${k.pad.deaf ? 'vuelve a hacer caso' : 'NO HACE CASO'}`);
+      if (k.pad.deaf) k.pad.hears();
+      else k.pad.deaf = true;
+    }
     switch (n) {
       case 0:
       case 1:
@@ -392,6 +402,7 @@ export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad:
   down = false;
   w.d.st.down = false;
   for (const k of ks) {
+    k.pad.hears();
     if (secretBad.has(k)) await fixSecret(k);
     if (!k.on) {
       await k.powerOn(0);

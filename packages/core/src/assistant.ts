@@ -1,4 +1,4 @@
-import { CANCELLED_AT_READER } from './types.ts';
+import { CANCELLED_AT_READER, READER_SILENT } from './types.ts';
 import type { Availability, CompanyConfig, Payment, PublicAccount } from './types.ts';
 import { aloud, formatMoney, speakMoney, spellDigits, toWords } from './numbers.ts';
 import { greetingFor, speakSchedule } from './schedule.ts';
@@ -415,6 +415,8 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
           choices: s.account && s.account.pendingCents > 0 ? [{ ...PAY, label: 'Pagar lo que falta' }, ...help, DONE] : [DONE, OTHER, ...help],
         });
       }
+      // Nadie puso una tarjeta: no fue el banco.
+      if (p.declineReason === READER_SILENT) return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', { mood: 'concerned' });
       if (p.state === 'rechazado') {
         s.step = 'ofrecer_pago';
         const what = p.declineReason === CANCELLED_AT_READER ? 'Se canceló en el lector' : 'El banco no aprobó la tarjeta';
@@ -431,7 +433,6 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         s.step = 'ofrecer_pago';
         return done({ text: 'Apagué el lector porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?', mood: 'warm', choices: retry, asks: 'pagar' });
       }
-      if (p.state === 'cancelado' && p.declineReason) return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', { mood: 'concerned' });
       if (p.state === 'cancelado') return menu('Está bien, ya apagué el lector. No se le cobró nada. ¿Le ayudo con algo más?');
       return done(null);
     }

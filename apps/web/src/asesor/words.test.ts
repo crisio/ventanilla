@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_CUSTOMERS, LIMITS, type Payment } from '@ventanilla/core';
+import { DEMO_CUSTOMERS, LIMITS, READER_SILENT, type Payment } from '@ventanilla/core';
 import { accountLine, clock, dueWords, goalWords, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords } from './words.ts';
 
 /** martes 22 dic 2026, 12:30 en Tegucigalpa */
@@ -42,21 +42,28 @@ describe('lo que se dice', () => {
     expect(accountLine(DEMO_CUSTOMERS[2]!)).toBe('José, su cuenta está al día; no debe nada.');
   });
   it('cada paso del cobro tiene su frase', () => {
-    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false, NOON)).toContain('Ramón, ya le encendí el lector por L\u00a0999.99');
-    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), undefined, false, NOON)).toMatch(/^Ya le encendí/);
-    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true, NOON)).toContain('su internet ya está activo');
-    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, false, NOON)).not.toContain('internet');
+    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), ramon.name, false)).toContain('Ramón, ya le encendí el lector por L\u00a0999.99');
+    expect(paymentLine(pay({ state: 'esperando_tarjeta' }), undefined, false)).toMatch(/^Ya le encendí/);
+    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, true)).toContain('su internet ya está activo');
+    expect(paymentLine(pay({ state: 'aprobado' }), ramon.name, false)).not.toContain('internet');
   });
   it('con un lector de verdad, no dice que no se cobró hasta saberlo', () => {
-    const says = (over: Partial<Payment>, now = NOON) => paymentLine(pay({ simulated: false, decidedAt: NOON, ...over }), ramon.name, false, now);
+    const says = (over: Partial<Payment>) => paymentLine(pay({ simulated: false, decidedAt: NOON, ...over }), ramon.name, false);
     for (const state of ['vencido', 'cancelado'] as const) {
       expect(says({ state })).toBe('Deme un momento, estoy apagando el lector.');
       expect(says({ state, needsReview: false })).toContain('No se le cobró nada');
-      expect(says({ state }, NOON + LIMITS.recentMs)).toContain('No se le cobró nada');
+      // Por más que pase el tiempo: quien lo aclara es el lector o el hub, no el reloj de la consola.
+      expect(says({ state, decidedAt: NOON - 10 * LIMITS.recentMs })).toBe('Deme un momento, estoy apagando el lector.');
       expect(says({ state, simulated: true })).toContain('No se le cobró nada');
       expect(says({ state, uncertain: true, needsReview: true })).toMatch(/no nos ha confirmado su pago\. Por favor no pague otra vez/);
       expect(says({ state, needsReview: false, byHand: true })).toMatch(/^Ya lo revisamos con el banco y no se le cobró nada/);
     }
+  });
+  it('si el lector ni encendió, no dice que el banco rechazó la tarjeta', () => {
+    for (const state of ['cancelado', 'rechazado'] as const) {
+      expect(paymentLine(pay({ simulated: false, state, needsReview: false, declineReason: READER_SILENT }), ramon.name, false)).toMatch(/^El lector no encendió\. No se le cobró nada/);
+    }
+    expect(paymentLine(pay({ simulated: false, state: 'rechazado', needsReview: false, declineReason: 'Fondos insuficientes' }), ramon.name, false)).toMatch(/^El banco no aprobó la tarjeta/);
   });
   it('nombres y motivos', () => {
     expect(shortName('Ramón Antonio Mejía Rivera')).toBe('Ramón Mejía');
@@ -90,6 +97,10 @@ describe('volver a medio cobro', () => {
     expect(settleFromAccount(pay(), paid)!.state).toBe('aprobado');
     expect(settleFromAccount(pay(), DEMO_CUSTOMERS[1]!)).toBeNull();
     expect(settleFromAccount(pay(), null)).toBeNull();
+  });
+  it('con un lector de verdad, una factura pendiente no prueba que no se cobró', () => {
+    expect(settleFromAccount(pay({ simulated: false, state: 'procesando' }), ramon)).toMatchObject({ uncertain: true });
+    expect(settleFromAccount(pay({ simulated: false, state: 'esperando_tarjeta' }), ramon)).toBeNull();
   });
 });
 

@@ -3,8 +3,8 @@ import { run } from './azar.ts';
 
 /**
  * Días de tienda al azar: dos tótems, dos asesores, y de todo: cortes de red y de luz, recargas,
- * reinicios del servidor y del puente, base caída y secretos cambiados. Al final, lo que cobró el
- * banco y lo que dice el sistema tienen que coincidir.
+ * reinicios del servidor y del puente, terminales que no se apagan cuando se les pide, base caída y
+ * secretos cambiados. Al final, lo que cobró el banco y lo que dice el sistema tienen que coincidir.
  *
  * La misma semilla da siempre lo mismo, con la máquina ocupada o no.
  *
@@ -31,4 +31,19 @@ it(`semillas ${from} a ${to}`, { timeout: 30 * 60_000 }, async () => {
     if (bad.length) failed.push(`semilla ${seed}: ${bad.join('; ')}\n${process.env.TRAZA ? log.join('\n') : ''}`);
   }
   expect(failed.join('\n')).toBe('');
+});
+
+it('con el equipo sano, apagar un lector nunca deja dudas', { timeout: 60_000 }, async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const sane = { power: false, secret: false, d1: false, crash: false, review: false, bridge: false, reload: false, cut: false, deaf: false };
+  const doubts: string[] = [];
+  let off = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    const { log, w } = await run(seed, sane);
+    off += w.d.all("SELECT id FROM payments WHERE state IN ('cancelado', 'vencido')").length;
+    // Con la tarjeta puesta y el banco callado, la duda sí toca.
+    for (const { id } of w.d.all("SELECT subject AS id FROM audit WHERE action = 'cobro.incierto'")) if (!log.some((l) => l.endsWith(`TARJETA en ${id}`))) doubts.push(`semilla ${seed}: ${id}`);
+  }
+  expect(off).toBeGreaterThan(20);
+  expect(doubts).toEqual([]);
 });
