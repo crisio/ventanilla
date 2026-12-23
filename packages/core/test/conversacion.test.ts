@@ -357,7 +357,7 @@ describe('esperar a una persona', () => {
     await v.tap('pagar');
     v.box.now += LIMITS.nudgeMs;
     await v.hub.tick();
-    expect(v.text()).toContain('Siguen ocupados');
+    expect(v.text()).toContain('Su lugar en la fila está guardado');
     expect(v.say().view).toMatchObject({ kind: 'teclado', what: 'codigo' });
   });
 
@@ -378,6 +378,181 @@ describe('esperar a una persona', () => {
       speech: 'Anotado. Le van a llamar al nueve, nueve, ocho, siete. seis, cinco, cuatro, tres. ¿Le ayudo con algo más?',
     });
     expect(await v.hear('me equivoqué de número')).toContain('¿A qué número le llamamos?');
+  });
+});
+
+describe('volver de una llamada', () => {
+  const inCall = async () => {
+    const v = await visit({ at: NOON, agents: 1 });
+    await v.tap('persona');
+    const fila = v.box.out.get('asesor:a1')!.filter((m) => m.t === 'fila').at(-1) as Extract<ToOperator, { t: 'fila' }>;
+    await v.op({ t: 'atender', sessionId: fila.queue[0]!.sessionId });
+    await v.op({ t: 'abrir_cuenta', code: '1002' });
+    return v;
+  };
+  const drop = async (v: Awaited<ReturnType<typeof inCall>>) => {
+    await v.hub.disconnect('asesor:a1', 'c-a1');
+    v.box.now += LIMITS.graceMs + 1;
+    await v.hub.tick();
+  };
+  const charge = (v: Awaited<ReturnType<typeof inCall>>) => v.op({ t: 'cobrar', code: '1002', invoiceIds: DEMO_CUSTOMERS.find((c) => c.code === '1002')!.invoices.filter((i) => i.status === 'pendiente').map((i) => i.id) });
+
+  it('si se cayó el asesor con el lector encendido, el "no" del cliente lo apaga', async () => {
+    const v = await inCall();
+    await charge(v);
+    expect(v.pay()!.state).toBe('esperando_tarjeta');
+    await drop(v);
+    expect(v.text()).toContain('El lector sigue encendido por L 899.00');
+    await v.hear('no quiero pagar');
+    expect(v.pay()!.state).toBe('cancelado');
+  });
+
+  it('si ya había pagado, no le dice que debe ni le ofrece pagar otra vez', async () => {
+    const v = await inCall();
+    await charge(v);
+    await v.result(true);
+    await drop(v);
+    await v.hear('¿cuánto debo?');
+    expect(v.text()).not.toMatch(/pendiente por|suspendido/);
+    expect(v.pay()!.state).toBe('aprobado');
+  });
+
+  it('"Ya no esperar" con el lector encendido tampoco lo deja encendido', async () => {
+    const v = await offered('1002', { at: NOON, agents: 1 });
+    await v.tap('persona');
+    await v.hear('quiero pagar');
+    await v.hear('sí');
+    expect(v.pay()!.state).toBe('esperando_tarjeta');
+    await v.kiosk({ t: 'colgar' });
+    await v.hear('no');
+    expect(v.pay()!.state).toBe('cancelado');
+  });
+});
+
+describe('con el lector encendido', () => {
+  it.each(['que no', 'ya le dije que no', 'fíjese que siempre no', 'nada', 'olvídelo', 'hoy no puedo', 'no puedo ahorita', 'gracias pero no', 'creo que no', 'nunca'])('"%s" lo apaga', async (x) => {
+    const v = await readerOn();
+    await v.hear(x);
+    expect(v.pay()!.state).toBe('cancelado');
+  });
+  it.each(['no me agarra la tarjeta', 'no me la lee', 'no me pasa', 'no la quiere leer', 'no hace nada', '¿sí o no?', 'no puedo meterla'])('"%s" lo deja encendido: está tratando de pagar', async (x) => {
+    const v = await readerOn();
+    await v.hear(x);
+    expect(v.pay()!.state).toBe('esperando_tarjeta');
+  });
+});
+
+describe('un sí que contesta otra cosa', () => {
+  it.each(['espéreme tantito', 'está muy caro eso', '¿de qué mes es?'])('después de "%s", un "sí" vuelve a preguntar y no enciende', async (x) => {
+    const v = await offered();
+    await v.hear(x);
+    await v.hear('ok');
+    expect(v.pay()).toBeUndefined();
+    await v.hear('sí');
+    expect(v.pay()?.state).toBe('esperando_tarjeta');
+  });
+});
+
+describe('quien llega y quien se va', () => {
+  it('el que llega después de una despedida no ve el recibo del anterior', async () => {
+    const v = await readerOn();
+    await v.result(true);
+    await v.tap('adios');
+    await v.kiosk({ t: 'presencia', present: false });
+    v.box.now += LIMITS.newcomerMs;
+    await v.kiosk({ t: 'presencia', present: true });
+    expect(v.say().view.kind).not.toBe('recibo');
+    expect(v.buttons().length).toBeGreaterThan(1);
+    expect(v.data.store.sessions).toHaveLength(1);
+  });
+  it('quien solo se movió un momento conserva su recibo', async () => {
+    const v = await readerOn();
+    await v.result(true);
+    await v.tap('adios');
+    const said = v.text();
+    v.box.now += 8_000; // Sigue ahí un rato después de despedirse
+    await v.kiosk({ t: 'presencia', present: false });
+    v.box.now += LIMITS.newcomerMs - 1;
+    await v.kiosk({ t: 'presencia', present: true });
+    expect(v.text()).toBe(said);
+    expect(v.data.store.sessions).toHaveLength(0);
+  });
+  it('despedirse en la fila lo saca de la fila', async () => {
+    const v = await visit({ at: NOON, agents: 1 });
+    await v.tap('persona');
+    await v.hear('ya me voy');
+    const fila = v.box.out.get('asesor:a1')!.filter((m) => m.t === 'fila').at(-1) as Extract<ToOperator, { t: 'fila' }>;
+    expect(fila.queue).toHaveLength(0);
+  });
+});
+
+describe('preguntas de todos los días', () => {
+  it('pagar una parte: explica que ella cobra todo junto', async () => {
+    const v = await offered('2045');
+    expect(await v.hear('un mes nada más')).toContain('solo puedo cobrar todo junto: L 1,198.00');
+    expect(v.say().view.kind).toBe('cuenta');
+    expect(await v.hear('solo ando mil lempiras')).toContain('todo junto');
+    expect(v.pay()).toBeUndefined();
+  });
+  it('dice los meses que debe', async () => {
+    const v = await offered('2045');
+    expect(await v.hear('¿de qué mes es?')).toMatch(/^Son dos: \w+ y \w+\.$/);
+  });
+  it('"¿y mi recibo?" no le quita el código de la pantalla, ni a quien no anda celular', async () => {
+    const v = await readerOn();
+    await v.result(true);
+    expect(await v.hear('¿y mi recibo?')).toContain('apunte la cámara');
+    expect(v.say().view.kind).toBe('recibo');
+    expect(await v.hear('no ando celular')).toContain('número de autorización');
+    expect(v.say().view.kind).toBe('recibo');
+  });
+  it('dice el horario completo, también de día', async () => {
+    const v = await visit({ at: NOON, agents: 1 });
+    expect(await v.hear('¿a qué hora cierran?')).toMatch(/^Los asesores atienden de lunes a viernes, de ocho de la mañana a /);
+    expect(v.text()).not.toMatch(/doce de la tarde|a al|de al/);
+  });
+  it('dice que es una asistente virtual', async () => {
+    const v = await visit();
+    expect(await v.hear('¿usted es de verdad?')).toContain('Soy una asistente virtual');
+  });
+  it('quien paga por los vecinos puede seguir más allá del tope de búsquedas', async () => {
+    const v = await visit();
+    for (let i = 0; i < MAX_LOOKUPS + 2; i++) {
+      await v.hear('quiero pagar otra cuenta');
+      await v.tap('codigo', '1002');
+      expect(v.say().view.kind).toBe('cuenta');
+    }
+  });
+  it('corregir el teléfono cambia la llamada anotada, no agrega otra', async () => {
+    const v = await visit();
+    await v.tap('que_me_llamen');
+    await v.hear('noventa y nueve ochenta y siete');
+    expect(v.text()).toContain('¿Y los otros cuatro?');
+    await v.hear('sesenta y cinco cuarenta y tres');
+    expect(v.text()).toContain('9987-6543');
+    v.box.now += 5_000;
+    await v.hear('no, es 9987 6544');
+    expect(v.text()).toContain('9987-6544');
+    expect(v.data.store.callbacks).toMatchObject([{ phone: '99876544' }]);
+  });
+  it('el código dicho dos veces o corregido se entiende', async () => {
+    for (const x of ['mil dos, mil dos', 'uno cero cero tres, no, perdón, uno cero cero dos']) {
+      const v = await visit();
+      await v.tap('pagar');
+      await v.hear(x);
+      expect(v.say().view).toMatchObject({ kind: 'cuenta', account: { code: '1002' } });
+    }
+  });
+  it('la misma falla no se reporta dos veces', async () => {
+    const v = await visit();
+    await v.hear('no tengo internet');
+    await v.tap('codigo', '3310');
+    await v.hear('sí');
+    expect(v.data.store.outages).toHaveLength(1);
+    await v.hear('es que no tengo internet');
+    if (v.say().view.kind === 'teclado') await v.tap('codigo', '3310');
+    expect(v.text()).toContain('ya está reportada');
+    expect(v.data.store.outages).toHaveLength(1);
   });
 });
 

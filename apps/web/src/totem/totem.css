@@ -724,7 +724,7 @@ body {
 /* ───── cobro ───── */
 .cobro {
   display: grid;
-  grid-template-columns: 1fr 35cqw;
+  grid-template-columns: minmax(0, 1fr) 35cqw;
   gap: 1cqw 5cqw;
 }
 .cobro-datos {
@@ -737,7 +737,8 @@ body {
   color: var(--tinta-2);
 }
 .cobro-monto {
-  font-size: 10.8cqw;
+  /* Que quepa entero junto al lector: --letras es el largo del monto. */
+  font-size: min(10.8cqw, 92cqw / var(--letras));
   font-weight: 760;
   letter-spacing: -0.015em;
   line-height: 1.05;
@@ -789,6 +790,10 @@ body {
   color: var(--anil-noche);
   font-size: 5cqw;
   font-weight: 740;
+}
+.lector-pantalla .cifra {
+  font-size: min(5cqw, 46cqw / var(--letras));
+  white-space: nowrap;
 }
 .lector-pantalla small {
   font-size: 2.5cqw;
@@ -947,7 +952,7 @@ body {
 }
 .aprobado-monto {
   margin-top: 1.4cqw;
-  font-size: 10cqw;
+  font-size: min(10cqw, 94cqw / var(--letras));
   font-weight: 760;
   letter-spacing: -0.015em;
   line-height: 1.05;

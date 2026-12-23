@@ -47,6 +47,7 @@ export interface DataPort {
    */
   settlePayment(p: Payment): Promise<{ account: CustomerAccount | null; clean: boolean }>;
   saveSession(r: SessionRecord): Promise<void>;
+  /** Con el mismo `id`, corrige la que ya estaba anotada. */
   addCallback(r: { id: string; at: number; kioskId: string; phone: string; customerCode: string | null; reason: string }): Promise<void>;
   addOutage(r: { id: string; at: number; kioskId: string; customerCode: string }): Promise<void>;
   audit(e: AuditEntry): Promise<void>;
@@ -86,6 +87,8 @@ interface Session {
   customerCode: string | null;
   /** La última que se atendió, para el registro: despedirse suelta la cuenta de la pantalla. */
   servedCode?: string | null;
+  /** La llamada que dejó pedida: si corrige el número, se corrige esa y no se anota otra. */
+  callback?: { id: string; code: string | null };
   transcript: TranscriptLine[];
   absentSince: number | null;
   kioskLostAt: number | null;
@@ -121,6 +124,8 @@ export const LIMITS = {
   queueAwayMs: 180_000,
   /** Con el recibo en pantalla: lo que toma sacar el teléfono y apuntarle al código. */
   receiptAwayMs: 90_000,
+  /** Después de despedirse: quien aparece pasado este rato es otra persona, no la misma que se movió. */
+  newcomerMs: 3_000,
   graceMs: 15_000,
   nudgeMs: 45_000,
   transcript: 40,
@@ -313,8 +318,14 @@ export class Hub {
 
     switch (m.t) {
       case 'presencia':
+        const was = k.present;
         k.present = m.present;
-        if (s) s.absentSince = m.present ? null : (s.absentSince ?? now);
+        const bye = s?.assistant.step === 'despedida';
+        if (s && m.present && !was && bye && s.absentSince !== null && now - s.absentSince >= LIMITS.newcomerMs && s.mode === 'avatar' && !this.livePayment(kioskId)) {
+          // El de antes ya se despidió: quien aparece ahora empieza de cero, no frente al recibo del otro.
+          await this.endSession(s);
+          await this.openSession(kioskId);
+        } else if (s) s.absentSince = m.present ? null : bye && was ? now : (s.absentSince ?? now);
         else if (m.present) await this.openSession(kioskId);
         this.broadcastFloor();
         return;
@@ -559,12 +570,14 @@ export class Hub {
 
   private async assistant(s: Session, ev: AssistantEvent): Promise<void> {
     const now = this.d.now();
+    const reader = this.livePayment(s.kioskId);
     const ctx: Ctx = {
       company: this.d.company,
       availability: this.availability(),
       hour: localTime(now, this.d.company.schedule.timeZone).hour,
       waiting: s.mode === 'espera',
-      cardIn: this.livePayment(s.kioskId)?.state === 'procesando',
+      cardIn: reader?.state === 'procesando',
+      ...(reader ? { charging: reader.amountCents } : {}),
     };
     const had = s.assistant.account;
     const r = advance(s.assistant, ev, ctx);
@@ -573,6 +586,12 @@ export class Hub {
       // "No es mi cuenta", "ahora no" o se despidió: que el asesor o la llamada no salgan con la de antes.
       if (r.state.step !== 'pedir_codigo' || s.paidCents) s.servedCode = s.customerCode;
       s.customerCode = null;
+    }
+    if (s.mode === 'espera' && r.effects.some((e) => e.type === 'terminar')) {
+      // Se despidió: que un asesor no conteste a nadie, ni quien llegue detrás herede su lugar.
+      s.mode = 'avatar';
+      s.waitingSince = null;
+      this.broadcastFloor();
     }
     if (r.say) {
       this.note(s, 'avatar', r.say.text);
@@ -617,7 +636,8 @@ export class Hub {
         if (s.customerCode) await this.d.data.addOutage({ id: this.d.id(), at: this.d.now(), kioskId: s.kioskId, customerCode: s.customerCode });
         return;
       case 'pedir_llamada':
-        await this.d.data.addCallback({ id: this.d.id(), at: this.d.now(), kioskId: s.kioskId, phone: e.phone, customerCode: s.customerCode, reason: s.assistant.goal ?? 'que_me_llamen' });
+        if (s.callback?.code !== s.customerCode) s.callback = { id: this.d.id(), code: s.customerCode };
+        await this.d.data.addCallback({ id: s.callback.id, at: this.d.now(), kioskId: s.kioskId, phone: e.phone, customerCode: s.customerCode, reason: s.assistant.goal ?? 'que_me_llamen' });
         return;
       case 'terminar':
         // La presencia decide el final: si se queda, la atención sigue abierta un momento.
@@ -654,10 +674,7 @@ export class Hub {
     this.stay(s);
     if (op) this.toOperator(op, { t: 'llamada_fin', reason });
     this.toKiosk(s.kioskId, { t: 'llamada_fin', reason });
-    if (s.customerCode) {
-      const a = await this.d.data.findCustomer(s.customerCode).catch(() => undefined);
-      if (a !== undefined) s.assistant = { ...s.assistant, account: a ? toPublic(a) : null };
-    }
+    await this.refreshAccount(s);
     await this.assistant(s, { type: 'vuelve_de_llamada', lost: false });
     this.broadcastFloor();
   }
@@ -674,8 +691,16 @@ export class Hub {
     this.stay(s);
     if (op) this.toOperator(op, { t: 'llamada_fin', reason: 'se_corto' });
     this.toKiosk(s.kioskId, { t: 'llamada_fin', reason: 'se_corto' });
+    await this.refreshAccount(s);
     await this.assistant(s, { type: 'vuelve_de_llamada', lost: true });
     this.broadcastFloor();
+  }
+
+  /** En la llamada el asesor pudo abrir otra cuenta o cobrar: Lucía sigue con la de ahora, no con la de antes. */
+  private async refreshAccount(s: Session): Promise<void> {
+    if (!s.customerCode) return;
+    const a = await this.d.data.findCustomer(s.customerCode).catch(() => undefined);
+    if (a !== undefined) s.assistant = { ...s.assistant, account: a ? toPublic(a) : null };
   }
 
   /* ───────── cobros ───────── */

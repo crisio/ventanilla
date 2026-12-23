@@ -23,7 +23,7 @@ describe('aceptar el cobro: solo un sí claro', () => {
   says('ofrecer_pago', 'si', ACCEPTS);
   // Habló de pagar, pero no dijo que sí: se le pregunta otra vez, con el monto.
   says('ofrecer_pago', 'pagar', [
-    'cancelar', 'quiero cancelar', 'quiero cancelar el servicio', 'quiero cancelar la cuenta', 'ahorita lo pago', 'hoy pago', 'se puede pagar con tarjeta', 'puedo pagar aquí', 'si pago', 'si le pago aquí', 'si yo lo pago hoy', 'si se puede pagar con tarjeta', 'la tarjeta', 'el pago', 'exacto', 'cabal', '¿pagar?', '¿con tarjeta?', '¿aceptan tarjeta?', '¿puedo pagar con tarjeta?', 'sí, soy yo', 'bueno, gracias', 'ya pago', 'solo quiero pagar un mes', 'el pago lo hace mi hijo', 'eso',
+    'cancelar', 'quiero cancelar', 'quiero cancelar el servicio', 'quiero cancelar la cuenta', 'ahorita lo pago', 'hoy pago', 'se puede pagar con tarjeta', 'puedo pagar aquí', 'si pago', 'si le pago aquí', 'si yo lo pago hoy', 'si se puede pagar con tarjeta', 'la tarjeta', 'el pago', 'exacto', 'cabal', '¿pagar?', '¿con tarjeta?', '¿aceptan tarjeta?', '¿puedo pagar con tarjeta?', 'sí, soy yo', 'bueno, gracias', 'ya pago', 'el pago lo hace mi hijo', 'eso',
   ]);
 });
 
@@ -36,7 +36,10 @@ describe('no aceptar el cobro', () => {
     'ya pagué', 'Yo ya pagué eso en el banco', 'ya cancelé', 'fíjese que ya cancelé', 'eso ya está pagado', 'ya está cancelado ese recibo', 'lo pagué ayer', 'mi hija pagó', 'pagué la semana pasada en el banco', 'eso no lo debo', 'yo no debo nada', 'señorita, ese recibo ya lo cancelé', 'me están cobrando de más', 'está malo ese recibo', 'ya lo pagamos',
   ]);
   says('ofrecer_pago', 'sin_tarjeta', ['no tengo tarjeta', 'No, no tengo tarjeta', 'no ando tarjeta', 'ahorita no ando la tarjeta', 'quiero pagar pero no traje la tarjeta', '¿Puedo pagar en efectivo?', 'solo ando efectivo', 'la tarjeta no la ando', 'se me olvidó la tarjeta en la casa']);
-  says('ofrecer_pago', 'saldo', ['¿cuánto debo?', '¿cuánto es?', 'cuánto es', '¿De qué mes es esa factura?', 'sí pero ¿cuánto es?', '¿cuántos meses son?']);
+  says('ofrecer_pago', 'saldo', ['¿cuánto debo?', '¿cuánto es?', 'cuánto es', 'sí pero ¿cuánto es?']);
+  says('ofrecer_pago', 'meses', ['¿De qué mes es esa factura?', '¿cuántos meses son?', 'de qué mes es', '¿qué meses debo?', '¿cuál mes?']);
+  says('ofrecer_pago', 'abono', ['solo quiero pagar un mes', 'le abono mil', 'solo ando mil lempiras', 'puedo pagar la mitad', 'un mes nada más', 'el de noviembre nada más', 'uno nada más']);
+  says('ofrecer_pago', 'pagar', ['son mil doscientos', 'no soy Ramón, soy la hija']);
   says('ofrecer_pago', 'espere', ['espere', 'espéreme tantito', 'un momento', 'déjeme pensar', 'permítame, estoy buscando la tarjeta']);
   says('ofrecer_pago', 'pregunta', ['Eso es mucho', 'está muy caro', '¿y si no pago qué pasa?', 'me lo explica']);
 });
@@ -84,7 +87,9 @@ describe('decir a qué viene', () => {
   says('inicio', 'persona', ['No, yo quiero hablar con una persona', 'No quiero hablar con una máquina', '¿No hay nadie aquí?', 'páseme a la señorita', 'quiero hablar con la muchacha', 'con un asesor por favor', 'comuníqueme con alguien', 'no me gusta hablar con robots']);
   says('inicio', 'que_me_llamen', ['que me llamen', 'mejor llámenme', '¿me pueden llamar?', 'que me llamen mañana']);
   says('inicio', 'horario', ['¿a qué hora abren?', '¿a qué hora vienen los asesores?', '¿a qué hora hay alguien?']);
-  says('inicio', 'pregunta', ['¿qué planes tienen?', '¿usted es un robot?', '¿cuánto es el plan de 60 megas?', 'soy de Gracias']);
+  says('inicio', 'pregunta', ['¿qué planes tienen?', '¿cuánto es el plan de 60 megas?', 'soy de Gracias']);
+  says('inicio', 'quien_es', ['¿usted es un robot?', '¿usted es de verdad?', '¿es una grabación?', 'usted es una persona']);
+  says('inicio', 'persona', ['quiero cancelar el contrato', 'ya no quiero el servicio', 'deme de baja', 'quiero darme de baja']);
   says('inicio', 'no', ['no quiero hablar con una persona', 'no ocupo a nadie']);
 });
 

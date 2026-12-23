@@ -140,7 +140,8 @@ export class D1DataPort implements DataPort {
   }
 
   async addCallback(r: { id: string; at: number; kioskId: string; phone: string; customerCode: string | null; reason: string }): Promise<void> {
-    await this.db.prepare('INSERT OR IGNORE INTO callbacks (id, at, kiosk_id, phone, customer_code, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+    await this.db.prepare(`INSERT INTO callbacks (id, at, kiosk_id, phone, customer_code, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT (id) DO UPDATE SET phone = excluded.phone, at = excluded.at, resolved_at = NULL, resolved_by = NULL WHERE excluded.at > callbacks.at`)
       .bind(r.id, r.at, r.kioskId, r.phone, r.customerCode, r.reason).run();
   }
 

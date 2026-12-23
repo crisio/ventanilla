@@ -257,7 +257,7 @@ describe('presencia y espera', () => {
     await t.kiosk({ t: 'toca', id: 'persona' });
     expect(t.last('totem:k1', 'espera')!.position).toBe(1);
     await t.pass(LIMITS.nudgeMs);
-    expect(t.last('totem:k1', 'avatar')!.say.text).toContain('Siguen ocupados');
+    expect(t.last('totem:k1', 'avatar')!.say.text).toContain('Ya le avisé a un asesor');
     await t.kiosk({ t: 'toca', id: 'pagar' });
     await t.kiosk({ t: 'toca', id: 'codigo', value: '4127' });
     await t.kiosk({ t: 'toca', id: 'si' });

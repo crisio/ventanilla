@@ -377,14 +377,14 @@ function Pinpad({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
     <div class="cobro" data-paso={busy ? 'banco' : tapped ? 'tarjeta' : 'espera'}>
       <div class="cobro-datos">
         <p class="cobro-que">{k.paymentFor.value}{pay.customerName && <> de <strong>{pay.customerName}</strong></>}</p>
-        <p class="cobro-monto cifra">{formatMoney(pay.amountCents)}</p>
+        <p class="cobro-monto cifra" style={{ '--letras': formatMoney(pay.amountCents).length }}>{formatMoney(pay.amountCents)}</p>
         <p class="cobro-paso">{busy ? 'Hablando con el banco. No retire su tarjeta.' : 'Acerque, inserte o deslice su tarjeta en el lector.'}</p>
         {k.phase.value === 'llamada' && <p class="cobro-privado"><Shield size="5cqw" />El asesor no ve su tarjeta ni su clave.</p>}
         {!busy && !tapped && <button class="opcion" onClick={() => k.cancelPayment()}>No pagar ahora{left <= 30 && <small class="cifra">{left} s</small>}</button>}
       </div>
       <div class="lector">
         <div class="lector-pantalla">
-          <span class="cifra">{formatMoney(pay.amountCents)}</span>
+          <span class="cifra" style={{ '--letras': formatMoney(pay.amountCents).length }}>{formatMoney(pay.amountCents)}</span>
           <small>{busy ? 'PROCESANDO' : 'ACERQUE TARJETA'}</small>
           <Contactless size="8cqw" />
         </div>
@@ -414,7 +414,7 @@ function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
     <div class="aprobado" role="status">
       <div>
         <p class="aprobado-titulo"><span class="aprobado-sello"><Check size="7cqw" /></span>Pago aprobado</p>
-        <p class="aprobado-monto cifra">{formatMoney(pay.amountCents)}</p>
+        <p class="aprobado-monto cifra" style={{ '--letras': formatMoney(pay.amountCents).length }}>{formatMoney(pay.amountCents)}</p>
         {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.4cqw" />Internet activo</p>}
         <p class="aprobado-detalle">{[[pay.brand, pay.last4 && `•••• ${pay.last4}`].filter(Boolean).join(' '), pay.authCode && `Autorización ${pay.authCode}`, pay.simulated && 'Pago simulado'].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</p>
       </div>

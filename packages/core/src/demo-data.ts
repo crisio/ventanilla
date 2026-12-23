@@ -87,7 +87,10 @@ export class MemoryData implements DataPort {
     return { account: c ? structuredClone(c) : null, clean: clean && !(already && before?.needsReview) };
   }
   async saveSession(r: SessionRecord): Promise<void> { this.push('sessions', r); }
-  async addCallback(r: unknown): Promise<void> { this.push('callbacks', r); }
+  async addCallback(r: { id: string }): Promise<void> {
+    this.store.callbacks = this.store.callbacks.filter((c) => (c as { id: string }).id !== r.id);
+    this.push('callbacks', r);
+  }
   async addOutage(r: unknown): Promise<void> { this.push('outages', r); }
   async audit(e: AuditEntry): Promise<void> { this.push('audit', e); }
 
