@@ -306,19 +306,23 @@ export class Taller {
 
   /* ───────── revisar ───────── */
 
-  /** Abre el revisor de una vez: si este navegador no puede, se sabe antes de gastar. */
+  /** Si este navegador no puede, se sabe antes de gastar, también al repetir. El revisor pesa: solo se abre si falta algo. */
   warm(): void {
-    if (missing(this.project.peek()).length) this.openStudio().catch((e: unknown) => this.halt(e));
+    (missing(this.project.peek()).length ? this.openStudio() : this.canSave()).catch((e: unknown) => this.halt(e));
+  }
+
+  private async canSave(): Promise<void> {
+    if (!(await savesWebp())) throw new Incapable('Este navegador no puede guardar las fotos. Abra esta página en una computadora, con Chrome o Edge.');
   }
 
   private openStudio(): Promise<Studio> {
     this.studio ??= (async () => {
-      if (!(await savesWebp())) throw new Error('Este navegador no puede guardar las fotos. Abra esta página en una computadora, con Chrome o Edge.');
+      await this.canSave();
       return (await import('../humano/process.ts')).Studio.open();
     })().catch((e: unknown) => {
       this.studio = null;
       console.warn('[rostro] no abrió el revisor', e);
-      throw new Incapable(e instanceof Error && ABOUT_BROWSER.test(e.message) ? e.message : 'No se pudo abrir el revisor de fotos. Revise su internet e intente otra vez.');
+      throw e instanceof Incapable ? e : new Incapable(e instanceof Error && ABOUT_BROWSER.test(e.message) ? e.message : 'No se pudo abrir el revisor de fotos. Revise su internet e intente otra vez.');
     });
     return this.studio;
   }
@@ -471,17 +475,17 @@ export class Taller {
     return pack?.id === this.id ? pack : null;
   }
 
+  /** Si el paquete lleva las mismas fotos que hay ahora. Con una repetida o recién llegada, ya no. */
+  current(pack: HumanPack): boolean {
+    return (Object.entries(this.kept.value) as [StillId, Kept][]).every(([id, k]) => id === 'base' || JSON.stringify(pack.photos[id]) === JSON.stringify(k.off ? undefined : k.photo));
+  }
+
   async publish(pack: HumanPack): Promise<void> {
-    // El servidor publica el último archivo de cada foto: si una cambió, iría con las medidas de la anterior. Y si llegó otra, faltaría.
-    const { photos } = await this.one();
     const kept = this.kept.peek();
-    const same = (id: StillId): boolean => {
-      const [k, t, used] = [kept[id], photos[id], id === 'base' ? undefined : pack.photos[id]];
-      if (t?.state !== 'lista') return id !== 'base' && !used;
-      return !!k && t.at === this.seen.get(id) && used === (k.off ? undefined : k.photo);
-    };
-    if (!STILLS.every(same)) throw new ApiError(409, 'cambio_una_foto', 'Una foto cambió mientras conversaba. Véala en el paso Fotos y vuelva a conversar antes de usarlo.');
-    await this.change((api, id) => api.publish(id, pack));
+    if (!this.current(pack) || !Object.keys(pack.photos).every((id) => kept[id as StillId])) throw new ApiError(409, 'cambio_una_foto', 'Una foto cambió mientras conversaba. Véala en el paso Fotos y vuelva a conversar antes de usarlo.');
+    // El servidor lo compara al guardar: el paquete nunca sale con los puntos de otra imagen, ni sin una que ya estaba lista.
+    const seen: Seen = Object.fromEntries((Object.keys(kept) as StillId[]).map((id) => [id, this.seen.get(id)]));
+    await this.change((api, id) => api.publish(id, pack, seen));
   }
 }
 

@@ -131,7 +131,11 @@ const packOf = (id: string, extra: PhotoId[] = []): HumanPack => ({
   v: 2, id, name: 'Lucía', width: 720, height: 1280, poster: 'retrato.webp', eyes: [360, 460], face: [250, 330, 220, 300], points: points(3), crop: [150, 200, 420, 560],
   photos: Object.fromEntries([...ESSENTIAL, ...extra].map((p) => [p, { file: `${p}.webp`, points: points(2) }])),
 });
-const publish = (id: string, pack: unknown = packOf(id)) => post(`/api/humanos/${id}/publicar`, { pack });
+/** Con la pantalla al día, salvo que se diga qué vio. */
+async function publish(id: string, pack: unknown = packOf(id), seen?: unknown) {
+  const { at, listas } = await now(id);
+  return post(`/api/humanos/${id}/publicar`, { pack, seen: seen ?? Object.fromEntries(listas.map((p) => [p, at[p as StillId]])) });
+}
 async function published(name?: string): Promise<string> {
   const id = await newHuman(name);
   for (const p of ['base', ...ESSENTIAL] as const) await save(id, p);
@@ -889,7 +893,7 @@ describe('publicar y usar', () => {
   it('revisa el paquete y que cada archivo esté', async () => {
     const id = await newHuman();
     await save(id, 'base');
-    expect((await publish(id)).error).toMatchObject({ code: 'faltan_archivos', message: expect.stringContaining('cerrados.webp') });
+    expect((await publish(id, packOf(id), Object.fromEntries(['base', ...ESSENTIAL].map((p) => [p, 1])))).error).toMatchObject({ code: 'faltan_archivos', message: expect.stringContaining('cerrados.webp') });
     for (const p of ESSENTIAL) await save(id, p);
     const { cerrados: _, ...blind } = packOf(id).photos;
     for (const pack of [null, {}, { ...packOf(id), id: 'otro' }, { ...packOf(id), photos: {} }, { ...packOf(id), photos: blind }, { ...packOf(id), poster: '../otro.webp' }, { ...packOf(id), v: 1 }]) expect((await publish(id, pack)).status).toBe(400);
@@ -968,6 +972,23 @@ describe('publicar y usar', () => {
     expect((await download(id, 'alegre.webp', '?v=3')).status).toBe(404);
     expect((await publish(id, packOf(id, ['alegre']))).status).toBe(200);
     expect((await download(id, 'alegre.webp', '?v=4')).bytes).toEqual(WEBP);
+  });
+
+  it('no publica si una foto cambió, llegó o se repitió después de verla', async () => {
+    const id = await published();
+    const { at } = await now(id);
+    const packed = await saved(id, 'a.webp');
+    for (const seen of [null, {}, { ...at, a: 'x' }, { ...at, a: undefined }]) expect((await publish(id, packOf(id), seen ?? {})).status).toBe(400);
+    await save(id, 'a', new Uint8Array([...WEBP, 7]));
+    expect((await publish(id, packOf(id), at)).error?.code).toBe('cambio_una_foto');
+    const seen = (await now(id)).at;
+    await save(id, 'alegre');
+    expect((await publish(id, packOf(id), seen)).error?.code).toBe('cambio_una_foto');
+    // Lo de los tótems sigue igual, hasta que se publica viendo lo último.
+    expect(await env.DB.prepare('SELECT version FROM humans').first<number>('version')).toBe(1);
+    await post(`/api/humanos/${id}/usar`);
+    expect((await download(id, 'a.webp', '?v=1')).bytes).toEqual(packed);
+    expect((await publish(id)).status).toBe(200);
   });
 
   it('dos que publican a la vez: gana una y la otra se entera', async () => {

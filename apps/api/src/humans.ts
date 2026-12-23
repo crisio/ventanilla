@@ -81,9 +81,11 @@ export async function removeHuman(env: Env, by: string, id: string): Promise<voi
 
 /* ───────── publicar y usar ───────── */
 
-export async function publish(env: Env, by: string, id: string, raw: unknown): Promise<HumanProject> {
+/** `seen`: el `at` de cada foto lista que tenía la consola al armarlo. Si una cambió, el rostro saldría con los puntos de otra imagen. */
+export async function publish(env: Env, by: string, id: string, raw: unknown, seen: unknown): Promise<HumanProject> {
   const pack = readPack(raw);
-  if (!pack || pack.id !== id) throw bad('El rostro no quedó bien armado. Recargue la página y pruebe de nuevo.');
+  const saw = seen && typeof seen === 'object' ? (seen as Record<string, unknown>) : {};
+  if (!pack || pack.id !== id || !['base', ...Object.keys(pack.photos)].every((p) => Number.isInteger(saw[p]))) throw bad('El rostro no quedó bien armado. Recargue la página y pruebe de nuevo.');
   const { human } = await load(env, id);
   const names = packFiles(pack);
   const { results: files } = await env.DB.prepare(
@@ -95,19 +97,24 @@ export async function publish(env: Env, by: string, id: string, raw: unknown): P
 
   const ids = JSON.stringify(files.map((f) => f.id));
   // `?2` es la versión que se leyó: si otra persona publicó mientras tanto, ninguna de estas hace nada.
-  const same = `EXISTS (SELECT 1 FROM humans WHERE id = ?1 AND version = ?2) AND (SELECT COUNT(*) FROM human_files WHERE id IN (SELECT value FROM json_each(?3))) = ${files.length}`;
+  const same = `EXISTS (SELECT 1 FROM humans WHERE id = ?1 AND version = ?2) AND (SELECT COUNT(*) FROM human_files WHERE id IN (SELECT value FROM json_each(?3))) = ${files.length}
+    AND (SELECT COUNT(*) FROM human_photos WHERE human_id = ?1 AND state = 'lista') = (SELECT COUNT(*) FROM json_each(?4))
+    AND NOT EXISTS (SELECT 1 FROM human_photos WHERE human_id = ?1 AND state = 'lista' AND at IS NOT (SELECT value FROM json_each(?4) WHERE key = photo))`;
   const old = 'human_id = ?1 AND version IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?3))';
-  const key = [id, human.version, ids] as const;
+  const key = [id, human.version, ids, JSON.stringify(saw)] as const;
   const results = await env.DB.batch([
     // De lo publicado antes se borra lo que tiene reemplazo. Una foto que solo se quitó vuelve a quedar sin
     // publicar: costó dinero y pueden querer ponerla otra vez.
     env.DB.prepare(`DELETE FROM human_files WHERE ${old} AND name IN (SELECT name FROM human_files WHERE human_id = ?1 AND version IS NULL) AND ${same}`).bind(...key),
     env.DB.prepare(`UPDATE human_files SET version = NULL WHERE ${old} AND ${same}`).bind(...key),
     env.DB.prepare(`UPDATE human_files SET version = ?2 + 1 WHERE version IS NULL AND id IN (SELECT value FROM json_each(?3)) AND ${same}`).bind(...key),
-    env.DB.prepare(`${NOTE} SELECT ?4, ?5, 'rostro.publicar', id, 'versión ' || (version + 1) FROM humans WHERE id = ?1 AND ${same}`).bind(...key, Date.now(), by),
-    env.DB.prepare(`UPDATE humans SET pack = ?4, version = version + 1 WHERE id = ?1 AND ${same}`).bind(...key, JSON.stringify(pack)),
+    env.DB.prepare(`${NOTE} SELECT ?5, ?6, 'rostro.publicar', id, 'versión ' || (version + 1) FROM humans WHERE id = ?1 AND ${same}`).bind(...key, Date.now(), by),
+    env.DB.prepare(`UPDATE humans SET pack = ?5, version = version + 1 WHERE id = ?1 AND ${same}`).bind(...key, JSON.stringify(pack)),
   ]);
-  if (results[4]!.meta.changes !== 1) throw conflict('otra_publicacion', 'Alguien más cambió este rostro mientras lo publicaba. Recargue la página y pruebe de nuevo.');
+  if (results[4]!.meta.changes !== 1) {
+    if ((await load(env, id)).human.version !== human.version) throw conflict('otra_publicacion', 'Alguien más cambió este rostro mientras lo publicaba. Recargue la página y pruebe de nuevo.');
+    throw conflict('cambio_una_foto', 'Una foto cambió mientras conversaba. Véala en el paso Fotos y vuelva a conversar antes de usarlo.');
+  }
   return show(env, id);
 }
 

@@ -50,7 +50,12 @@ async function server(input: unknown, init?: RequestInit): Promise<Response> {
   const instead = await act?.();
   init?.signal?.throwIfAborted();
   if (instead) return instead;
-  if (path === '' || path === '/publicar') return Response.json(project());
+  if (path === '') return Response.json(project());
+  if (path === '/publicar') {
+    const { seen } = JSON.parse(init!.body as string) as { seen: Record<string, number> };
+    const ready = Object.entries(photos).filter(([, p]) => p.state === 'lista').map(([id, p]) => [id, p.at]);
+    return JSON.stringify(ready.sort()) === JSON.stringify(Object.entries(seen).sort()) ? Response.json(project()) : refuse(409, 'cambio_una_foto');
+  }
   if (path.startsWith('/retratos/')) return image('retrato');
   if (path === '/fotos') {
     const order = JSON.parse(init!.body as string) as (typeof orders)[number];
@@ -236,19 +241,22 @@ it('no publica con las medidas de una foto que otra persona ya cambió', async (
   await idle();
   const pack = await t.pack();
   photos.a = { state: 'lista', at: 900 };
+  // Esta consola todavía no se ha enterado: lo dice el servidor.
   await expect(t.publish(pack)).rejects.toMatchObject({ code: 'cambio_una_foto' });
-  expect(log).not.toContain('/publicar');
   // Al volver a verla ya se puede, pero no con el paquete de antes.
   save('a', { ...t.kept.value.a, photo: { file: 'a.webp', points: [9, 9] } });
   await t.refresh();
   await vi.waitFor(() => expect(t.kept.value.a?.photo?.points).toEqual([9, 9]));
+  expect(t.current(pack)).toBe(false);
   await expect(t.publish(pack)).rejects.toMatchObject({ code: 'cambio_una_foto' });
   await t.publish(await t.pack());
   expect(log.at(-1)).toBe('/publicar');
   // Una expresión que quedó lista mientras conversaba tampoco se queda por fuera sin avisar.
   const short = await t.pack();
   t.bring('sonrisa', png());
+  expect(t.current(short)).toBe(true);
   await vi.waitFor(() => expect(t.kept.value.sonrisa).toBeDefined());
+  expect(t.current(short)).toBe(false);
   await expect(t.publish(short)).rejects.toMatchObject({ code: 'cambio_una_foto' });
 });
 
@@ -352,6 +360,18 @@ it('con un navegador que no guarda WebP lo dice antes de gastar, y no abre el re
   t.retry();
   await vi.waitFor(() => expect(t.stuck.value).toContain('con Chrome o Edge'));
   expect(opened).toBe(0);
+});
+
+it('tampoco ofrece repetir en un rostro completo, y con un navegador bueno no abre el revisor por gusto', async () => {
+  await savedAll(...PHOTOS);
+  webp = false;
+  open();
+  t.warm();
+  await vi.waitFor(() => expect(t.stuck.value).toContain('con Chrome o Edge'));
+  webp = true;
+  t.retry();
+  await t.refresh();
+  expect([t.stuck.value, opened]).toEqual([null, 0]);
 });
 
 it('un guardado que se corta no cambia nada, y al volver la red se manda completo', async () => {

@@ -323,7 +323,8 @@ app.get('/api/humanos/:id/archivos/:name', async (c) => {
 });
 app.post('/api/humanos/:id/publicar', async (c) => {
   const who = await supervisor(c);
-  return c.json(await publish(c.env, who.operator.id, param(c, 'id'), (await readJson(c.req.raw)).pack));
+  const { pack, seen } = await readJson(c.req.raw);
+  return c.json(await publish(c.env, who.operator.id, param(c, 'id'), pack, seen));
 });
 app.post('/api/humanos/:id/usar', async (c) => {
   const who = await supervisor(c);

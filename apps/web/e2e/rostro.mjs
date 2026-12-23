@@ -468,6 +468,11 @@ try {
   await safari.getByText('Abra esta página en una computadora, con Chrome o Edge.').waitFor();
   assert.equal(await button(safari, fourLabel).count(), 0, 'no ofrece pagar lo que no va a poder guardar');
   await snap(safari, '29-sin-webp');
+  await comeBack(safari, DEFAULT_PERSONA.name);
+  await button(safari, /Fotos$/).tap();
+  await safari.getByText('Abra esta página en una computadora, con Chrome o Edge.').waitFor();
+  await slot(safari, 'a').locator('img').waitFor();
+  assert.equal(await safari.getByRole('button', { name: /^Repetir/ }).count(), 0, 'tampoco ofrece repetir una foto ya hecha');
   await safari.context().close();
   step('un teléfono que no guarda WebP lo dice antes de cobrar');
 

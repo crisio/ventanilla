@@ -328,7 +328,7 @@ function Slot({ t, id, photo, on, over, hand, ctx, onPick }: { t: Taller; id: St
       {notes.map((n) => <p key={n} class="foto-aviso">{n}</p>)}
       {idle && !fixed && (hand ? (
         <div class="foto-botones"><Copy label="Copiar receta" class="boton-mini" text={() => stillPrompt(p.persona, id)} /><Pick label={kept ? 'Subir otra' : 'Subir'} class="boton-mini" onFiles={([f]) => t.bring(id, f!)} /></div>
-      ) : ctx.hasKey && kept && url !== null && stateOf(p, id) === 'lista' && (
+      ) : ctx.hasKey && !t.stuck.value && kept && url !== null && stateOf(p, id) === 'lista' && (
         <Spend label="Repetir" class="boton-mini" cents={stillCents(1)} what={`${titleOf(id)}, otra vez: unos ${usd(stillCents(1))}. Si la nueva no sirve, se sigue usando esta.`} ctx={ctx} onYes={() => t.order([id])} />
       ))}
     </div>

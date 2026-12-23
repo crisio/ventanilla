@@ -1,16 +1,16 @@
 import { signal, useSignal, type Signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { RefObject, TargetedSubmitEvent } from 'preact';
-import type { HumanPack, HumanProject } from '@ventanilla/core';
+import { type HumanPack, type HumanProject, PHOTO_LIST } from '@ventanilla/core';
 // De `index.ts` y no de `audio.ts`: directo, el empaquetador lo mete en la entrada de la consola y el tótem terminaría abriéndola.
 import { getAudioContext, resumeAudio } from '../avatar/index.ts';
 import type { AvatarGesture, AvatarMood, AvatarStage } from '../avatar/types.ts';
 import { Mouth } from '../totem/voice.ts';
-import { Check } from '../ui/icons.tsx';
+import { Alert, Check } from '../ui/icons.tsx';
 import { Spinner } from './bits.tsx';
 import { type Ctx, Use } from './preguntas.tsx';
 import type { Taller } from './rostro-taller.ts';
-import { samePack } from './rostro-words.ts';
+import { samePack, stateOf, titleOf } from './rostro-words.ts';
 import { server, type Humans } from './session.ts';
 
 /** Prueba a la persona como la va a oír un cliente, con la voz de este navegador. */
@@ -102,7 +102,9 @@ export function Talk({ titleRef, t, p, pack, stage, voice, assistant, ctx, api }
     e.preventDefault();
     if (own.value.trim()) speak({ text: own.value.trim(), mood: voice.mood.value });
   };
-  const upToDate = p.active && !!live.value && samePack(live.value, pack.value);
+  const upToDate = p.active && !!live.value && samePack(live.value, pack.value) && t.current(live.value);
+  /** Pagadas y sin terminar: el rostro saldría sin ellas. */
+  const coming = PHOTO_LIST.filter(({ id }) => ['pedida', 'hecha'].includes(stateOf(p, id)));
   const use = () => void ctx.act(async () => {
     const now = pack.value;
     if (!now) return;
@@ -133,6 +135,7 @@ export function Talk({ titleRef, t, p, pack, stage, voice, assistant, ctx, api }
       <section class="estreno" data-hoy={upToDate}>
         {upToDate ? <><h3><Check /> {p.name} atiende hoy en los tótems</h3><p>{done.value ? 'Cada tótem cambia cuando esté libre, en unos 10 minutos. No interrumpe a nadie.' : 'Lo que ve aquí es lo mismo que ven los clientes.'}</p></>
           : <><h3>{p.active ? 'Hay cambios que los tótems todavía no tienen' : '¿Ya está para atender?'}</h3><p>Se cambia en todos los tótems. Puede volver a la Lucía 3D cuando quiera, desde la lista de rostros.</p>
+            {coming.length > 0 && <p class="paso-nota"><Alert size={20} /> <span>{coming.length === 1 ? `Falta que termine «${titleOf(coming[0]!.id)}»` : `Faltan ${coming.length} fotos por terminar`}. Si lo usa ahora, sale sin {coming.length === 1 ? 'ella' : 'ellas'}.</span></p>}
             {ctx.busy ? <p class="paso-nota" role="status"><Spinner /> <span>Publicando</span></p> : live.value !== undefined && pack.value && <Use principal label={p.active ? 'Actualizar los tótems' : 'Usar en los tótems'} name={p.name} onYes={use} />}</>}
       </section>
     </>

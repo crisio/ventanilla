@@ -187,7 +187,7 @@ export const humans = (token: string) => {
       for (const [k, v] of Object.entries({ ...u, data: JSON.stringify(u.data), own: u.own || null })) if (v != null) body.append(k, v instanceof Blob ? v : String(v));
       return (await bytes_(token, at(id, `/fotos/${photo}`), { method: 'POST', body, signal })).json() as Promise<HumanProject>;
     },
-    publish: (id: string, pack: HumanPack) => api_<HumanProject>(at(id, '/publicar'), { token, body: { pack } }),
+    publish: (id: string, pack: HumanPack, seen: Seen) => api_<HumanProject>(at(id, '/publicar'), { token, body: { pack, seen } }),
     use: async (id: string) => (await api_<{ humanos: HumanSummary[] }>(at(id, '/usar'), { token, method: 'POST' })).humanos,
     use3d: async () => (await api_<{ humanos: HumanSummary[] }>('/api/humanos/usar-3d', { token, method: 'POST' })).humanos,
     active: () => api_<{ pack: HumanPack | null; version?: number }>('/api/humanos/activo', { token }),

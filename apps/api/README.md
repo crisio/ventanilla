@@ -132,7 +132,7 @@ Los tipos (`HumanProject`, `HumanPack`, `StillId`) están en `packages/core/src/
 | `POST /api/humanos/:id/fotos/:foto` (`multipart/form-data`, hasta 1 MB): `image` (WebP), `data` (JSON), `at`, `from`, `own?` | supervisor | `HumanProject`, con la foto `lista`. Sin `image` cambia solo sus datos. `at` es el de la foto que se vio; `from`, de dónde salió: el número del retrato escogido para la base, o el `at` de la base. Si algo cambió, 409 `cambio_la_foto` y no se toca nada. `own` va si la imagen no es la que entregó Higgsfield. |
 | `POST /api/humanos/:id/fotos/:foto/fallo` `{problem, at}` | supervisor | La consola la revisó y no sirve. `at` es el de la que revisó; si ya cambió, 409 `sin_foto`. |
 | `GET /api/humanos/:id/base?hasta=…&firma=…` | solo con firma | la base, para que Higgsfield saque de ella las demás |
-| `POST /api/humanos/:id/publicar` `{pack}` | supervisor | 409 `faltan_archivos` si alguno no está completo |
+| `POST /api/humanos/:id/publicar` `{pack, seen}` | supervisor | `seen`: el `at` de cada foto lista que veía la consola. 409 `cambio_una_foto` si alguna es otra, `faltan_archivos` si alguno no está completo |
 | `POST /api/humanos/:id/usar`, `POST /api/humanos/usar-3d` | supervisor | `{humanos}`; cambia lo que muestran los tótems |
 | `GET /api/humanos/activo` | tótem o asesor | `{version, pack}`; `pack: null` es la Lucía en 3D. Con `If-None-Match`, 304 si no cambió. |
 | `GET /api/humanos/:id/archivos/:nombre?v=<version>` | tótem o asesor: solo el que está en uso | el archivo, guardable para siempre; 409 `cambio_el_rostro` si esa versión ya no está |
