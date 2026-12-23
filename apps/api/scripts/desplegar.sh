@@ -6,7 +6,8 @@
 # Obligatorias: CLOUDFLARE_API_TOKEN y, la primera vez, ALLOWED_ORIGINS (la dirección del sitio)
 # Opcionales:   CLOUDFLARE_ACCOUNT_ID (si la ficha ve más de una cuenta), SUBDOMINIO (para workers.dev)
 #               ALLOWED_ORIGINS, PAYMENTS_MODE, COMPANY           -> configuración visible; si no vienen, sigue la publicada
-#               AUTH_PEPPER, SETUP_TOKEN, TURN_KEY_ID, TURN_KEY_API_TOKEN -> secretos
+#               SETUP_TOKEN (para crear a la primera supervisora), TURN_KEY_ID, TURN_KEY_API_TOKEN -> secretos
+#               AUTH_PEPPER (si no viene, la primera vez se inventa una y solo la conoce el Worker) -> secreto
 #               CARGAR_DEMO=true                                   -> clientes de demostración
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,7 +34,7 @@ revisar_empresa() {
   mal=$(jq -r .mal <<<"$r")
   falta=$(jq -r .falta <<<"$r")
   if [ "$mal" = COMPANY ]; then falla 'COMPANY no es JSON válido' 'Revise comillas y comas; los saltos de línea dentro de un texto se escriben \n. No se publicó nada.'; fi
-  if [ -n "$mal" ]; then falla 'COMPANY tiene datos que no sirven' "Revise $mal con el ejemplo de README.md, paso 4. No se publicó nada."; fi
+  if [ -n "$mal" ]; then falla 'COMPANY tiene datos que no sirven' "Revise $mal con el ejemplo de README.md, paso 3. No se publicó nada."; fi
   if [ -n "$falta" ]; then aviso warning 'COMPANY está incompleta' "No trae $falta: eso sale de la empresa de demostración. En knowledge van sus planes y precios."; fi
 }
 # La ficha va por la entrada estándar: así no aparece en la lista de procesos.
@@ -112,6 +113,18 @@ if [ -z "${COMPANY:-}" ]; then
   fi
 fi
 
+# Con AUTH_PEPPER se protegen las contraseñas: si cambia, nadie puede entrar. Por eso solo se inventa cuando es
+# seguro que el Worker no tiene una; si no se pudo leer lo publicado, no se toca.
+secreto_puesto() { jq -e --arg n "$1" 'any(.result.bindings[]?; .name == $n)' <<<"$vivo" >/dev/null; }
+leido=no
+if [ "$(jq -r .success <<<"$vivo")" = true ] || [ "$(jq -r '.errors[0].code // empty' <<<"$vivo")" = 10007 ]; then leido=si; fi
+if [ -z "${AUTH_PEPPER:-}" ] && [ "$leido" = si ] && ! secreto_puesto AUTH_PEPPER; then
+  AUTH_PEPPER=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::add-mask::$AUTH_PEPPER"; fi
+  export AUTH_PEPPER
+  aviso notice 'AUTH_PEPPER creada' 'Quedó guardada en el Worker y nadie la puede leer. No la defina después en GitHub: cambiarla deja a todos afuera.'
+fi
+
 # Las migraciones necesitan que la base exista; wrangler deploy la crearía, pero después.
 echo "== Base de datos"
 # Al fallar, wrangler imprime por la salida normal el correo de la cuenta; el registro de Actions puede ser público.
@@ -147,7 +160,7 @@ WRANGLER_OUTPUT_FILE_PATH="$tmp/salida.ndjson" npx wrangler deploy ${extra[@]+"$
 echo "== Revisión"
 url=$(jq -r 'select(.type == "deploy") | .targets[]? | select(startswith("https://"))' "$tmp/salida.ndjson" | head -n 1)
 url=${url%/}
-if [ -z "$url" ]; then url=$(jq -r 'select(.type == "deploy") | .targets[]?' "$tmp/salida.ndjson" | head -n 1 | sed 's/ .*//; s#^#https://#'); fi
+if [ -z "$url" ]; then url=$(jq -r 'select(.type == "deploy") | .targets[]?' "$tmp/salida.ndjson" | head -n 1 | sed -E 's/ .*//; /^https?:/!s#^#https://#'); fi
 estado=
 for espera in 0 5 10 20 30; do
   sleep "${PAUSA:-$espera}"
@@ -157,12 +170,17 @@ done
 if [ -z "$estado" ]; then
   aviso warning 'Desplegada, sin respuesta todavía' "Una dirección nueva puede tardar unos minutos. Pruebe $url/api/estado más tarde."
 elif [ "$(jq -r .ok <<<"$estado")" != true ]; then
-  aviso warning 'Falta AUTH_PEPPER' 'La API está arriba pero nadie puede entrar. Agregue los secretos AUTH_PEPPER y SETUP_TOKEN y vuelva a desplegar.'
+  aviso warning 'Falta AUTH_PEPPER' 'La API está arriba pero nadie puede entrar. Agregue el secreto AUTH_PEPPER y vuelva a desplegar.'
 elif [ "$(jq -r .installed <<<"$estado")" != true ]; then
-  aviso notice 'Falta crear al supervisor' 'Abra la página de asesores e instale el sistema con el valor de SETUP_TOKEN.'
+  if [ -n "${SETUP_TOKEN:-}" ] || secreto_puesto SETUP_TOKEN; then
+    aviso notice 'Falta crear a la supervisora' 'Abra la página de asesores y escriba el valor de SETUP_TOKEN.'
+  else
+    aviso warning 'Falta SETUP_TOKEN' 'Sin él no se puede crear a la primera supervisora. Agréguelo en los secretos y vuelva a desplegar.'
+  fi
 fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "url=$url" >>"$GITHUB_OUTPUT"; fi
 aviso notice 'API desplegada' "$url"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   # shellcheck disable=SC2016
-  printf '### API desplegada\n\n`%s`\n\nPóngala en la variable `API_URL` del repositorio y vuelva a publicar el sitio.\n' "$url" >>"$GITHUB_STEP_SUMMARY"
+  printf '### API desplegada\n\n`%s`\n\nEl sitio la toma de aquí; no hay que copiarla.\n' "$url" >>"$GITHUB_STEP_SUMMARY"
 fi
