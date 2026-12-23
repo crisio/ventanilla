@@ -75,7 +75,7 @@ Recomendado: **Workers Paid**, $5 al mes. Con el plan gratuito, la voz de Lucía
 
 ### 3. TURN, para redes cerradas
 
-En Cloudflare: *Realtime → TURN Server → Create*. Copie el identificador y la ficha; la ficha se muestra una vez. Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
+En Cloudflare: *Realtime → TURN Server → Create*. Copie el identificador (*Turn Token ID*) y la llave (*API Token*); la llave se muestra una vez. Se escriben en la consola, en el paso 6. Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
 
 ### 4. Secretos y variables
 
@@ -87,7 +87,6 @@ En GitHub: *Settings → Secrets and variables → Actions*.
 | `CLOUDFLARE_ACCOUNT_ID` | Panel de Cloudflare. Solo hace falta si la ficha ve varias cuentas. |
 | `AUTH_PEPPER` | `openssl rand -hex 32`. **No lo cambie después:** nadie podría entrar. |
 | `SETUP_TOKEN` | Otro `openssl rand -hex 32`. Se usa una vez, en el paso 6. |
-| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Del paso 3 |
 
 | Variable | Valor |
 |---|---|
@@ -120,6 +119,8 @@ Lo que falte sale de la empresa de demostración, precios incluidos: ponga siemp
 ### 6. La primera supervisora
 
 Abra `/asesor/` en el sitio publicado. Mientras no exista nadie, pide el `SETUP_TOKEN`, su usuario y una contraseña. Hágalo de una vez: quien tenga ese valor y llegue primero se queda con el sistema. Los demás usuarios se crean desde *Administrar*.
+
+En *Administrar → Llaves* escriba la de TURN, del paso 3. Se comprueba con Cloudflare y queda cifrada en la bóveda: después nadie la puede volver a ver.
 
 ### 7. El primer tótem
 

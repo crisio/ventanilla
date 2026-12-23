@@ -6,6 +6,7 @@ AUTH_PEPPER=cambie-esto
 # Se usa una sola vez, para crear al primer supervisor.
 SETUP_TOKEN=cambie-esto-tambien
 
-# Opcionales: videollamadas en redes cerradas (Cloudflare > Realtime > TURN).
+# Opcionales: videollamadas en redes cerradas (Cloudflare > Realtime > TURN). También se escriben
+# en la consola, en Administrar > Llaves, y ahí quedan cifradas.
 # TURN_KEY_ID=
 # TURN_KEY_API_TOKEN=

@@ -216,7 +216,10 @@ describe('interpretar', () => {
     s.send({ t: 'dice', text: 'ajá y esa cosa cómo funciona' });
     await s.until('avatar', (m) => m.say.text === 'Las facturas vencen el día 5 de cada mes.');
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM payments').first('n')).toBe(0);
-    // La regla fija sí lo enciende: el "sí" lo dice el cliente.
+    // La regla fija sí lo enciende: el "sí" lo dice el cliente, y a la pregunta de pagar.
+    s.forget();
+    s.send({ t: 'dice', text: 'sí, por favor' });
+    await s.until('avatar', (m) => m.say.text.includes('¿Enciendo el lector'));
     s.send({ t: 'dice', text: 'sí, por favor' });
     await s.until('cobro', (m) => m.payment.state === 'esperando_tarjeta');
   });

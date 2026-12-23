@@ -128,6 +128,16 @@ try {
   const secret = await desk.locator('.codigo-secreto').innerText();
   await snap(desk, '02-secreto');
   await desk.getByRole('button', { name: 'Ya lo copié' }).click();
+  // Una llave inventada: con red, Cloudflare la rechaza; sin red, no contesta. En los dos casos no se guarda.
+  await desk.getByRole('tab', { name: 'Llaves' }).click();
+  await desk.getByRole('button', { name: 'Escribir la llave' }).click();
+  await desk.getByLabel('Identificador').fill('0123456789abcdef0123456789abcdef');
+  await desk.getByLabel('Llave', { exact: true }).fill('esta-llave-no-existe-0123456789');
+  await desk.getByRole('button', { name: 'Comprobar y guardar' }).click();
+  await desk.getByText(/Cloudflare no (aceptó|contestó)/).waitFor({ timeout: 10_000 });
+  await snap(desk, '02b-llave');
+  await desk.getByRole('button', { name: 'Cancelar' }).click();
+  await desk.getByText('Todavía no hay llave').waitFor();
   await desk.getByRole('button', { name: 'Cerrar' }).click();
 
   execFileSync(process.execPath, ['puente.mjs', 'iniciar', '--origen', site, '--puerto', String(PIN), '--config', pinConfig], { cwd: join(root, 'tools/pinpad-bridge') });
@@ -135,6 +145,7 @@ try {
   const pin = JSON.parse(readFileSync(pinConfig, 'utf8'));
   writeFileSync(pinConfig, JSON.stringify({ ...pin, simularCobrosReales: true, simulada: { tarjetaMs: 300, bancoMs: 2500 } }));
   let bridge = await bridgeRun();
+  step('la bóveda no guarda una llave que no sirve');
   step('tótem creado y puente del pinpad encendido con su secreto');
 
   const KIOSK = `${site}/totem/?avatar=fijo&silencio=1`;

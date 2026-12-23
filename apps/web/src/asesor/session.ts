@@ -116,6 +116,8 @@ export interface Pending {
 }
 export type PendingKind = keyof Pending;
 export interface Pairing { code: string; expiresAt: number }
+/** Lo único que se sabe de una llave guardada: nunca vuelve a salir del servidor. */
+export interface VaultKey { source: 'boveda' | 'despliegue' | 'ninguna'; hint?: string; savedAt?: number; savedBy?: string | null; unreadable?: true }
 
 export const admin = (token: string) => ({
   kiosks: async () => (await api_<{ totems: KioskRow[] }>('/api/totems', { token })).totems,
@@ -127,6 +129,10 @@ export const admin = (token: string) => ({
   removeAgent: (id: string) => api_<unknown>(`/api/asesores/${encodeURIComponent(id)}`, { token, method: 'DELETE' }),
   pending: () => api_<Pending>('/api/pendientes', { token }),
   resolve: (kind: PendingKind, id: string, charged = false) => api_<unknown>(`/api/pendientes/${kind}/${encodeURIComponent(id)}/resolver`, { token, body: { charged } }),
+  turnKey: async () => (await api_<{ turn: VaultKey }>('/api/boveda', { token })).turn,
+  saveTurnKey: async (b: { id: string; token: string }) => (await api_<{ turn: VaultKey }>('/api/boveda/turn', { token, body: b })).turn,
+  testTurnKey: () => api_<unknown>('/api/boveda/turn/probar', { token, method: 'POST' }),
+  dropTurnKey: async () => (await api_<{ turn: VaultKey }>('/api/boveda/turn', { token, method: 'DELETE' })).turn,
   bridgeSecret: async (id: string) => (await api_<{ secret: string }>(`/api/totems/${encodeURIComponent(id)}/puente`, { token, method: 'POST' })).secret,
 });
 

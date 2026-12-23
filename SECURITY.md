@@ -24,7 +24,7 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 | Salirse del quiosco y usar la computadora | Políticas de Chrome y usuario sin permisos: [docs/quiosco.md](docs/quiosco.md#políticas-de-chrome). | Un teclado USB en un puerto descubierto. |
 | Otra página del mismo equipo usa el lector | El puente solo oye en 127.0.0.1, revisa de qué sitio viene la conexión y pide una clave. | Un programa instalado en ese equipo puede leer la clave. |
 | Adivinar contraseñas | Se derivan con PBKDF2 (600,000 vueltas) en el navegador. 5 intentos por usuario y lugar cada 15 minutos, 25 por usuario en total. Un solo lugar no puede bloquear a nadie en los demás. No se delata si el usuario existe. | No hay segundo factor. Desde seis conexiones distintas sí se puede dejar fuera a un usuario por 15 minutos. |
-| Robar la base de datos | Contraseñas, sesiones, vinculaciones y recibos están como huellas; el secreto del puente, cifrado. La clave que los protege (`AUTH_PEPPER`) no está en la base. | Nombres, teléfonos y facturas están en claro. |
+| Robar la base de datos | Contraseñas, sesiones, vinculaciones y recibos están como huellas; el secreto del puente y las llaves de la bóveda, cifrados. La clave que los protege (`AUTH_PEPPER`) no está en la base. | Nombres, teléfonos y facturas están en claro. |
 | Robar la sesión de un asesor | Vence en 12 horas, vive en la pestaña y se puede cerrar. | Mientras dure, sirve: si alguien inyecta código en la página, la obtiene. La CSP solo permite código del propio sitio. |
 | Un asesor curioso o deshonesto | Solo cobra en una llamada, solo la cuenta que abrió, sin escribir montos. Cada búsqueda, cuenta y cobro queda en la bitácora. | **Ve** cualquier cuenta que busque. La bitácora la tiene que leer alguien. |
 | Escribir códigos al azar en el tótem | Muestra solo primer nombre, inicial, plan y deuda. 6 búsquedas por atención, y cada hora 60 por tótem o 15 que no existan. Al llegar al tope solo queda hablar con una persona. | Con paciencia se puede seguir: son 10,000 códigos posibles. |
@@ -47,11 +47,23 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 
 | Secreto | Dónde vive | Si se filtra |
 |---|---|---|
-| `AUTH_PEPPER` | Worker | Cámbielo. Nadie podrá entrar: hay que [instalar de nuevo](README.md#si-nadie-puede-entrar) a los usuarios, y cada tótem necesita un secreto de puente nuevo. |
+| `AUTH_PEPPER` | Worker | Cámbielo. Nadie podrá entrar: hay que [instalar de nuevo](README.md#si-nadie-puede-entrar) a los usuarios, cada tótem necesita un secreto de puente nuevo y las llaves de la bóveda se escriben otra vez. |
 | `SETUP_TOKEN` | Worker | Nada, si ya existe la primera supervisora. Antes de eso, instale de una vez: quien lo tenga puede adelantarse. |
-| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Worker | Alguien gasta su TURN. Bórrelo en el panel y cree otro. |
+| Llave de TURN | Bóveda (D1, cifrada). También puede venir del Worker, como `TURN_KEY_ID` y `TURN_KEY_API_TOKEN`. | Alguien gasta su TURN. Bórrela en el panel de Cloudflare, cree otra y escríbala en la consola. |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions | Alguien controla su Worker y su base. Revóquelo de inmediato. |
 | Secreto del puente | Puente y D1, cifrado | Alguien puede fabricar aprobados para ese tótem. Genere otro; el viejo deja de valer al instante. |
 | Clave del puente | Puente y tótem | Solo sirve desde ese mismo equipo. |
 
-Nunca van en el repositorio. Para desarrollo use `apps/api/.dev.vars`, que ya está ignorado.
+### La bóveda
+
+Un supervisor escribe las llaves en *Administrar → Llaves*. Van a D1 cifradas con AES-256-GCM, con una clave que sale de `AUTH_PEPPER` por HKDF. La base sola no sirve para abrirlas.
+
+- **Solo recibe.** Ninguna ruta devuelve una llave, ni a quien la escribió. De la de TURN se ven los últimos 4 del identificador, que no es secreto.
+- **Se comprueba antes de guardar.** Una llave mal copiada no reemplaza a la que sirve.
+- Guardar y borrar queda en la bitácora, sin la llave.
+
+Dos secretos no pueden vivir ahí: `AUTH_PEPPER`, que es el que la abre, y `CLOUDFLARE_API_TOKEN`, que GitHub usa para publicar antes de que exista el sistema.
+
+Lo que no evita: quien tenga abierta la sesión de un supervisor puede cambiar o borrar una llave, aunque no leerla. Quien pueda publicar el Worker puede leerlas.
+
+Las llaves nunca van en el repositorio. Para desarrollo use `apps/api/.dev.vars`, que ya está ignorado.

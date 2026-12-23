@@ -5,7 +5,7 @@ import { createOperator, hubOf, identify, install, isInstalled, login, logout, p
 import { allowedOrigins, companyOf, isSimulated, SIZE } from './config.ts';
 import type { Who } from './hub-do.ts';
 import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, readJson, throttle, unauthorized } from './http.ts';
-import { hasTurn } from './ice.ts';
+import { dropTurn, saveTurn, testTurn, turnStatus } from './ice.ts';
 import { listen, speak } from './voice.ts';
 
 export { HubDO } from './hub-do.ts';
@@ -106,12 +106,13 @@ app.get('/api/estado', async (c) => {
   if (who?.kind !== 'asesor' || who.role !== 'supervisor') return c.json(base);
 
   const avisos = [...problems];
-  if (!hasTurn(c.env)) avisos.push('Sin TURN: en redes muy cerradas la videollamada puede no conectar. Configure TURN_KEY_ID y TURN_KEY_API_TOKEN.');
+  const turn = (await turnStatus(c.env)).source !== 'ninguna';
+  if (!turn) avisos.push('Sin TURN: en redes muy cerradas la videollamada puede no conectar. Ponga la llave en Administrar, Llaves.');
   if (!c.env.AI) avisos.push('Sin Workers AI: la asistente solo entiende frases comunes y usa la voz del navegador.');
   if (!isSimulated(c.env)) {
     for (const k of await listKiosks(c.env)) if (!k.bridge) avisos.push(`${k.name} todavía no tiene secreto de puente: sus cobros no se van a aprobar.`);
   }
-  return c.json({ ...base, diagnostico: { turn: hasTurn(c.env) ? 'cloudflare' : 'solo_stun', pagos: isSimulated(c.env) ? 'simulado' : 'puente', ia: !!c.env.AI, avisos } });
+  return c.json({ ...base, diagnostico: { turn: turn ? 'cloudflare' : 'solo_stun', pagos: isSimulated(c.env) ? 'simulado' : 'puente', ia: !!c.env.AI, avisos } });
 });
 
 const limitDoor = (c: Ctx, door: string): Promise<void> => throttle(c.env.RL_ACCESO, `${door}:${clientIp(c.req.raw)}`);
@@ -181,6 +182,28 @@ app.delete('/api/asesores/:id', async (c) => {
   if (id === who.operator.id) throw new ApiError(409, 'es_usted', 'No puede darse de baja a sí mismo. Pídaselo a otro supervisor.');
   if (!(await removeOperator(c.env, who.operator.id, id))) throw notFound('Esa persona ya no está en la lista.');
   return c.json({ ok: true });
+});
+
+/* ───────── bóveda ───────── */
+
+app.get('/api/boveda', async (c) => {
+  await supervisor(c);
+  return c.json({ turn: await turnStatus(c.env) });
+});
+app.post('/api/boveda/turn', async (c) => {
+  const who = await supervisor(c);
+  await limitDoor(c, 'boveda');
+  return c.json({ turn: await saveTurn(c.env, who.operator.id, await readJson(c.req.raw)) });
+});
+app.post('/api/boveda/turn/probar', async (c) => {
+  await supervisor(c);
+  await limitDoor(c, 'boveda');
+  await testTurn(c.env);
+  return c.json({ ok: true });
+});
+app.delete('/api/boveda/turn', async (c) => {
+  const who = await supervisor(c);
+  return c.json({ turn: await dropTurn(c.env, who.operator.id) });
 });
 
 /* ───────── pendientes ───────── */

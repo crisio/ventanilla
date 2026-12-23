@@ -18,6 +18,7 @@ declare namespace Cloudflare {
 
     AUTH_PEPPER?: string;
     SETUP_TOKEN?: string;
+    /** Opcionales: la llave de TURN se escribe en la consola y queda en la bóveda (src/vault.ts). */
     TURN_KEY_ID?: string;
     TURN_KEY_API_TOKEN?: string;
   }

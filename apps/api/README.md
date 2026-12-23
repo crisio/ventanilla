@@ -33,6 +33,7 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/data-d1.ts` | El único archivo que conoce las tablas de clientes, facturas y pagos |
 | `src/outbox.ts` | Lo que D1 no pudo guardar se reintenta solo |
 | `src/auth.ts`, `src/admin.ts` | Entradas, vinculación, asesores, pendientes, recibos |
+| `src/vault.ts` | La bóveda: llaves de otros servicios, cifradas en D1. Se escriben en la consola y no vuelven a salir. |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
 | `src/config.ts` | Modelos, plazos y límites: lo que se ajusta sin tocar la lógica |
 | `src/company.ts` | Lee y revisa `COMPANY`. También la usa el despliegue. |
@@ -44,9 +45,9 @@ Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas
 
 | Nombre | Tipo | Para qué |
 |---|---|---|
-| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos y secretos de puente. Sin él nadie entra. |
+| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos, secretos de puente y la bóveda. Sin él nadie entra. |
 | `SETUP_TOKEN` | secreto | Crea a la primera supervisora. Después no sirve para nada. |
-| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | secreto | Videollamada en redes cerradas |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | secreto, opcional | Videollamada en redes cerradas. Lo normal es escribirla en *Administrar → Llaves*; si está ahí, manda esa. |
 | `ALLOWED_ORIGINS` | variable | Páginas que pueden usar la API, separadas por coma, sin ruta |
 | `PAYMENTS_MODE` | variable | `simulado` acepta cobros sin firma. Cualquier otro valor exige la firma del puente. |
 | `COMPANY` | variable | Nombre, horario y conocimientos de Lucía, en JSON |
@@ -59,7 +60,7 @@ Una `COMPANY` mal escrita detiene el despliegue antes de tocar nada. Si está in
 
 Borrar un secreto de GitHub **no** lo borra del Worker. Para quitar el de instalación, desde esta carpeta: `npx wrangler secret delete SETUP_TOKEN`.
 
-**Si cambia `AUTH_PEPPER`:** las contraseñas dejan de servir y hay que [volver a crear a la supervisora](../../README.md#si-nadie-puede-entrar) y a los asesores. Los cobros con pinpad se rechazan hasta darle a cada tótem un secreto de puente nuevo. Los tótems ya vinculados siguen conectados, y los clientes, las facturas y los pagos no se tocan.
+**Si cambia `AUTH_PEPPER`:** las contraseñas dejan de servir y hay que [volver a crear a la supervisora](../../README.md#si-nadie-puede-entrar) y a los asesores. Los cobros con pinpad se rechazan hasta darle a cada tótem un secreto de puente nuevo, y las llaves de la bóveda hay que escribirlas otra vez. Los tótems ya vinculados siguen conectados, y los clientes, las facturas y los pagos no se tocan.
 
 Un supervisor con sesión ve en `GET /api/estado` un `diagnostico` con lo que falta o quedó mal escrito.
 

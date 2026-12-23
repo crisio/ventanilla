@@ -2,11 +2,11 @@ import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import type { TargetedSubmitEvent } from 'preact';
 import { ApiError, api_, page } from '../lib/config.ts';
-import { Alert, Check, X } from '../ui/icons.tsx';
+import { Alert, Check, Shield, X } from '../ui/icons.tsx';
 import { Field } from './access.tsx';
 import { Spinner, useNow } from './bits.tsx';
 import { deriveKey, passwordProblem } from './key.ts';
-import { admin, type AgentRow, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session } from './session.ts';
+import { admin, type AgentRow, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session, type VaultKey } from './session.ts';
 import { clock, goalWords, money, ofPlace, ZONE } from './words.ts';
 
 /** El servidor manda los 200 más viejos de cada lista y, aparte, cuántos hay. */
@@ -30,8 +30,8 @@ export async function refreshPending(token: string): Promise<void> {
 const words = (e: unknown): string => (e instanceof ApiError ? e.message : 'No hay conexión con el servidor. Intente otra vez.');
 const when = (at: number): string => new Intl.DateTimeFormat('es-HN', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(at);
 
-type Tab = 'pendientes' | 'totems' | 'asesores';
-const TABS: [Tab, string][] = [['pendientes', 'Pendientes'], ['totems', 'Tótems'], ['asesores', 'Asesores']];
+type Tab = 'pendientes' | 'totems' | 'asesores' | 'llaves';
+const TABS: [Tab, string][] = [['pendientes', 'Pendientes'], ['totems', 'Tótems'], ['asesores', 'Asesores'], ['llaves', 'Llaves']];
 
 export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -55,7 +55,7 @@ export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
           </div>
         )}
         <div class="cajon-panel" id="cajon-panel" {...(boss ? { role: 'tabpanel', 'aria-labelledby': `tab-${tab.value}` } : {})}>
-          {tab.value === 'pendientes' ? <PendingList s={s} /> : tab.value === 'totems' ? <Kiosks s={s} /> : <Agents s={s} />}
+          {tab.value === 'pendientes' ? <PendingList s={s} /> : tab.value === 'totems' ? <Kiosks s={s} /> : tab.value === 'asesores' ? <Agents s={s} /> : <Vault s={s} />}
         </div>
       </div>
     </dialog>
@@ -349,6 +349,91 @@ function Agents({ s }: { s: Session }) {
           <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value}>{busy.value ? <><Spinner /> Creando el usuario</> : 'Crear el usuario'}</button><button type="button" class="boton" onClick={() => { adding.value = false; }}>Cancelar</button></div>
         </form>
       ) : <button type="button" class="boton boton-principal" onClick={() => { adding.value = true; }}>Agregar un asesor</button>}
+    </>
+  );
+}
+
+/* ───────── llaves ───────── */
+
+function Vault({ s }: { s: Session }) {
+  const key = useSignal<VaultKey | null>(null);
+  const error = useSignal<string | null>(null);
+  /** Lo que se está esperando de Cloudflare, o cómo salió la prueba. */
+  const busy = useSignal<'guardar' | 'probar' | null>(null);
+  const works = useSignal(false);
+  const editing = useSignal(false);
+  const f = useSignal({ id: '', token: '' });
+  const api = admin(s.token);
+  const attempt = async (what: 'guardar' | 'probar' | null, fn: () => Promise<void>) => {
+    if (busy.value) return;
+    error.value = null;
+    works.value = false;
+    busy.value = what;
+    try {
+      await fn();
+    } catch (e) {
+      error.value = words(e);
+    } finally {
+      busy.value = null;
+    }
+  };
+  useEffect(() => void attempt(null, async () => { key.value = await api.turnKey(); }), []);
+  const close = () => {
+    editing.value = false;
+    f.value = { id: '', token: '' };
+  };
+  const save = (e: TargetedSubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void attempt('guardar', async () => {
+      key.value = await api.saveTurnKey({ id: f.value.id.trim(), token: f.value.token.trim() });
+      works.value = true;
+      close();
+    });
+  };
+  const k = key.value;
+  const has = k && k.source !== 'ninguna';
+  return (
+    <>
+      <div class="boveda-nota">
+        <Shield size={32} />
+        <p><b>Lo que guarde aquí nadie lo puede volver a ver, ni usted.</b> Queda cifrado en el servidor. Se puede probar, cambiar o borrar.</p>
+      </div>
+      <Problem text={error.value} />
+      {!k && !error.value && <p class="hallazgos-nada"><Spinner /> Abriendo la bóveda</p>}
+      {k && (
+        <section class="grupo">
+          <h2>Videollamadas en redes cerradas</h2>
+          <p class="cajon-nota">Algunas redes de oficina no dejan pasar el video directo. Con esta llave, llamada TURN, pasa por Cloudflare. Sin ella, la llamada conecta en la mayoría de las redes, pero no en todas.</p>
+          {!editing.value && (
+            <ul>
+              <li>
+                <div>
+                  <b>{has ? 'Llave guardada' : 'Todavía no hay llave'}</b>
+                  {k.source === 'boveda' && <p>Su identificador termina en <span class="cifra">{k.hint}</span>.</p>}
+                  {k.source === 'despliegue' && <p>La puso quien montó el servidor. Si escribe otra aquí, se usa la suya.</p>}
+                  {k.unreadable && <p class="problema"><Alert /> <span>La que estaba en la bóveda ya no abre, porque cambió la clave maestra del servidor. Escríbala otra vez.</span></p>}
+                  {k.savedAt && <p class="grupo-meta">La guardó {k.savedBy ?? 'alguien que ya no está'}, {when(k.savedAt)}</p>}
+                </div>
+                <div class="grupo-botones">
+                  {has && <button type="button" class="boton" aria-disabled={busy.value !== null} onClick={() => void attempt('probar', async () => { await api.testTurnKey(); works.value = true; })}>{busy.value === 'probar' ? <><Spinner /> Probando</> : 'Probar'}</button>}
+                  <button type="button" class={`boton ${has ? '' : 'boton-principal'}`} onClick={() => { editing.value = true; works.value = false; error.value = null; }}>{has ? 'Cambiar' : 'Escribir la llave'}</button>
+                  {(k.source === 'boveda' || k.unreadable) && <Remove label="Borrar" ask="¿Borrar esta llave? Las llamadas en redes cerradas pueden dejar de conectar." yes="Sí, borrarla" onYes={() => void attempt(null, async () => { key.value = await api.dropTurnKey(); })} />}
+                </div>
+              </li>
+            </ul>
+          )}
+          <div role="status">{works.value && <p class="boveda-bien"><Check /> Cloudflare la aceptó. Ya se usa en la próxima llamada.</p>}</div>
+        </section>
+      )}
+      {editing.value && (
+        <form class="cajon-forma" onSubmit={save} autocomplete="off">
+          <h2>{has ? 'Cambiar la llave' : 'Escribir la llave'}</h2>
+          <p>En el panel de Cloudflare abra <b>Realtime</b>, luego <b>TURN Server</b>, y cree uno. Ahí salen los dos datos; el segundo se muestra una sola vez.</p>
+          <Field label="Identificador" value={f.value.id} onInput={(id) => { f.value = { ...f.value, id }; }} maxLength={128} autocomplete="off" spellcheck={false} autofocus hint="En Cloudflare se llama Turn Token ID." />
+          <Field label="Llave" secret value={f.value.token} onInput={(token) => { f.value = { ...f.value, token }; }} maxLength={512} autocomplete="new-password" spellcheck={false} hint="En Cloudflare se llama API Token." />
+          <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value !== null}>{busy.value === 'guardar' ? <><Spinner /> Comprobando con Cloudflare</> : 'Comprobar y guardar'}</button><button type="button" class="boton" onClick={close}>Cancelar</button></div>
+        </form>
+      )}
     </>
   );
 }

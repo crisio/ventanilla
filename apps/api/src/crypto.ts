@@ -32,26 +32,29 @@ export async function sameSecret(a: string, b: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
-async function sealingKey(pepper: string): Promise<CryptoKey> {
+/** Cada uso tiene su propia clave: lo cifrado para uno no abre en el otro. */
+type Use = 'secreto-del-puente' | 'boveda';
+
+async function sealingKey(pepper: string, use: Use): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey('raw', utf8.encode(pepper), 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: utf8.encode('ventanilla:v1'), info: utf8.encode('secreto-del-puente') },
+    { name: 'HKDF', hash: 'SHA-256', salt: utf8.encode('ventanilla:v1'), info: utf8.encode(use) },
     base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
   );
 }
 
 /** Cifra atado a `owner`: el secreto de un tótem copiado en la fila de otro no abre. */
-export async function seal(pepper: string, owner: string, text: string): Promise<string> {
+export async function seal(pepper: string, owner: string, text: string, use: Use = 'secreto-del-puente'): Promise<string> {
   const iv = randomBytes(12);
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8.encode(owner) }, await sealingKey(pepper), utf8.encode(text));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8.encode(owner) }, await sealingKey(pepper, use), utf8.encode(text));
   return `v1.${b64url(iv)}.${b64url(new Uint8Array(data))}`;
 }
 
-export async function open(pepper: string, owner: string, sealed: string): Promise<string | null> {
+export async function open(pepper: string, owner: string, sealed: string, use: Use = 'secreto-del-puente'): Promise<string | null> {
   const [version, iv, data] = sealed.split('.');
   if (version !== 'v1' || !iv || !data) return null;
   try {
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64url(iv), additionalData: utf8.encode(owner) }, await sealingKey(pepper), fromB64url(data));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64url(iv), additionalData: utf8.encode(owner) }, await sealingKey(pepper, use), fromB64url(data));
     return new TextDecoder().decode(plain);
   } catch {
     return null;
