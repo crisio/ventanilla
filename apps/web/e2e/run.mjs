@@ -1,6 +1,7 @@
 /**
  * Recorrido completo en un navegador real, con cámara y micrófono de mentira:
  *   de día  → llega alguien, pide una persona, lo atienden por video, paga y queda reactivado;
+ *   en la fila → con la cuenta en pantalla, todos los botones se alcanzan;
  *   de noche → Lucía hace lo mismo sola.
  *
  *   npm run e2e            compila, sirve dist/ y prueba
@@ -76,6 +77,25 @@ const snap = (p, n) => (shots ? p.screenshot({ path: join(shots, `${n}.png`) }) 
 const dial = async (p, digits) => {
   for (const d of digits) await p.locator('.teclas button', { hasText: d }).first().click();
 };
+/** Un botón cortado abajo no se puede tocar: la pantalla no se desliza. Y Lucía tiene que verse con todo y barbilla. */
+const fits = async (p, what) => {
+  const was = p.viewportSize();
+  for (const [width, height] of [[768, 1366], [1080, 1920], [540, 960]]) {
+    await p.setViewportSize({ width, height });
+    const bad = await p.evaluate(async () => {
+      const counter = document.querySelector('.mostrador');
+      await Promise.all(counter.getAnimations().map((a) => a.finished));
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const top = counter.getBoundingClientRect().top;
+      const cut = [...counter.querySelectorAll('.opcion, .teclas button, .enlace')]
+        .filter((b) => { const r = b.getBoundingClientRect(); return r.top < top || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth; })
+        .map((b) => b.textContent || b.className);
+      return top < innerHeight * 0.255 ? [...cut, 'el mostrador le tapa la cara a Lucía'] : cut;
+    });
+    assert.deepEqual(bad, [], `no cabe en ${width}×${height}: ${what}`);
+  }
+  await p.setViewportSize(was);
+};
 const said = (p, re) => p.locator('.subtitulo', { hasText: re }).waitFor();
 
 async function day() {
@@ -91,9 +111,11 @@ async function day() {
   await kiosk.getByRole('button', { name: 'Encender' }).click();
   await kiosk.locator('.invitacion').click();
   await said(kiosk, /ayudar/);
+  await fits(kiosk, 'el saludo de día');
   await snap(kiosk, '01-saludo');
   await kiosk.getByRole('button', { name: 'Hablar con una persona' }).click();
   await kiosk.locator('.fila').waitFor();
+  await fits(kiosk, 'la fila');
   step('el cliente pidió una persona');
 
   await desk.bringToFront();
@@ -121,6 +143,7 @@ async function day() {
   await kiosk.bringToFront();
   await kiosk.locator('.tarjeta').waitFor();
   assert.match(await kiosk.locator('.cobro-monto').innerText(), /899\.00/);
+  await fits(kiosk, 'el cobro durante la llamada');
   await snap(kiosk, '05-cobro');
   step('el lector del tótem se encendió por L 899.00');
   assert.ok(await kiosk.locator('.yo-pausa').isVisible(), 'la cámara del cliente debe pausarse mientras paga');
@@ -145,6 +168,43 @@ async function day() {
   await ctx.close();
 }
 
+async function line() {
+  console.log('En la fila, con dos facturas en pantalla');
+  const ctx = await context('dia');
+  const desk = await open(ctx, 'asesor/', 'asesor');
+  await desk.getByRole('button', { name: 'Entrar a la consola' }).click();
+  await desk.getByRole('button', { name: /Estoy disponible/ }).click();
+  const k = await open(ctx, TOTEM, 'tótem en la fila');
+  await k.getByRole('button', { name: 'Encender' }).click();
+  await k.locator('.invitacion').click();
+  await k.getByRole('button', { name: 'Pagar mi internet' }).click();
+  await k.locator('.teclado').waitFor();
+  await fits(k, 'el teclado');
+  await dial(k, '2045');
+  await k.locator('.cuenta').waitFor();
+  await fits(k, 'la cuenta con dos facturas');
+  await k.getByRole('button', { name: 'Hablar con una persona' }).click();
+  await k.locator('.fila').waitFor();
+  await fits(k, 'la cuenta con dos facturas, en la fila');
+  await snap(k, '09-fila-cuenta');
+  step('todos los botones se alcanzan');
+  await k.getByRole('button', { name: /^Pagar L/ }).click();
+  assert.match(await k.locator('.cobro-que').innerText(), /Marta/, 'antes de poner la tarjeta se dice de quién es la factura');
+  await fits(k, 'el cobro, en la fila');
+  await k.locator('.tarjeta').click();
+  await k.locator('.aprobado').waitFor();
+  await fits(k, 'el pago aprobado, en la fila');
+  await k.getByRole('button', { name: 'Pagar otra cuenta' }).click();
+  await k.locator('.teclado').waitFor();
+  await dial(k, '4127');
+  await k.locator('.cuenta', { hasText: 'Reina' }).waitFor();
+  step('el mismo cliente pagó y siguió con otra cuenta');
+  await k.getByRole('button', { name: 'No es mi cuenta' }).click();
+  await k.locator('.teclado').waitFor();
+  step('y pudo decir que no era la suya');
+  await ctx.close();
+}
+
 async function night() {
   console.log('De noche, Lucía sola');
   const ctx = await context('noche');
@@ -159,15 +219,18 @@ async function night() {
   await k.locator('.teclado').waitFor();
   await dial(k, '1002');
   await k.locator('.cuenta').waitFor();
+  await fits(k, 'la cuenta, de noche');
   await snap(k, '13-noche-cuenta');
   step('encontró la cuenta');
   await k.getByRole('button', { name: /^Pagar L/ }).click();
   await k.getByRole('button', { name: 'Probar un rechazo' }).click();
   await k.locator('.cobro-no').waitFor();
+  await fits(k, 'el rechazo');
   step('la primera tarjeta fue rechazada');
   await k.getByRole('button', { name: 'Intentar de nuevo' }).click();
   await k.locator('.tarjeta').click();
   await k.locator('.aprobado').waitFor();
+  await fits(k, 'el pago aprobado, de noche');
   await snap(k, '14-noche-aprobado');
   step('la segunda pasó y el servicio quedó activo');
   const link = await k.locator('.aprobado-qr').getAttribute('data-enlace');
@@ -188,6 +251,7 @@ async function night() {
 let failed = false;
 try {
   if (process.env.SOLO !== 'noche') await day();
+  if (process.env.SOLO !== 'noche') await line();
   if (process.env.SOLO !== 'dia') await night();
   assert.deepEqual(problems, [], 'errores en la consola del navegador');
   console.log('\nTodo el recorrido funciona.');

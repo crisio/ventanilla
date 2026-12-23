@@ -134,17 +134,15 @@ function Counter({ k, onHeight }: { k: Kiosk; onHeight(px: number): void }) {
   if (idle) return null;
   const inCall = phase === 'llamada';
   const say = k.say.value;
+  const queued = k.position.value !== null && !inCall;
+  // El recibo ya pagado se quita mientras la conversación necesita el teclado o la cuenta, y después vuelve.
+  const view = !inCall && !k.paying.value && (say?.view.kind === 'teclado' || say?.view.kind === 'cuenta') ? say.view : null;
   return (
-    <section ref={el} class="mostrador" data-llamada={inCall} data-vista={pay ? 'cobro' : inCall ? 'llamada' : say?.view.kind}>
-      {k.position.value !== null && !inCall && <Queue k={k} />}
+    <section ref={el} class="mostrador" data-llamada={inCall} data-fila={queued} data-vista={view ? view.kind : pay ? 'cobro' : inCall ? 'llamada' : say?.view.kind}>
+      {queued && <Queue k={k} />}
       {inCall ? <CallBar k={k} /> : say && <Caption k={k} />}
-      {pay && <Payment k={k} pay={pay} />}
-      {!inCall && say && !k.paying.value && (
-        <>
-          {!pay && <ViewPanel k={k} view={say.view} />}
-          <Choices k={k} choices={say.choices} />
-        </>
-      )}
+      {view ? <ViewPanel k={k} view={view} short={queued} /> : pay && <Payment k={k} pay={pay} />}
+      {!inCall && say && !k.paying.value && <Choices k={k} choices={say.choices} />}
     </section>
   );
 }
@@ -190,13 +188,13 @@ function Ears({ k }: { k: Kiosk }) {
 
 function Queue({ k }: { k: Kiosk }) {
   const n = k.position.value ?? 1;
+  const gone = k.availability.value?.online === 0;
   return (
     <div class="fila">
       <span class="fila-pulso" aria-hidden="true"><Person size="5.4cqw" /></span>
       <p>
-        <strong>{n === 1 ? 'Usted es el siguiente' : `Hay ${n - 1} ${n === 2 ? 'persona' : 'personas'} antes que usted`}</strong>
-        <br />
-        Le estamos avisando a un asesor.
+        <strong>{gone ? 'Ya no hay asesores conectados' : n === 1 ? 'Usted es el siguiente' : `Hay ${n - 1} ${n === 2 ? 'persona' : 'personas'} antes que usted`}</strong>
+        <small>{gone ? 'Le guardamos su lugar por si vuelve alguno.' : 'Le estamos avisando a un asesor.'}</small>
       </p>
       <button class="enlace" onClick={() => k.stopWaiting()}>Ya no esperar</button>
     </div>
@@ -218,9 +216,9 @@ function Choices({ k, choices }: { k: Kiosk; choices: Choice[] }) {
   );
 }
 
-function ViewPanel({ k, view }: { k: Kiosk; view: View }) {
+function ViewPanel({ k, view, short }: { k: Kiosk; view: View; short: boolean }) {
   if (view.kind === 'teclado') return <Keypad key={view.what} k={k} what={view.what} length={view.length} />;
-  if (view.kind === 'cuenta') return <Account a={view.account} />;
+  if (view.kind === 'cuenta') return <Account k={k} a={view.account} short={short} />;
   return null;
 }
 
@@ -261,17 +259,37 @@ function Keypad({ k, what, length }: { k: Kiosk; what: 'codigo' | 'telefono'; le
   );
 }
 
-const month = (p: string) => new Intl.DateTimeFormat('es-HN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${p}-15T12:00:00Z`)).replace(' de ', ' ');
+const date = (p: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-HN', { ...o, timeZone: 'UTC' }).format(new Date(`${p}-15T12:00:00Z`)).replace(' de ', ' ');
+const month = (p: string) => date(p, { month: 'long', year: 'numeric' });
 
-function Account({ a }: { a: PublicAccount }) {
+/** Varias facturas en un renglón: "septiembre a diciembre". Si falta un mes en medio, solo cuántas son. */
+function months(periods: string[]): string {
+  const p = [...periods].sort();
+  const first = p[0]!;
+  const last = p.at(-1)!;
+  const n = (x: string) => Number(x.slice(0, 4)) * 12 + Number(x.slice(5));
+  if (n(last) - n(first) !== p.length - 1) return `${p.length} facturas`;
+  const same = first.slice(0, 4) === last.slice(0, 4);
+  const name = (x: string) => date(x, same ? { month: 'long' } : { month: 'short', year: 'numeric' });
+  return `${name(first)} ${p.length === 2 ? 'y' : 'a'} ${name(last)}`;
+}
+
+/** `short`: en la fila hay menos lugar. Los botones siempre tienen que caber enteros. */
+function Account({ k, a, short }: { k: Kiosk; a: PublicAccount; short: boolean }) {
   const on = a.status === 'activo';
+  const rows = a.pending.length > (short ? 1 : 2)
+    ? [{ id: 'todas', name: months(a.pending.map((i) => i.period)), cents: a.pendingCents }]
+    : a.pending.map((i) => ({ id: i.id, name: month(i.period), cents: i.amountCents }));
   return (
     <div class="cuenta" data-activo={on}>
       <p class="cuenta-estado">{on ? <Wifi size="6cqw" /> : <WifiOff size="6cqw" />}{on ? 'Internet activo' : 'Internet suspendido'}</p>
-      <p class="cuenta-quien">{a.displayName} · {a.plan}</p>
-      {a.pending.length > 0 && (
+      <div class="cuenta-quien">
+        <p>{a.displayName} · {a.plan}</p>
+        <button class="enlace" onClick={() => k.choose('otra_cuenta')}>No es mi cuenta</button>
+      </div>
+      {rows.length > 0 && (
         <ul>
-          {a.pending.map((i) => <li key={i.id}><span>{month(i.period)}</span><span class="cifra">{formatMoney(i.amountCents)}</span></li>)}
+          {rows.map((r) => <li key={r.id}><span>{r.name}</span><span class="cifra">{formatMoney(r.cents)}</span></li>)}
         </ul>
       )}
     </div>
@@ -358,11 +376,11 @@ function Pinpad({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
   return (
     <div class="cobro" data-paso={busy ? 'banco' : tapped ? 'tarjeta' : 'espera'}>
       <div class="cobro-datos">
-        <p class="cobro-que">{k.paymentFor.value}</p>
+        <p class="cobro-que">{k.paymentFor.value}{pay.customerName && <> de <strong>{pay.customerName}</strong></>}</p>
         <p class="cobro-monto cifra">{formatMoney(pay.amountCents)}</p>
         <p class="cobro-paso">{busy ? 'Hablando con el banco. No retire su tarjeta.' : 'Acerque, inserte o deslice su tarjeta en el lector.'}</p>
         {k.phase.value === 'llamada' && <p class="cobro-privado"><Shield size="5cqw" />El asesor no ve su tarjeta ni su clave.</p>}
-        {!busy && !tapped && <button class="enlace" onClick={() => k.cancelPayment()}>No pagar ahora <span class="cifra">({left} s)</span></button>}
+        {!busy && !tapped && <button class="opcion" onClick={() => k.cancelPayment()}>No pagar ahora{left <= 30 && <small class="cifra">{left} s</small>}</button>}
       </div>
       <div class="lector">
         <div class="lector-pantalla">
@@ -397,7 +415,7 @@ function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
       <div>
         <p class="aprobado-titulo"><span class="aprobado-sello"><Check size="7cqw" /></span>Pago aprobado</p>
         <p class="aprobado-monto cifra">{formatMoney(pay.amountCents)}</p>
-        {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.4cqw" />Su internet ya está activo</p>}
+        {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.4cqw" />Internet activo</p>}
         <p class="aprobado-detalle">{[[pay.brand, pay.last4 && `•••• ${pay.last4}`].filter(Boolean).join(' '), pay.authCode && `Autorización ${pay.authCode}`, pay.simulated && 'Pago simulado'].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</p>
       </div>
       {qr && (

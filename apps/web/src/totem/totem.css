@@ -246,12 +246,16 @@ body {
   transition-delay: 620ms;
 }
 
-/* ───── mostrador ───── */
+/*
+ * ───── mostrador ─────
+ * Más alto que esto le tapa la barbilla a Lucía. Lo que va adentro tiene que caber:
+ * un botón cortado aquí no se puede alcanzar, porque la pantalla no se desliza.
+ */
 .mostrador {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  max-height: 68cqh;
+  max-height: 74cqh;
   padding: 5cqw 6cqw max(5.5cqw, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -349,18 +353,33 @@ body {
   padding-top: 3.4cqw;
 }
 [data-vista='teclado'] .subtitulo,
-[data-vista='cuenta'] .subtitulo {
+[data-vista='cuenta'] .subtitulo,
+[data-vista='cobro'] .subtitulo {
   font-size: 4.7cqw;
 }
 [data-vista='teclado'] .opcion,
 [data-vista='cobro'] .opcion {
   min-height: 11.5cqw;
 }
+.mostrador[data-vista='cuenta'] {
+  gap: 3.4cqw;
+}
+/* En la fila se comparte el lugar con el turno: todo un poco más junto. */
+.mostrador[data-fila='true'] {
+  gap: 3cqw;
+}
+[data-fila='true'][data-vista='cuenta'] .subtitulo {
+  font-size: 4.3cqw;
+}
+[data-fila='true'][data-vista='cuenta'] .opcion:not(.primary) {
+  min-height: 12cqw;
+}
 
 .opciones {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 2.6cqw;
+  flex: none;
 }
 .opcion {
   min-height: 14.5cqw;
@@ -395,6 +414,11 @@ body {
 }
 .opcion.person {
   background: var(--ocre);
+}
+.opcion small {
+  font-size: 3.6cqw;
+  font-weight: 560;
+  color: var(--tinta-2);
 }
 [data-impar='true'] .opcion:last-child {
   grid-column: 1/-1;
@@ -497,7 +521,19 @@ body {
   color: var(--verde);
 }
 .cuenta-quien {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3cqw;
   font-size: 3.7cqw;
+  line-height: 1.2;
+}
+/* Se toca en una zona más grande que la letra. */
+.cuenta-quien .enlace {
+  flex: none;
+  margin-block: -3cqw;
+  padding: 3cqw 0;
+  font-size: inherit;
 }
 .cuenta ul {
   margin-top: 1.4cqw;
@@ -507,8 +543,12 @@ body {
 .cuenta li {
   display: flex;
   justify-content: space-between;
+  gap: 3cqw;
   font-size: 4.5cqw;
   font-weight: 640;
+}
+.cuenta .cifra {
+  white-space: nowrap;
 }
 .cuenta li span:first-child::first-letter {
   text-transform: uppercase;
@@ -530,6 +570,30 @@ body {
 }
 .fila p {
   flex: 1;
+}
+.fila small {
+  display: block;
+  font-size: inherit;
+}
+/* Con algo más en pantalla, del turno basta lo principal. */
+[data-vista='cuenta'] .fila,
+[data-vista='cobro'] .fila,
+[data-vista='teclado'] .fila {
+  padding-block: 2cqw;
+}
+[data-vista='teclado'] .fila {
+  margin-top: -3.4cqw;
+}
+[data-vista='cuenta'] .fila small,
+[data-vista='cobro'] .fila small,
+[data-vista='teclado'] .fila small {
+  display: none;
+}
+[data-vista='cuenta'] .fila-pulso,
+[data-vista='cobro'] .fila-pulso,
+[data-vista='teclado'] .fila-pulso {
+  width: 8.4cqw;
+  height: 8.4cqw;
 }
 .fila-pulso {
   width: 10.5cqw;
@@ -680,8 +744,8 @@ body {
   white-space: nowrap;
 }
 .cobro-paso {
-  margin-top: 2.4cqw;
-  font-size: 5cqw;
+  margin-top: 2cqw;
+  font-size: 4.6cqw;
   font-weight: 620;
   line-height: 1.2;
 }
@@ -698,8 +762,13 @@ body {
 .cobro-privado svg {
   flex: none;
 }
-.cobro .enlace {
-  font-size: 3.8cqw;
+/* La tarjeta de la demostración se asoma un poco hacia este lado. */
+.cobro-datos .opcion {
+  justify-self: stretch;
+  margin: 3cqw 3cqw 0 0;
+  padding-inline: 2cqw;
+  font-size: 4.2cqw;
+  white-space: nowrap;
 }
 .lector {
   position: relative;

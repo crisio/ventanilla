@@ -7,6 +7,8 @@ describe('códigos dictados', () => {
     ['es el uno, cero, cero, dos', '1002'],
     ['mil dos', '1002'],
     ['diez cero dos', '1002'],
+    ['mil cero dos', '1002'],
+    ['dos mil cero cuarenta y cinco', '2045'],
     ['1002', '1002'],
     ['mi código es 10 02', '1002'],
     ['uno doble cero dos', '1002'],
@@ -62,7 +64,7 @@ describe('intenciones', () => {
     ['no le entendí', 'ofrecer_pago', 'repetir'],
     ['buenas tardes', 'inicio', 'saludo'],
     ['¿qué planes tienen?', 'inicio', 'pregunta'],
-    ['no me sé el código', 'pedir_codigo', 'no'],
+    ['no me sé el código', 'pedir_codigo', 'ayuda'],
   ])('"%s" en %s → %s', (said, step, want) => {
     expect(understand(said, step).intent).toBe(want);
   });
