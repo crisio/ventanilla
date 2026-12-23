@@ -93,4 +93,30 @@ describe('bóveda', () => {
     expect(await iceServers(env)).toEqual(STUN_ONLY);
     expect(await audits()).toContain('boveda.borrar');
   });
+
+  it('con D1 caída o lenta la llamada sale a tiempo, y con la llave del despliegue si la hay', async () => {
+    cloudflare();
+    const deployed = { ...env, TURN_KEY_ID: 'desplegada', TURN_KEY_API_TOKEN: 'ficha-del-despliegue' };
+    const withDb = (first: () => Promise<never>): Env => ({ ...deployed, DB: { prepare: () => ({ bind: () => ({ first }) }) } as unknown as D1Database });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await iceServers(withDb(() => Promise.reject(new Error('D1_ERROR'))))).toEqual([RELAY]);
+    const from = Date.now();
+    expect(await iceServers(withDb(() => new Promise(() => {})))).toEqual([RELAY]);
+    // El asesor deja de esperar a los 6 s.
+    expect(Date.now() - from).toBeLessThan(3_000);
+  });
+
+  it('si la bitácora no se puede escribir, la llave no se borra', async () => {
+    cloudflare();
+    await save();
+    await env.DB.prepare("CREATE TRIGGER sin_bitacora BEFORE INSERT ON audit WHEN NEW.action = 'boveda.borrar' BEGIN SELECT RAISE(ABORT, 'llena'); END").run();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await call('/api/boveda/turn', { token: boss.token, method: 'DELETE' })).status).toBe(500);
+      expect((await call('/api/boveda', { token: boss.token })).data.turn.source).toBe('boveda');
+    } finally {
+      await env.DB.prepare('DROP TRIGGER sin_bitacora').run();
+    }
+    expect((await call('/api/boveda/turn', { token: boss.token, method: 'DELETE' })).data.turn.source).toBe('ninguna');
+  });
 });

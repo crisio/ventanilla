@@ -1839,3 +1839,8 @@ h1 {
     width: calc(100vw - 32px);
   }
 }
+
+/* Las llaves de la bóveda: tapadas, sin que el navegador ofrezca guardarlas como contraseña. */
+.tapado {
+  -webkit-text-security: disc;
+}

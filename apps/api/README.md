@@ -95,6 +95,10 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `GET /api/asesores` | supervisor | `{asesores: [{id, user, name, title, role, createdAt}]}` |
 | `POST /api/asesores` `{user, name, title, role, key}` | supervisor | 201 `{operator}` |
 | `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión |
+| `GET /api/boveda` | supervisor | `{turn: {source, hint?, savedAt?, savedBy?, unreadable?}}`; nunca la llave |
+| `POST /api/boveda/turn` `{id, token}` | supervisor | lo mismo, si Cloudflare la acepta; si no, 400 `llave_rechazada` o 503 `sin_respuesta` y queda la anterior |
+| `POST /api/boveda/turn/probar` | supervisor | `{ok}`, o los mismos errores; 404 si no hay llave |
+| `DELETE /api/boveda/turn` | supervisor | `{turn}`; 404 si ya no estaba |
 | `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros, total}`: hasta 200 de cada uno, los más viejos primero; `total` dice cuántos hay |
 | `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
 | `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos |

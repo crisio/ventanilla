@@ -30,6 +30,8 @@ export const LIFE = {
   sttFallbackMs: 3_000,
   ttsMs: 8_000,
   turnMs: 3_000,
+  /** Lo que una llamada espera a la bóveda: con D1 lenta sale con la del despliegue o con STUN. */
+  vaultMs: 2_000,
   /** Días que se guardan las visitas y los pendientes ya resueltos. */
   visitDays: 365,
   /** La bitácora dura más: es con lo que se aclara un reclamo. */

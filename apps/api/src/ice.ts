@@ -1,6 +1,6 @@
 import type { IceServer } from '@ventanilla/core';
 import { LIFE } from './config.ts';
-import { ApiError, bad, notFound, type Fields } from './http.ts';
+import { ApiError, bad, notFound, within, type Fields } from './http.ts';
 import { dropVault, readVault, saveVault, type VaultNote } from './vault.ts';
 
 /** Sin TURN la llamada funciona en casi todas las redes; con él, también detrás de las más cerradas. */
@@ -16,6 +16,9 @@ export interface TurnStatus extends Partial<VaultNote> {
   unreadable?: true;
 }
 
+const deployed = (env: Env): TurnKey | null =>
+  env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN ? { id: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN } : null;
+
 /** La de la bóveda manda. La del despliegue sirve mientras no haya otra, o si la bóveda no abre. */
 async function findKey(env: Env): Promise<{ key: TurnKey | null; status: TurnStatus }> {
   const saved = await readVault<TurnKey>(env, TURN);
@@ -23,7 +26,7 @@ async function findKey(env: Env): Promise<{ key: TurnKey | null; status: TurnSta
     const { value, ...note } = saved;
     return { key: value, status: { source: 'boveda', ...note } };
   }
-  const key = env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN ? { id: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN } : null;
+  const key = deployed(env);
   return { key, status: { source: key ? 'despliegue' : 'ninguna', ...(saved ? { unreadable: true } : {}) } };
 }
 export const turnStatus = async (env: Env): Promise<TurnStatus> => (await findKey(env)).status;
@@ -39,7 +42,7 @@ const ask = (k: TurnKey, ttl: number): Promise<Response> =>
 /** Credenciales nuevas para cada llamada. Si algo falla, la llamada sale igual con STUN. */
 export async function iceServers(env: Env): Promise<IceServer[]> {
   try {
-    const { key } = await findKey(env);
+    const key = await within(findKey(env), LIFE.vaultMs).then((f) => f.key, () => deployed(env));
     if (!key) return STUN_ONLY;
     const r = await ask(key, LIFE.turnSeconds);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);

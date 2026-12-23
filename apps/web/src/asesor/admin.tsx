@@ -359,12 +359,12 @@ function Vault({ s }: { s: Session }) {
   const key = useSignal<VaultKey | null>(null);
   const error = useSignal<string | null>(null);
   /** Lo que se está esperando de Cloudflare, o cómo salió la prueba. */
-  const busy = useSignal<'guardar' | 'probar' | null>(null);
+  const busy = useSignal<'guardar' | 'probar' | 'borrar' | null>(null);
   const works = useSignal(false);
   const editing = useSignal(false);
   const f = useSignal({ id: '', token: '' });
   const api = admin(s.token);
-  const attempt = async (what: 'guardar' | 'probar' | null, fn: () => Promise<void>) => {
+  const attempt = async (what: 'guardar' | 'probar' | 'borrar' | null, fn: () => Promise<void>) => {
     if (busy.value) return;
     error.value = null;
     works.value = false;
@@ -373,12 +373,19 @@ function Vault({ s }: { s: Session }) {
       await fn();
     } catch (e) {
       error.value = words(e);
+      // 404: otra persona la borró. La pantalla no puede seguir diciendo que hay una.
+      if (e instanceof ApiError && e.status === 404) key.value = await api.turnKey().catch(() => key.value);
     } finally {
       busy.value = null;
     }
   };
   useEffect(() => void attempt(null, async () => { key.value = await api.turnKey(); }), []);
   const close = () => {
+    // Ya salió para el servidor: decir que se canceló sería mentira.
+    if (busy.value === 'guardar') return;
+    clear();
+  };
+  const clear = () => {
     editing.value = false;
     f.value = { id: '', token: '' };
   };
@@ -387,7 +394,7 @@ function Vault({ s }: { s: Session }) {
     void attempt('guardar', async () => {
       key.value = await api.saveTurnKey({ id: f.value.id.trim(), token: f.value.token.trim() });
       works.value = true;
-      close();
+      clear();
     });
   };
   const k = key.value;
@@ -398,7 +405,7 @@ function Vault({ s }: { s: Session }) {
         <Shield size={32} />
         <p><b>Lo que guarde aquí nadie lo puede volver a ver, ni usted.</b> Queda cifrado en el servidor. Se puede probar, cambiar o borrar.</p>
       </div>
-      <Problem text={error.value} />
+      {!editing.value && <Problem text={error.value} />}
       {!k && !error.value && <p class="hallazgos-nada"><Spinner /> Abriendo la bóveda</p>}
       {k && (
         <section class="grupo">
@@ -417,7 +424,7 @@ function Vault({ s }: { s: Session }) {
                 <div class="grupo-botones">
                   {has && <button type="button" class="boton" aria-disabled={busy.value !== null} onClick={() => void attempt('probar', async () => { await api.testTurnKey(); works.value = true; })}>{busy.value === 'probar' ? <><Spinner /> Probando</> : 'Probar'}</button>}
                   <button type="button" class={`boton ${has ? '' : 'boton-principal'}`} onClick={() => { editing.value = true; works.value = false; error.value = null; }}>{has ? 'Cambiar' : 'Escribir la llave'}</button>
-                  {(k.source === 'boveda' || k.unreadable) && <Remove label="Borrar" ask="¿Borrar esta llave? Las llamadas en redes cerradas pueden dejar de conectar." yes="Sí, borrarla" onYes={() => void attempt(null, async () => { key.value = await api.dropTurnKey(); })} />}
+                  {busy.value === 'borrar' ? <p class="grupo-meta" role="status"><Spinner /> Borrando</p> : (k.source === 'boveda' || k.unreadable) && !busy.value && <Remove label="Borrar" ask="¿Borrar esta llave? Las llamadas en redes cerradas pueden dejar de conectar." yes="Sí, borrarla" onYes={() => void attempt('borrar', async () => { key.value = await api.dropTurnKey(); })} />}
                 </div>
               </li>
             </ul>
@@ -430,8 +437,9 @@ function Vault({ s }: { s: Session }) {
           <h2>{has ? 'Cambiar la llave' : 'Escribir la llave'}</h2>
           <p>En el panel de Cloudflare abra <b>Realtime</b>, luego <b>TURN Server</b>, y cree uno. Ahí salen los dos datos; el segundo se muestra una sola vez.</p>
           <Field label="Identificador" value={f.value.id} onInput={(id) => { f.value = { ...f.value, id }; }} maxLength={128} autocomplete="off" spellcheck={false} autofocus hint="En Cloudflare se llama Turn Token ID." />
-          <Field label="Llave" secret value={f.value.token} onInput={(token) => { f.value = { ...f.value, token }; }} maxLength={512} autocomplete="new-password" spellcheck={false} hint="En Cloudflare se llama API Token." />
-          <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value !== null}>{busy.value === 'guardar' ? <><Spinner /> Comprobando con Cloudflare</> : 'Comprobar y guardar'}</button><button type="button" class="boton" onClick={close}>Cancelar</button></div>
+          <Field label="Llave" masked value={f.value.token} onInput={(token) => { f.value = { ...f.value, token }; }} maxLength={512} autocomplete="off" spellcheck={false} hint="En Cloudflare se llama API Token." />
+          <Problem text={error.value} />
+          <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value !== null}>{busy.value === 'guardar' ? <><Spinner /> Comprobando con Cloudflare</> : 'Comprobar y guardar'}</button><button type="button" class="boton" aria-disabled={busy.value === 'guardar'} onClick={close}>Cancelar</button></div>
         </form>
       )}
     </>

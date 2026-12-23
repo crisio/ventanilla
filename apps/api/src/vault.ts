@@ -32,9 +32,11 @@ export async function saveVault(env: Env, by: string, name: string, value: objec
   ]);
 }
 
+/** Las dos en un solo lote: nada se borra sin que quede quién lo hizo. */
 export async function dropVault(env: Env, by: string, name: string): Promise<boolean> {
-  const r = await env.DB.prepare('DELETE FROM vault WHERE name = ?1').bind(name).run();
-  if (r.meta.changes !== 1) return false;
-  await auditStatement(env.DB, { at: Date.now(), actor: by, action: 'boveda.borrar', subject: name }).run();
-  return true;
+  const [, gone] = await env.DB.batch([
+    env.DB.prepare("INSERT INTO audit (at, actor, action, subject) SELECT ?1, ?2, 'boveda.borrar', name FROM vault WHERE name = ?3").bind(Date.now(), by, name),
+    env.DB.prepare('DELETE FROM vault WHERE name = ?1').bind(name),
+  ]);
+  return gone!.meta.changes === 1;
 }

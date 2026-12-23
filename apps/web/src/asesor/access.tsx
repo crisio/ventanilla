@@ -54,14 +54,16 @@ interface FieldProps extends Pick<InputHTMLAttributes<HTMLInputElement>, 'autoco
   onInput(v: string): void;
   hint?: ComponentChildren;
   secret?: boolean;
+  /** Tapado como una contraseña, pero sin serlo: así el navegador no ofrece guardarlo. */
+  masked?: boolean;
 }
-export function Field({ label, value, onInput, hint, secret = false, ...rest }: FieldProps) {
+export function Field({ label, value, onInput, hint, secret = false, masked = false, ...rest }: FieldProps) {
   const id = useId();
   const input = { id, value, required: true, onInput: (e: TargetedInputEvent<HTMLInputElement>) => onInput(e.currentTarget.value), 'aria-describedby': hint ? `${id}-h` : undefined, ...rest };
   return (
     <div class="campo">
       <label for={id}>{label}</label>
-      {secret ? <input type="password" {...input} /> : <input type="text" {...input} />}
+      {secret ? <input type="password" {...input} /> : <input type="text" class={masked ? 'tapado' : undefined} {...input} />}
       {hint && <p class="campo-nota" id={`${id}-h`}>{hint}</p>}
     </div>
   );
