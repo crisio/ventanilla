@@ -1,0 +1,11 @@
+# Copie este archivo como .dev.vars (nunca se sube al repositorio) y cambie los valores.
+# Para generar uno: openssl rand -hex 32
+
+# Protege claves, códigos y secretos guardados. Si cambia, todos tienen que volver a crear su clave.
+AUTH_PEPPER=cambie-esto
+# Se usa una sola vez, para crear al primer supervisor.
+SETUP_TOKEN=cambie-esto-tambien
+
+# Opcionales: videollamadas en redes cerradas (Cloudflare > Realtime > TURN).
+# TURN_KEY_ID=
+# TURN_KEY_API_TOKEN=

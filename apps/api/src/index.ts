@@ -1,0 +1,245 @@
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { cleanUp, createKiosk, listKiosks, listOperators, pending, receipt, recodeKiosk, removeKiosk, resolvePending, rotateBridge } from './admin.ts';
+import { createOperator, hubOf, identify, install, isInstalled, login, logout, pair, readOperator, removeOperator, type Caller } from './auth.ts';
+import { allowedOrigins, companyOf, isSimulated, SIZE } from './config.ts';
+import type { Who } from './hub-do.ts';
+import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, readJson, throttle, unauthorized } from './http.ts';
+import { hasTurn } from './ice.ts';
+import { listen, speak } from './voice.ts';
+
+export { HubDO } from './hub-do.ts';
+
+type Operator = Extract<Caller, { kind: 'asesor' }>;
+type Kiosk = Extract<Caller, { kind: 'totem' }>;
+type App = { Bindings: Env };
+type Ctx = Context<App>;
+
+const app = new Hono<App>();
+
+/* ───────── puerta de entrada ───────── */
+
+/**
+ * El WebSocket va antes que todo lo demás porque su respuesta no admite encabezados
+ * nuevos. CORS no lo protege: el origen se revisa aquí, a mano.
+ */
+app.get('/api/ws', async (c) => {
+  const origin = c.req.header('origin')?.toLowerCase();
+  if (!origin || !allowedOrigins(c.env).includes(origin)) throw new ApiError(403, 'origen_no_permitido', 'Esta página no puede conectarse al sistema.');
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') throw new ApiError(426, 'solo_websocket', 'Esta dirección es solo para conexiones WebSocket.');
+  await throttle(c.env.RL_TOKEN, `ws:${clientIp(c.req.raw)}`);
+  return hubOf(c.env).fetch(c.req.raw);
+});
+
+const SAFE: Record<string, string> = {
+  'cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=31536000',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  vary: 'Origin',
+};
+
+app.use('*', async (c, next) => {
+  const origin = c.req.header('origin');
+  const allowed = !!origin && allowedOrigins(c.env).includes(origin.toLowerCase());
+  // Sin Origin no es un navegador en otra página (curl, una prueba): decide la ficha.
+  if (origin && !allowed) c.res = errorResponse(new ApiError(403, 'origen_no_permitido', 'Esta página no puede usar el sistema.'));
+  else if (c.req.method === 'OPTIONS') c.res = new Response(null, { status: 204 });
+  else await next();
+
+  for (const [k, v] of Object.entries(SAFE)) c.res.headers.set(k, v);
+  if (!allowed) return;
+  c.res.headers.set('access-control-allow-origin', origin);
+  c.res.headers.set('access-control-expose-headers', 'retry-after');
+  if (c.req.method === 'OPTIONS') {
+    c.res.headers.set('access-control-allow-methods', 'GET, POST, DELETE');
+    c.res.headers.set('access-control-allow-headers', 'authorization, content-type');
+    c.res.headers.set('access-control-max-age', '7200');
+  }
+});
+
+const upTo = (maxSize: number, message: string): MiddlewareHandler => bodyLimit({ maxSize, onError: () => { throw new ApiError(413, 'muy_grande', message); } });
+const audioLimit = upTo(SIZE.audio, 'El audio es muy largo. Hable en frases más cortas.');
+const jsonLimit = upTo(SIZE.json, 'La solicitud es muy grande.');
+app.use('/api/*', (c, next) => (c.req.path === '/api/voz/escuchar' ? audioLimit : jsonLimit)(c, next));
+
+app.onError((e) => errorResponse(e));
+app.notFound(() => errorResponse(notFound('Esa dirección no existe.')));
+
+async function caller(c: Ctx): Promise<Caller> {
+  const who = await identify(c.env, c.req.raw);
+  if (!who) throw unauthorized();
+  return who;
+}
+async function operator(c: Ctx): Promise<Operator> {
+  const who = await caller(c);
+  if (who.kind !== 'asesor') throw forbidden();
+  return who;
+}
+async function supervisor(c: Ctx): Promise<Operator> {
+  const who = await operator(c);
+  if (who.role !== 'supervisor') throw forbidden('Solo un supervisor puede hacer esto.');
+  return who;
+}
+async function kiosk(c: Ctx): Promise<Kiosk> {
+  const who = await caller(c);
+  if (who.kind !== 'totem') throw forbidden('Esto solo lo usa un tótem.');
+  return who;
+}
+const param = (c: Ctx, name: string): string => {
+  const v = c.req.param(name) ?? '';
+  if (!/^[\w-]{1,64}$/.test(v)) throw notFound('No encontramos lo que busca.');
+  return v;
+};
+
+/* ───────── estado, instalación y sesión ───────── */
+
+app.get('/api/estado', async (c) => {
+  const { company, problems } = companyOf(c.env);
+  const base = {
+    ok: !!c.env.AUTH_PEPPER, installed: await isInstalled(c.env),
+    company: { name: company.name, assistantName: company.assistantName }, simulated: isSimulated(c.env),
+  };
+  const who = c.req.header('authorization') ? await identify(c.env, c.req.raw) : null;
+  if (who?.kind !== 'asesor' || who.role !== 'supervisor') return c.json(base);
+
+  const avisos = [...problems];
+  if (!hasTurn(c.env)) avisos.push('Sin TURN: en redes muy cerradas la videollamada puede no conectar. Configure TURN_KEY_ID y TURN_KEY_API_TOKEN.');
+  if (!c.env.AI) avisos.push('Sin Workers AI: la asistente solo entiende frases comunes y usa la voz del navegador.');
+  if (!isSimulated(c.env)) {
+    for (const k of await listKiosks(c.env)) if (!k.bridge) avisos.push(`${k.name} todavía no tiene secreto de puente: sus cobros no se van a aprobar.`);
+  }
+  return c.json({ ...base, diagnostico: { turn: hasTurn(c.env) ? 'cloudflare' : 'solo_stun', pagos: isSimulated(c.env) ? 'simulado' : 'puente', ia: !!c.env.AI, avisos } });
+});
+
+const limitDoor = (c: Ctx, door: string): Promise<void> => throttle(c.env.RL_ACCESO, `${door}:${clientIp(c.req.raw)}`);
+
+app.post('/api/instalacion', async (c) => {
+  await limitDoor(c, 'instalar');
+  return c.json(await install(c.env, await readJson(c.req.raw)));
+});
+app.post('/api/sesion', async (c) => {
+  await limitDoor(c, 'entrar');
+  return c.json(await login(c.env, c.req.raw, await readJson(c.req.raw)));
+});
+app.get('/api/sesion', async (c) => {
+  const who = await operator(c);
+  return c.json({ operator: who.operator, role: who.role, expiresAt: who.expiresAt });
+});
+app.delete('/api/sesion', async (c) => {
+  await logout(c.env, await operator(c));
+  return c.json({ ok: true });
+});
+
+/* ───────── tótems ───────── */
+
+app.post('/api/totems/vincular', async (c) => {
+  await limitDoor(c, 'vincular');
+  return c.json(await pair(c.env, await readJson(c.req.raw)));
+});
+app.get('/api/totems', async (c) => {
+  await supervisor(c);
+  return c.json({ totems: await listKiosks(c.env) });
+});
+app.post('/api/totems', async (c) => {
+  const who = await supervisor(c);
+  const f = await readJson(c.req.raw);
+  return c.json(await createKiosk(c.env, who.operator.id, line(f.name, 'el nombre del tótem', 60), line(f.place, 'el lugar', 80)), 201);
+});
+app.post('/api/totems/:id/codigo', async (c) => {
+  const who = await supervisor(c);
+  return c.json(await recodeKiosk(c.env, who.operator.id, param(c, 'id')));
+});
+app.post('/api/totems/:id/puente', async (c) => {
+  const who = await supervisor(c);
+  return c.json({ secret: await rotateBridge(c.env, who.operator.id, param(c, 'id')) });
+});
+app.delete('/api/totems/:id', async (c) => {
+  const who = await supervisor(c);
+  await removeKiosk(c.env, who.operator.id, param(c, 'id'));
+  return c.json({ ok: true });
+});
+
+/* ───────── asesores ───────── */
+
+app.get('/api/asesores', async (c) => {
+  await supervisor(c);
+  return c.json({ asesores: await listOperators(c.env) });
+});
+app.post('/api/asesores', async (c) => {
+  const who = await supervisor(c);
+  const f = await readJson(c.req.raw);
+  if (f.role !== 'asesor' && f.role !== 'supervisor') throw bad('Escoja si la persona es asesor o supervisor.');
+  return c.json({ operator: await createOperator(c.env, who.operator.id, readOperator(f), f.role) }, 201);
+});
+app.delete('/api/asesores/:id', async (c) => {
+  const who = await supervisor(c);
+  const id = param(c, 'id');
+  // Así siempre queda al menos un supervisor: el que está dando la baja.
+  if (id === who.operator.id) throw new ApiError(409, 'es_usted', 'No puede darse de baja a sí mismo. Pídaselo a otro supervisor.');
+  if (!(await removeOperator(c.env, who.operator.id, id))) throw notFound('Esa persona ya no está en la lista.');
+  return c.json({ ok: true });
+});
+
+/* ───────── pendientes ───────── */
+
+app.get('/api/pendientes', async (c) => {
+  await operator(c);
+  return c.json(await pending(c.env));
+});
+app.post('/api/pendientes/:kind/:id/resolver', async (c) => {
+  const kind = c.req.param('kind');
+  const who = await operator(c);
+  let charged = false;
+  if (kind === 'cobros') {
+    // Suponer la respuesta podría cobrar dos veces o regalar un mes: tiene que venir dicha.
+    const f = await readJson(c.req.raw);
+    if (typeof f.charged !== 'boolean') throw bad('Diga si el banco cobró o no.');
+    charged = f.charged;
+    // Dar por pagada una factura sin aprobación del lector es cosa de un supervisor.
+    if (charged) await supervisor(c);
+  }
+  await resolvePending(c.env, who.operator.id, kind, param(c, 'id'), charged);
+  return c.json({ ok: true });
+});
+
+/* ───────── conexión en vivo ───────── */
+
+app.post('/api/ticket', async (c) => {
+  const who = await caller(c);
+  const id: Who = who.kind === 'totem' ? { role: 'totem', info: who.kiosk } : { role: 'asesor', info: who.operator, sid: who.sid, expiresAt: who.expiresAt };
+  await throttle(c.env.RL_TOKEN, `boleto:${id.role}:${id.info.id}`);
+  const ticket = await hubOf(c.env).issueTicket(id);
+  if (!ticket) throw unauthorized();
+  return c.json({ ticket });
+});
+
+/* ───────── voz ───────── */
+
+app.post('/api/voz/decir', async (c) => {
+  const who = await kiosk(c);
+  await throttle(c.env.RL_VOZ, `decir:${who.kiosk.id}`);
+  const { text, personal } = await readJson(c.req.raw);
+  return speak(c.env, c.executionCtx, who.kiosk.id, text, personal === true);
+});
+app.post('/api/voz/escuchar', async (c) => {
+  const who = await kiosk(c);
+  await throttle(c.env.RL_VOZ, `escuchar:${who.kiosk.id}`);
+  return c.json({ text: await listen(c.env, who.kiosk.id, c.req.raw) });
+});
+
+/* ───────── recibos ───────── */
+
+app.get('/api/recibos/:paymentId', async (c) => {
+  await throttle(c.env.RL_TOKEN, `recibo:${clientIp(c.req.raw)}`);
+  return c.json(await receipt(c.env, c.req.param('paymentId'), c.req.query('k') ?? ''));
+});
+
+export default {
+  fetch: app.fetch,
+  async scheduled(_event, env) {
+    await cleanUp(env);
+  },
+} satisfies ExportedHandler<Env>;

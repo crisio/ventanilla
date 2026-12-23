@@ -1,0 +1,193 @@
+# Ventanilla
+
+Tótem de atención remota para las oficinas de un proveedor de internet. Alguien llega, **Lucía**, una asistente virtual en 3D, lo saluda. Si pide una persona, un asesor aparece de tamaño natural en videollamada, encuentra su cuenta y enciende el lector de tarjetas de **ese** tótem por el monto exacto. Al aprobarse el pago, el servicio se reactiva solo. Cuando la oficina está cerrada, Lucía hace todo el recorrido.
+
+## Verlo en un minuto
+
+Con Node 22.19 o más nuevo:
+
+```bash
+npm install
+npm run dev
+```
+
+Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su navegador, sin servidor ni cuentas. Permita la cámara y el micrófono. Pruebe con el código **1002**: don Ramón, suspendido por una factura de L 899.
+
+También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador.
+
+## Qué es real y qué es simulado
+
+| Funciona | Simulado o pendiente |
+|---|---|
+| Videollamada directa y cifrada, fila de espera, traspaso de Lucía a la persona | **El cobro.** El lector es simulado: ninguna tarjeta, ningún dinero. |
+| Lucía: detecta que hay alguien, escucha, contesta, busca la cuenta, cobra, reporta fallas, toma teléfonos | **La reactivación.** Cambia el estado en la base de Ventanilla; todavía no avisa a los equipos de la red. |
+| Reglas de cobro, firma de resultados, aprobaciones tardías y puente del pinpad, con pruebas | **El protocolo de la terminal.** Lo entrega el banco con el contrato. |
+| Usuarios, tótems, pendientes, bitácora y recibos con QR | **Los clientes.** Todos los de la demostración son inventados. |
+
+Lo que falta, en orden: [docs/siguiente.md](docs/siguiente.md).
+
+## Mapa
+
+```
+packages/core          Las reglas: fila, cobros, Lucía, mensajes. Sin red ni navegador.
+apps/api               Cloudflare Worker: permisos, base de datos, voz. El hub corre aquí.
+apps/web               /  portada    /totem/    /asesor/    /demo/    /recibo/
+tools/pinpad-bridge    Programa del equipo del tótem que maneja la terminal de tarjetas.
+```
+
+| Documento | |
+|---|---|
+| [arquitectura.md](docs/arquitectura.md) | Piezas, recorrido completo y por qué está hecho así |
+| [apps/api](apps/api/README.md) | Rutas, configuración y límites del servidor |
+| [quiosco.md](docs/quiosco.md) | Equipo, medidas, Chrome y lista antes de abrir |
+| [pagos.md](docs/pagos.md) | Estados de un cobro, conciliación diaria, PCI |
+| [pinpad-bridge](tools/pinpad-bridge/README.md) | Puente, protocolo y qué pedir al banco |
+| [privacidad.md](docs/privacidad.md) | Qué se guarda, ley hondureña, avisos para el tótem |
+| [costos.md](docs/costos.md) | Cuánto cobra Cloudflare, con las cuentas |
+| [SECURITY.md](SECURITY.md) | Amenazas, qué las frena y qué no |
+
+## Publicarlo
+
+Cada `push` a `main` prueba y publica. Lo de abajo se hace una sola vez.
+
+> **GitHub Pages es para la demostración.** [Sus reglas](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) no permiten usarlo para operar un negocio ni para enviar contraseñas. Antes de atender clientes, pase el sitio a Cloudflare: [cómo y por qué](docs/siguiente.md#3-sacar-el-sitio-de-github-pages).
+
+### 1. El sitio, como demostración
+
+En GitHub: *Settings → Pages → Source: GitHub Actions*. Luego *Actions → Sitio web → Run workflow*. Queda en `https://<usuario>.github.io/<repositorio>/`. Con un plan gratuito, el repositorio tiene que ser público.
+
+Hasta aquí ya se puede enseñar. Lo que sigue agrega el servidor.
+
+### 2. La ficha de Cloudflare
+
+En Cloudflare: *My Profile → API Tokens → Create Token*, plantilla **Edit Cloudflare Workers**, y agréguele **Account → D1 → Edit**, que la plantilla no trae. Los permisos que se usan:
+
+| Permiso | Para qué |
+|---|---|
+| Account → Workers Scripts → Edit | Publicar el servidor |
+| Account → D1 → Edit | Crear la base y sus tablas |
+| Account → Account Settings → Read | Encontrar la cuenta |
+| Zone → Workers Routes → Edit | Solo si la API lleva dominio propio |
+
+Limite la ficha a su cuenta. Si el despliegue se queja de Workers AI, agregue *Account → Workers AI → Read*; no pudimos confirmar si hace falta.
+
+Recomendado: **Workers Paid**, $5 al mes. Con el plan gratuito, la voz de Lucía alcanza para unas pocas visitas al día.
+
+### 3. TURN, para redes cerradas
+
+En Cloudflare: *Realtime → TURN Server → Create*. Copie el identificador y la ficha; la ficha se muestra una vez. Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
+
+### 4. Secretos y variables
+
+En GitHub: *Settings → Secrets and variables → Actions*.
+
+| Secreto | Valor |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | La ficha del paso 2 |
+| `CLOUDFLARE_ACCOUNT_ID` | Panel de Cloudflare. Solo hace falta si la ficha ve varias cuentas. |
+| `AUTH_PEPPER` | `openssl rand -hex 32`. **No lo cambie después:** nadie podría entrar. |
+| `SETUP_TOKEN` | Otro `openssl rand -hex 32`. Se usa una vez, en el paso 6. |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Del paso 3 |
+
+| Variable | Valor |
+|---|---|
+| `API_URL` | La dirección que da el paso 5, sin `/` al final |
+| `COMPANY` | Su empresa, en JSON. Sin ella sale la empresa de demostración. |
+| `ALLOWED_ORIGINS` | Nada, salvo que el sitio viva en más de una dirección: `https://uno.hn,https://dos.hn` |
+| `PAGES_DOMAIN` | Solo con dominio propio: `totem.su-dominio.hn` |
+| `PAYMENTS_MODE` | Nada por ahora. `puente` cuando haya pinpad real; borrarla después no regresa a simulado. |
+
+`COMPANY` lleva los días de domingo a sábado y las horas en minutos desde la medianoche (480 = 8:00 a. m.). Lucía solo da los precios y plazos que estén en `knowledge`:
+
+```json
+{
+  "name": "Su Empresa",
+  "assistantName": "Lucía",
+  "schedule": {
+    "timeZone": "America/Tegucigalpa",
+    "days": [null, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":1020}, {"open":480,"close":720}]
+  },
+  "knowledge": "Plan Hogar 60 megas a L 899 al mes.\nLas facturas vencen el día 5."
+}
+```
+
+### 5. El servidor
+
+*Actions → API → Run workflow*. Crea la base, las tablas y el Worker; si la cuenta es nueva, también su subdominio, con el nombre de su usuario de GitHub. Marque *Cargar los clientes de demostración* si todavía no va a usar los suyos. Al terminar, el resumen muestra la dirección, algo como `https://ventanilla-api.<subdominio>.workers.dev`: póngala en la variable `API_URL` y vuelva a correr *Sitio web*.
+
+### 6. La primera supervisora
+
+Abra `/asesor/` en el sitio publicado. Mientras no exista nadie, pide el `SETUP_TOKEN`, su usuario y una contraseña. Hágalo de una vez: quien tenga ese valor y llegue primero se queda con el sistema. Los demás usuarios se crean desde *Administrar*.
+
+### 7. El primer tótem
+
+En `/asesor/`: *Administrar → Agregar un tótem*. En el equipo del tótem, abra `/totem/` y escriba el código de 8 caracteres antes de 15 minutos. Después, deje el equipo listo con [docs/quiosco.md](docs/quiosco.md).
+
+### 8. Sus clientes
+
+Todavía no hay pantalla para cargarlos ni conexión con su sistema de cobro. Mientras tanto, en un archivo y desde `apps/api`: `npx wrangler d1 execute ventanilla --remote --file clientes.sql`. El código son 4 números y los montos van en **centavos**:
+
+```sql
+INSERT INTO customers (code, name, phone, town, plan, status) VALUES
+  ('5001', 'Nombre de Prueba', '99990000', 'Gracias, Lempira', 'Hogar 60 megas', 'activo');
+INSERT INTO invoices (id, customer_code, period, amount_cents, due_date) VALUES
+  ('F-5001-202612', '5001', '2026-12', 89900, '2026-12-05');
+```
+
+## Dominio propio
+
+Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `github.io` los comparten todos sus proyectos. Ejemplo con el DNS en Cloudflare.
+
+1. En GitHub, en la configuración **de su cuenta**: *Pages → Add a domain*, y verifíquelo. Impide que otra persona publique en él.
+2. En Cloudflare, *DNS*: `CNAME`, nombre `totem`, destino `<usuario>.github.io` (sin el repositorio), con la nube en **gris: DNS only**.
+3. En el repositorio: *Settings → Pages → Custom domain* → `totem.su-dominio.hn` → *Save*.
+4. Espere el certificado; puede tardar una hora. Entonces marque *Enforce HTTPS*.
+5. Cree la variable `PAGES_DOMAIN` con ese nombre. Vuelva a correr *API*, que así acepta la dirección nueva, y luego *Sitio web*.
+
+**Déjelo en gris.** Con la nube naranja, GitHub ve las direcciones de Cloudflare en lugar de las suyas y no puede emitir ni renovar el certificado; parece funcionar y se cae meses después. Si la necesita naranja, primero espere el certificado, use *SSL/TLS: Full (strict)* y vigile la renovación. Si su dominio tiene registros CAA, uno debe permitir `letsencrypt.org`.
+
+El archivo `CNAME` que genera el flujo no configura nada cuando se publica con Actions: manda *Settings → Pages*. Si los dos no coinciden, el flujo se detiene y lo explica.
+
+Para la API con dominio propio, `api.su-dominio.hn`, el dominio tiene que estar en la misma cuenta de Cloudflare: descomente `routes` en `apps/api/wrangler.jsonc` y cambie `API_URL`. Revise antes que ese nombre esté libre: el despliegue lo toma sin preguntar.
+
+## Trabajar en el código
+
+```bash
+npm test                 # núcleo, sitio y API
+npm run typecheck
+cd tools/pinpad-bridge && npm test
+```
+
+Dos recorridos en un navegador de verdad (necesitan Playwright):
+
+```bash
+npm run e2e              # la demostración: de día con una persona, de noche con Lucía
+npm run e2e:servidor     # con Worker, base y puente: instala, vincula, cobra, recarga y se cae a medio pago
+```
+
+Con el servidor en su máquina, sin cuenta de Cloudflare:
+
+```bash
+cd apps/api
+cp .dev.vars.example .dev.vars                          # ponga valores
+npx wrangler d1 migrations apply DB --local
+npx wrangler d1 execute DB --local --file seed/demo.sql
+npm run dev                                             # http://localhost:8787
+```
+
+```bash
+VITE_API_URL=http://localhost:8787 npm run dev          # en otra terminal, desde la raíz
+```
+
+Así funciona todo menos los modelos: Lucía usa la voz del navegador y se le contesta con los botones. Para oír los modelos de verdad, `npx wrangler login` y `npx wrangler dev`: gastan de su cuenta.
+
+## Si nadie puede entrar
+
+Si la única supervisora olvidó su contraseña, o cambió `AUTH_PEPPER`, hay que volver al paso 6. Esto borra a los usuarios, no a los clientes ni los pagos. Desde `apps/api`, con `npx wrangler d1 execute ventanilla --remote --file reiniciar.sql`:
+
+```sql
+DELETE FROM operator_sessions;
+DELETE FROM operators;
+```
+
+Para un asesor es más simple: *Administrar → Asesores*, darlo de baja y crearlo otra vez con el mismo usuario.

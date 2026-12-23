@@ -1,0 +1,451 @@
+import { batch, computed, effect, signal } from '@preact/signals';
+import {
+  localTime,
+  type Availability, type FaceBox, type KioskInfo, type KioskPayment, type OperatorInfo, type PaymentOutcome, type Say, type ToKiosk,
+} from '@ventanilla/core';
+import type { AvatarStage } from '../avatar/types.ts';
+import { IS_LOCAL } from '../lib/config.ts';
+import type { KioskLink } from '../lib/link.ts';
+import { openMedia, type MediaProblem } from '../lib/media.ts';
+import { Call } from '../lib/rtc.ts';
+import { type BridgePinpad, createPinpad, deliverOutcomes, PinpadError, type SimulatedPinpad } from '../pinpad/driver.ts';
+import { Eyes } from './eyes.ts';
+import { browserEar, Mouth, serverEar, type Ear } from './voice.ts';
+
+export type Phase = 'reposo' | 'avatar' | 'llamada';
+
+export interface KioskOptions {
+  link: KioskLink;
+  token: string | null;
+  muted: boolean;
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Une todo lo que pasa en el tótem. La pantalla solo lee señales y llama métodos. */
+export class Kiosk {
+  readonly info = signal<KioskInfo | null>(null);
+  readonly company = signal({ name: '', assistantName: 'Lucía', timeZone: 'America/Tegucigalpa' });
+  readonly availability = signal<Availability | null>(null);
+  readonly phase = signal<Phase>('reposo');
+  readonly say = signal<Say | null>(null);
+  readonly heard = signal('');
+  readonly speaking = signal(false);
+  readonly listening = signal(false);
+  readonly level = signal(0);
+  /** null = no está en la fila. */
+  readonly position = signal<number | null>(null);
+  readonly call = signal<Call | null>(null);
+  readonly operator = signal<OperatorInfo | null>(null);
+  readonly payment = signal<KioskPayment | null>(null);
+  readonly paymentFor = signal('');
+  readonly shut = signal(false);
+  readonly plaque = signal('');
+  readonly hour = signal(12);
+  readonly media = signal<MediaStream | null>(null);
+  readonly mediaProblem = signal<MediaProblem | null>(null);
+  readonly simulated = signal(true);
+  readonly muted = signal(false);
+  readonly stage = signal<AvatarStage | null>(null);
+  readonly mouth: Mouth;
+  /** Lo escoge el hub al dar la bienvenida: simulado o el puente de la terminal del banco. */
+  readonly pinpad = signal<SimulatedPinpad | BridgePinpad | null>(null);
+  readonly paying = computed(() => {
+    const s = this.payment.value?.state;
+    return s === 'esperando_tarjeta' || s === 'procesando';
+  });
+
+  private ear: Ear | null = null;
+  private eyes: Eyes | null = null;
+  private ctx: AudioContext | null = null;
+  private lastActivity = 0;
+  private lastFace = 0;
+  private quietTimer = 0;
+  private nudges = 0;
+  private charging: string | null = null;
+  /** Ya hubo tarjeta en este cobro; se repite si el hub no se enteró. */
+  private carded: string | null = null;
+  /** Respuesta que el hub todavía no confirma. */
+  private answered: { id: string; outcome: PaymentOutcome } | null = null;
+  private clearPay = 0;
+  private turn = 0;
+
+  constructor(private readonly o: KioskOptions) {
+    this.muted.value = o.muted;
+    this.mouth = new Mouth(() => this.stage.value, () => this.audio(), o.token);
+    this.mouth.muted = o.muted;
+    o.link.on((m) => void this.receive(m));
+    this.tickClock();
+    setInterval(() => this.tickClock(), 20_000);
+    setInterval(() => this.checkGone(), 4000);
+    effect(() => {
+      this.stage.value?.setHour(this.hour.value);
+    });
+    effect(() => {
+      // El avatar no gasta GPU mientras hay una persona en pantalla.
+      this.stage.value?.setActive(this.phase.value !== 'llamada' || this.shut.value);
+    });
+  }
+
+  get status() {
+    return this.o.link.status;
+  }
+  now(): number {
+    return this.o.link.now();
+  }
+
+  private usePinpad(simulated: boolean): void {
+    const now = this.pinpad.value;
+    if (now?.kind === (simulated ? 'simulado' : 'puente')) return;
+    now?.dispose();
+    const next = createPinpad(simulated);
+    this.pinpad.value = next;
+    if (next.kind === 'puente') deliverOutcomes(next, this.o.link);
+  }
+
+  private tickClock(): void {
+    this.hour.value = localTime(this.now(), this.company.value.timeZone).hour;
+  }
+
+  audio(): AudioContext {
+    this.ctx ??= new AudioContext();
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    return this.ctx;
+  }
+
+  /** Debe llamarse desde un toque: el navegador exige un gesto para sonar y pedir cámara. */
+  async powerOn(): Promise<void> {
+    this.audio();
+    const { stream, problem } = await openMedia();
+    this.media.value = stream;
+    this.mediaProblem.value = problem;
+    void this.keepAwake();
+    const heard = {
+      onText: (text: string) => this.hear(text),
+      onStart: () => {
+        this.touch();
+        this.heard.value = '';
+      },
+      onLevel: (l: number) => {
+        this.level.value = l;
+        this.stage.value?.setListeningLevel(l);
+      },
+    };
+    if (IS_LOCAL) this.ear = browserEar(heard);
+    else if (stream?.getAudioTracks().length && this.o.token) this.ear = await serverEar(stream, this.o.token, heard).catch(() => null);
+    if (stream?.getVideoTracks().length) {
+      this.eyes = new Eyes({
+        presence: (p) => {
+          this.touch(p);
+          this.o.link.send({ t: 'presencia', present: p });
+        },
+        face: (f) => this.follow(f),
+      });
+      this.eyes.start(stream).catch((e: unknown) => console.warn('[presencia] sin detector; se atiende al tocar', e));
+    }
+    if (this.listening.value) this.ear?.open();
+  }
+
+  private async keepAwake(): Promise<void> {
+    const ask = () => navigator.wakeLock?.request('screen').catch(() => undefined);
+    await ask();
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void ask());
+  }
+
+  private follow(f: FaceBox | null): void {
+    const now = performance.now();
+    if (f) {
+      this.lastFace = now;
+      // La cámara mira hacia afuera: su izquierda es la derecha de quien está enfrente.
+      this.stage.value?.lookAt({ x: 1 - 2 * f.cx, y: 1 - 2 * f.cy, distance: Math.min(3, 0.16 / Math.max(0.03, f.w)) });
+    } else if (now - this.lastFace > 1500) this.stage.value?.lookAt(null);
+  }
+
+  private touch(active = true): void {
+    if (active) this.lastActivity = performance.now();
+  }
+
+  /** Si no hay cara ni actividad, avisa que ya se fue (también sin cámara). */
+  private checkGone(): void {
+    if (this.phase.value !== 'avatar' || this.eyes?.present || this.paying.value) return;
+    const limit = this.eyes?.ok ? 20_000 : 60_000;
+    if (performance.now() - this.lastActivity > limit) this.o.link.send({ t: 'presencia', present: false });
+  }
+
+  /* ───────── lo que hace el cliente ───────── */
+
+  start(): void {
+    this.touch();
+    this.o.link.send({ t: 'hola' });
+  }
+  choose(id: string, value?: string): void {
+    this.touch();
+    this.nudges = 0;
+    this.hush();
+    this.heard.value = '';
+    this.o.link.send(value === undefined ? { t: 'toca', id } : { t: 'toca', id, value });
+  }
+  private hear(text: string): void {
+    this.touch();
+    this.nudges = 0;
+    this.heard.value = text;
+    this.closeEar();
+    this.o.link.send({ t: 'dice', text: text.slice(0, 500) });
+    // Si el hub decide no contestar (no era para él), se vuelve a escuchar.
+    const mine = this.turn;
+    setTimeout(() => {
+      if (mine === this.turn && !this.speaking.value && this.phase.value === 'avatar') this.openEar();
+    }, 1600);
+  }
+  stopWaiting(): void {
+    this.touch();
+    this.o.link.send({ t: 'cancelar_espera' });
+  }
+  hangUp(): void {
+    this.o.link.send({ t: 'colgar' });
+  }
+  cancelPayment(): void {
+    const p = this.payment.value;
+    if (p?.state === 'esperando_tarjeta') this.o.link.send({ t: 'pago_cancelar', paymentId: p.id });
+  }
+  rate(stars: number): void {
+    this.o.link.send({ t: 'calificar', stars });
+  }
+  setMuted(on: boolean): void {
+    this.muted.value = on;
+    this.mouth.muted = on;
+    if (on) this.mouth.stop();
+  }
+
+  /* ───────── lo que manda el hub ───────── */
+
+  private async receive(m: ToKiosk): Promise<void> {
+    switch (m.t) {
+      case 'bienvenida':
+        batch(() => {
+          this.info.value = m.kiosk;
+          this.company.value = m.company;
+          this.availability.value = m.availability;
+          this.simulated.value = m.simulated;
+        });
+        this.usePinpad(m.simulated);
+        this.tickClock();
+        if (this.eyes?.present) this.o.link.send({ t: 'presencia', present: true });
+        return;
+      case 'disponibilidad':
+        this.availability.value = m.availability;
+        return;
+      case 'espera':
+        this.position.value = m.position;
+        return;
+      case 'avatar':
+        return this.onSay(m.say, m.waiting);
+      case 'llamada':
+        return this.onCall(m);
+      case 'llamada_fin':
+        return this.onCallEnd(m.reason === 'se_corto' ? 'Se cortó la llamada' : 'Llamada terminada');
+      case 'rtc':
+        if (this.call.value && this.callId === m.callId) this.call.value.signal(m.signal);
+        return;
+      case 'cobro':
+        return this.onPayment(m.payment, m.description);
+      case 'sesion_fin':
+        return this.reset();
+      case 'error':
+        console.warn('[hub]', m.code, m.message);
+        // El hub falló justo al recibir algo: si era la respuesta del banco, se le vuelve a dar.
+        if (m.code === 'fallo_interno') setTimeout(() => this.answer(), 2500);
+        return;
+    }
+  }
+
+  private callId = '';
+  private ending: Promise<void> = Promise.resolve();
+
+  private async onSay(say: Say, waiting: boolean): Promise<void> {
+    const mine = ++this.turn;
+    this.closeEar();
+    batch(() => {
+      if (!waiting) this.position.value = null;
+      if (this.phase.value === 'reposo') this.touch();
+      if (this.phase.value !== 'llamada') this.phase.value = 'avatar';
+      this.say.value = say;
+      this.speaking.value = true;
+    });
+    // Después de una llamada, primero se abren los postigos y luego habla.
+    await this.ending;
+    if (mine !== this.turn || this.phase.value === 'llamada') return;
+    const st = this.stage.value;
+    st?.setListening(false);
+    st?.setMood(say.mood);
+    if (say.gesture) st?.gesture(say.gesture);
+    const finished = await this.mouth.say(say.speech, say.personal);
+    if (mine !== this.turn) return;
+    this.speaking.value = false;
+    if (finished && this.phase.value === 'avatar') {
+      this.heard.value = '';
+      this.openEar();
+    }
+  }
+
+  private hush(): void {
+    this.turn++;
+    this.mouth.stop();
+    this.speaking.value = false;
+    this.closeEar();
+  }
+
+  private openEar(): void {
+    if (this.payment.value?.state === 'procesando') return;
+    this.listening.value = true;
+    this.ear?.open();
+    this.stage.value?.setListening(true);
+    clearTimeout(this.quietTimer);
+    this.quietTimer = window.setTimeout(() => {
+      if (this.listening.value && !this.paying.value && this.nudges < 1 && this.say.value?.choices.length) {
+        this.nudges++;
+        this.o.link.send({ t: 'silencio' });
+      }
+    }, 16_000);
+  }
+  private closeEar(): void {
+    clearTimeout(this.quietTimer);
+    this.listening.value = false;
+    this.level.value = 0;
+    this.ear?.close();
+    this.stage.value?.setListening(false);
+  }
+
+  private async onCall(m: Extract<ToKiosk, { t: 'llamada' }>): Promise<void> {
+    this.hush();
+    const resumed = this.phase.value === 'llamada';
+    this.call.value?.close();
+    const call = new Call({ callId: m.callId, role: 'totem', ice: m.ice, send: (callId, signal) => this.o.link.send({ t: 'rtc', callId, signal }) });
+    this.callId = m.callId;
+    this.plaque.value = resumed ? 'Recuperando la llamada…' : `Lo comunico con ${m.operator.name}`;
+    batch(() => {
+      this.shut.value = true;
+      this.position.value = null;
+      this.operator.value = m.operator;
+      this.call.value = call;
+    });
+    if (this.paying.value) call.setCam(false);
+    await Promise.all([call.setLocal(this.media.value), sleep(1500)]);
+    if (this.callId !== m.callId) return;
+    this.phase.value = 'llamada';
+    // Los postigos se abren cuando ya hay alguien del otro lado, no antes.
+    await Promise.race([
+      new Promise<void>((done) => {
+        const stop = call.state.subscribe((s) => {
+          if (s === 'conectada') {
+            done();
+            queueMicrotask(() => stop());
+          }
+        });
+      }).then(() => sleep(500)),
+      sleep(12_000),
+    ]);
+    if (this.callId === m.callId) this.shut.value = false;
+  }
+
+  private onCallEnd(text: string): void {
+    if (this.phase.value !== 'llamada' && !this.call.value) return;
+    this.callId = '';
+    this.plaque.value = text;
+    this.shut.value = true;
+    this.ending = (async () => {
+      await sleep(900);
+      this.call.value?.close();
+      batch(() => {
+        this.call.value = null;
+        this.operator.value = null;
+        if (this.phase.value === 'llamada') this.phase.value = 'avatar';
+      });
+      this.touch();
+      await sleep(350);
+      if (!this.callId) this.shut.value = false;
+      await sleep(500);
+    })();
+  }
+
+  private onPayment(p: KioskPayment, what: string): void {
+    this.touch();
+    clearTimeout(this.clearPay);
+    this.payment.value = p;
+    this.paymentFor.value = what;
+    if (p.state === 'procesando') this.closeEar();
+    // Mientras usa la tarjeta, el asesor no ve la cámara: ni el número ni el PIN.
+    this.call.value?.setCam(!this.paying.value);
+
+    if (this.paying.value) this.charge(p);
+    else {
+      if (p.state === 'cancelado' || p.state === 'vencido') this.pinpad.value?.cancel();
+      if (this.answered?.id === p.id) this.answered = null;
+      this.clearPay = window.setTimeout(
+        () => {
+          if (this.payment.value?.id === p.id) this.payment.value = null;
+        },
+        p.state === 'aprobado' ? 45_000 : p.uncertain ? 25_000 : 6000,
+      );
+    }
+  }
+
+  /**
+   * El hub repite el cobro vivo cada vez que esta pantalla se conecta o se recarga.
+   * Aquí se retoma donde iba: nunca se cobra dos veces ni se pierde una respuesta.
+   */
+  private charge(p: KioskPayment): void {
+    if (this.answered?.id === p.id) return this.answer();
+    if (this.charging === p.id) {
+      if (this.carded === p.id && p.state === 'esperando_tarjeta') this.o.link.send({ t: 'pago_avance', paymentId: p.id });
+      return;
+    }
+    this.charging = p.id;
+    const onCard = () => {
+      this.carded = p.id;
+      this.o.link.send({ t: 'pago_avance', paymentId: p.id });
+    };
+    void this.pinpad.value
+      ?.charge(p, { onCard })
+      .then((outcome) => {
+        this.answered = { id: p.id, outcome };
+        this.answer();
+      })
+      .catch((e: unknown) => this.readerFailed(p, e));
+  }
+  private answer(): void {
+    const a = this.answered;
+    if (a) this.o.link.send({ t: 'pago_resultado', paymentId: a.id, outcome: a.outcome });
+  }
+  private readerFailed(p: KioskPayment, e: unknown): void {
+    console.warn('[pinpad]', e);
+    if (this.charging === p.id) this.charging = null;
+    // Si no es seguro que no se cobró, no se cancela: el hub lo deja por revisar.
+    if (!(e instanceof PinpadError) || !e.safe || e.code === 'cerrado') return;
+    this.o.link.send(e.code === 'cancelado' ? { t: 'pago_cancelar', paymentId: p.id } : { t: 'pago_cancelar', paymentId: p.id, reason: 'lector' });
+  }
+
+  dismissReceipt(): void {
+    clearTimeout(this.clearPay);
+    this.payment.value = null;
+  }
+
+  private reset(): void {
+    this.hush();
+    clearTimeout(this.clearPay);
+    this.call.value?.close();
+    this.callId = '';
+    this.nudges = 0;
+    batch(() => {
+      this.phase.value = 'reposo';
+      this.say.value = null;
+      this.heard.value = '';
+      this.position.value = null;
+      this.call.value = null;
+      this.operator.value = null;
+      this.payment.value = null;
+      this.shut.value = false;
+    });
+    this.stage.value?.setMood('warm');
+  }
+}

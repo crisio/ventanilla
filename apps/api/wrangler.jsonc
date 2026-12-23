@@ -1,0 +1,48 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "ventanilla-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+
+  // Queda en https://ventanilla-api.<su-subdominio>.workers.dev
+  "workers_dev": true,
+  "preview_urls": false,
+  // Con dominio propio (la zona tiene que estar en la misma cuenta de Cloudflare):
+  // "routes": [{ "pattern": "api.su-dominio.hn", "custom_domain": true }],
+
+  // Un solo objeto para toda la organización: la única autoridad sobre fila, llamadas y cobros.
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "HubDO" }] },
+  "exports": { "HubDO": { "type": "durable-object", "storage": "sqlite" } },
+
+  // Sin database_id a propósito: wrangler busca la base por nombre, así el repositorio no lleva ids de la cuenta.
+  "d1_databases": [{ "binding": "DB", "database_name": "ventanilla", "migrations_dir": "migrations" }],
+
+  "ai": { "binding": "AI" },
+
+  // Cuentas aproximadas y por ubicación de Cloudflare: frenan abusos, no son un contador exacto.
+  // El bloqueo por claves equivocadas sí es exacto y vive en D1 (src/auth.ts).
+  "ratelimits": [
+    { "name": "RL_ACCESO", "namespace_id": "4101", "simple": { "limit": 20, "period": 60 } },
+    { "name": "RL_TOKEN", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_VOZ", "namespace_id": "4103", "simple": { "limit": 30, "period": 60 } }
+  ],
+
+  // 3:17 de la madrugada en Honduras: borra sesiones vencidas y audios sin uso.
+  "triggers": { "crons": ["17 9 * * *"] },
+
+  "vars": {
+    // Páginas que pueden hablar con esta API, separadas por coma. El despliegue de GitHub
+    // la reemplaza por la dirección real del sitio (vea README).
+    "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
+    // "simulado": no hay pinpad y la pantalla lo dice. "puente": solo valen resultados firmados.
+    // Cualquier otro valor se trata como "puente", para que un error de dedo no apruebe cobros.
+    "PAYMENTS_MODE": "simulado",
+    // Datos de la empresa. Lo que falte sale de la empresa de demostración. Ejemplo:
+    // { "name": "…", "assistantName": "…", "knowledge": "…",
+    //   "schedule": { "timeZone": "America/Tegucigalpa", "days": [null, { "open": 480, "close": 1020 }, …] } }
+    "COMPANY": {}
+  },
+
+  // Las direcciones llevan boletos y llaves de recibo: los registros guardan la ruta sin la consulta.
+  "observability": { "enabled": true, "redact_query_string": true }
+}

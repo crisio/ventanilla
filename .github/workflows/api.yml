@@ -1,0 +1,100 @@
+name: API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/core/**'
+      - 'package-lock.json'
+      - '.github/workflows/api.yml'
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: Cargar (o dejar como al principio) los clientes de demostración
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Un despliegue a la vez y sin cortar uno a la mitad: podría dejar las migraciones sin su código.
+concurrency:
+  group: api
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  probar:
+    name: Tipos y pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w @ventanilla/core -w @ventanilla/api
+      - run: npm run test -w @ventanilla/core -w @ventanilla/api
+      - name: El paquete se arma
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/paquete"
+        working-directory: apps/api
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+
+  desplegar:
+    name: Desplegar en Cloudflare
+    needs: probar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: ¿Hay cuenta de Cloudflare?
+        id: cuenta
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo 'lista=si' >>"$GITHUB_OUTPUT"
+          else
+            echo 'lista=no' >>"$GITHUB_OUTPUT"
+            echo '::notice title=API sin desplegar::Las pruebas pasaron. Para publicarla, agregue el secreto CLOUDFLARE_API_TOKEN; los pasos están en README.md.'
+            # shellcheck disable=SC2016
+            printf '### API sin desplegar\n\nLas pruebas pasaron. Falta el secreto `CLOUDFLARE_API_TOKEN`: los pasos están en `README.md`. Mientras tanto el sitio funciona en modo demostración.\n' >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.cuenta.outputs.lista == 'si'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: steps.cuenta.outputs.lista == 'si'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.cuenta.outputs.lista == 'si'
+        run: npm ci
+      - name: Base de datos, secretos y Worker
+        if: steps.cuenta.outputs.lista == 'si'
+        run: apps/api/scripts/desplegar.sh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH_PEPPER: ${{ secrets.AUTH_PEPPER }}
+          SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
+          TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+          TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
+          # Sin la variable, la dirección donde web.yml publica el sitio de este mismo repositorio.
+          ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS || format('https://{0}', vars.PAGES_DOMAIN || format('{0}.github.io', github.repository_owner)) }}
+          # Vacías, vale lo que diga wrangler.jsonc. No les ponga aquí un valor por defecto: volvería
+          # a "simulado" sin avisar a quien ya cobra con el pinpad.
+          PAYMENTS_MODE: ${{ vars.PAYMENTS_MODE }}
+          COMPANY: ${{ vars.COMPANY }}
+          SUBDOMINIO: ${{ github.repository_owner }}
+          CARGAR_DEMO: ${{ inputs.demo }}

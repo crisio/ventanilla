@@ -1,0 +1,145 @@
+# Sitio web: portada, tótem, consola del asesor, demo y recibos.
+#
+#   Pull request  → tipos, pruebas y compilación. No publica nada.
+#   Push a main   → lo mismo y además publica en GitHub Pages.
+#
+# Variables del repositorio (Settings → Secrets and variables → Actions → Variables):
+#   API_URL       https://api.su-dominio.hn   Sin ella se publica la demostración, que corre sola en el navegador.
+#   PAGES_DOMAIN  totem.su-dominio.hn         Solo con dominio propio; hay que ponerlo también en Settings → Pages.
+name: Sitio web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# En un pull request solo importa el último cambio; una publicación en marcha nunca se corta.
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  revisar:
+    name: Revisar y compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      base: ${{ steps.direcciones.outputs.base }}
+    env:
+      PUBLICAR: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Tipos
+        run: |
+          npm run typecheck -w @ventanilla/core
+          npm run typecheck -w @ventanilla/web
+          npx tsc -p tools/pinpad-bridge --noEmit
+
+      - name: Pruebas del núcleo y del sitio
+        run: |
+          npm test -w @ventanilla/core
+          npm test -w @ventanilla/web
+
+      - name: Pruebas del puente del pinpad
+        working-directory: tools/pinpad-bridge
+        run: npm test
+
+      - name: Calcular direcciones
+        id: direcciones
+        env:
+          API_URL: ${{ vars.API_URL }}
+          PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
+          REPO: ${{ github.event.repository.name }}
+          DUENO: ${{ github.repository_owner }}
+        run: |
+          if [ -n "$PAGES_DOMAIN" ] && ! printf '%s' "$PAGES_DOMAIN" | grep -qxE '([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'; then
+            echo "::error::PAGES_DOMAIN debe ser solo el dominio, en minúsculas y sin https:// (por ejemplo totem.su-dominio.hn)."; exit 1
+          fi
+          if [ -n "$API_URL" ] && ! printf '%s' "$API_URL" | grep -qxE 'https://[A-Za-z0-9.-]+(:[0-9]+)?/?'; then
+            echo "::error::API_URL debe ser la dirección completa del Worker, sin ruta (por ejemplo https://api.su-dominio.hn)."; exit 1
+          fi
+          # Con dominio propio, o en un repositorio llamado usuario.github.io, el sitio vive en la raíz.
+          case "$REPO" in *.github.io) BASE=/ ;; *) BASE="/$REPO/" ;; esac
+          if [ -n "$PAGES_DOMAIN" ]; then BASE=/; fi
+          # Dirección completa: la necesitan WhatsApp y las redes para mostrar la imagen del enlace.
+          SITE="https://${PAGES_DOMAIN:-${DUENO,,}.github.io}$BASE"
+          { echo "VITE_BASE=$BASE"; echo "VITE_API_URL=$API_URL"; echo "VITE_SITE=$SITE"; } >> "$GITHUB_ENV"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          if [ -z "$API_URL" ]; then
+            echo "::notice::Falta la variable API_URL: el sitio sale como demostración, con clientes inventados y sin servidor."
+          fi
+
+      - name: Compilar
+        run: npm run build -w @ventanilla/web
+
+      - name: Página 404 y dominio
+        env:
+          PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
+        run: |
+          cat > apps/web/dist/404.html <<HTML
+          <!doctype html>
+          <html lang="es">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+          <title>Esta página no existe</title>
+          <style>
+            body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; background: #f7f9f8; color: #101b3b; font: 400 18px/1.5 "Segoe UI", system-ui, sans-serif }
+            h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.15 }
+            p { margin: 0 0 20px; max-width: 34ch; color: #46506e }
+            a { color: #1f3fa8; font-weight: 600 }
+          </style>
+          <main>
+            <h1>Esta página no existe</h1>
+            <p>Puede que el enlace esté incompleto. Si venía a ver un recibo, escanee otra vez el código de la pantalla.</p>
+            <a href="${VITE_BASE}">Ir a la página principal</a>
+          </main>
+          HTML
+          if [ -n "$PAGES_DOMAIN" ]; then printf '%s\n' "$PAGES_DOMAIN" > apps/web/dist/CNAME; fi
+
+      - uses: actions/upload-pages-artifact@v5
+        if: env.PUBLICAR == 'true'
+        with:
+          path: apps/web/dist
+
+  publicar:
+    name: Publicar en GitHub Pages
+    needs: revisar
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/configure-pages@v6
+      # GitHub toma el dominio de Settings → Pages, no del archivo CNAME. Si el sitio se compiló
+      # para otra carpeta sale en blanco, así que aquí se detiene antes de publicarlo.
+      - name: Comprobar la dirección
+        env:
+          HECHO_PARA: ${{ needs.revisar.outputs.base }}
+          PUBLICA_EN: ${{ steps.pages.outputs.base_path }}/
+          SITIO: ${{ steps.pages.outputs.base_url }}
+        run: |
+          if [ "$HECHO_PARA" != "$PUBLICA_EN" ]; then
+            echo "::error::GitHub Pages publica en $SITIO, pero el sitio se compiló para la carpeta $HECHO_PARA. La variable PAGES_DOMAIN y el dominio de Settings → Pages → Custom domain deben ser el mismo, o quedar vacíos los dos. Corríjalo y vuelva a correr este flujo."
+            exit 1
+          fi
+      - id: despliegue
+        uses: actions/deploy-pages@v5

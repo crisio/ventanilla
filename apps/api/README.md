@@ -1,0 +1,161 @@
+# API de Ventanilla
+
+Un Worker de Cloudflare. Decide quién entra, guarda los datos, hace hablar a Lucía y corre el *hub*: la única pieza que sabe quién está en la fila, qué llamada está abierta y qué cobro está vivo.
+
+Para ponerla en marcha por primera vez siga el [README principal](../../README.md). Aquí está lo que hace falta para trabajar en ella o conectarle algo.
+
+## En su máquina
+
+Desde la raíz del repositorio, con Node 22.19 o más nuevo:
+
+```bash
+npm ci
+cp apps/api/.dev.vars.example apps/api/.dev.vars     # ponga valores
+npm run migrate:local -w @ventanilla/api
+cd apps/api
+npx wrangler d1 execute DB --local --file seed/demo.sql   # clientes inventados: 1002, 2045, 3310, 4127
+npm run dev                                                # http://localhost:8787, sin cuenta de Cloudflare
+```
+
+`--local` hace que funcione sin cuenta de Cloudflare. Lo único que falta así es la inteligencia artificial: `/api/voz/*` responde 503, el tótem usa la voz del navegador y Lucía entiende solo las frases comunes. Con una sesión iniciada (`npx wrangler login`) quite `--local`: la voz y el modelo corren en su cuenta y se cobran.
+
+```bash
+npm run typecheck -w @ventanilla/api
+npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; la IA y TURN, imitados
+```
+
+## Dónde está cada cosa
+
+| Archivo | Qué hace |
+|---|---|
+| `src/index.ts` | Rutas, orígenes permitidos y cabeceras |
+| `src/hub-do.ts` | Durable Object: conexiones, boletos, estado que sobrevive a la hibernación, firma de los cobros |
+| `src/data-d1.ts` | El único archivo que conoce las tablas de clientes, facturas y pagos |
+| `src/outbox.ts` | Lo que D1 no pudo guardar se reintenta solo |
+| `src/auth.ts`, `src/admin.ts` | Entradas, vinculación, asesores, pendientes, recibos |
+| `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
+| `src/config.ts` | Modelos, plazos y límites: lo que se ajusta sin tocar la lógica |
+| `scripts/desplegar.sh` | El despliegue completo. Se puede repetir sin riesgo. |
+
+Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas de la demostración.
+
+## Configuración
+
+| Nombre | Tipo | Para qué |
+|---|---|---|
+| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos y secretos de puente. Sin él nadie entra. |
+| `SETUP_TOKEN` | secreto | Crea a la primera supervisora. Después no sirve para nada. |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | secreto | Videollamada en redes cerradas |
+| `ALLOWED_ORIGINS` | variable | Páginas que pueden usar la API, separadas por coma, sin ruta |
+| `PAYMENTS_MODE` | variable | `simulado` acepta cobros sin firma. Cualquier otro valor exige la firma del puente. |
+| `COMPANY` | variable | Nombre, horario y conocimientos de Lucía, en JSON |
+
+Al desplegar desde GitHub, las variables del repositorio reemplazan a las de `wrangler.jsonc`. `ALLOWED_ORIGINS` siempre se reemplaza: si no la define, se usa la dirección donde se publica el sitio. `PAYMENTS_MODE` y `COMPANY`, solo si las define.
+
+Una instalación que ya exige firmas **no vuelve a `simulado` por omisión**: si despliega sin `PAYMENTS_MODE`, se conserva el modo que está publicado y el registro lo avisa. Para volver a simular hay que escribir `PAYMENTS_MODE=simulado`.
+
+Borrar un secreto de GitHub **no** lo borra del Worker. Para quitar el de instalación, desde esta carpeta: `npx wrangler secret delete SETUP_TOKEN`.
+
+**Si cambia `AUTH_PEPPER`:** las contraseñas dejan de servir y hay que [volver a crear a la supervisora](../../README.md#si-nadie-puede-entrar) y a los asesores. Los cobros con pinpad se rechazan hasta darle a cada tótem un secreto de puente nuevo. Los tótems ya vinculados siguen conectados, y los clientes, las facturas y los pagos no se tocan.
+
+Un supervisor con sesión ve en `GET /api/estado` un `diagnostico` con lo que falta o quedó mal escrito.
+
+### Desplegar a mano
+
+```bash
+CLOUDFLARE_API_TOKEN=… ALLOWED_ORIGINS=https://su-usuario.github.io apps/api/scripts/desplegar.sh
+```
+
+**No use `npx wrangler deploy`.** Publica lo que dice `wrangler.jsonc`: el sitio perdería la conexión, porque `ALLOWED_ORIGINS` apunta a `localhost`, y los cobros volverían a `simulado`. El script se encarga de las dos cosas. Mande también `COMPANY` si la tiene, o saldrá la empresa de demostración.
+
+Si la cuenta nunca ha tenido un subdominio `workers.dev`, el script registra uno: desde GitHub, con el nombre del dueño del repositorio; a mano, con lo que diga `SUBDOMINIO`. Es de toda la cuenta y se cambia en el panel.
+
+## Rutas
+
+Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"code","message"}}`; `message` se le puede mostrar a la persona tal cual. Las horas son milisegundos desde 1970 y el dinero, centavos.
+
+| Ruta | Quién | Respuesta |
+|---|---|---|
+| `GET /api/estado` | cualquiera | `{ok, installed, company, simulated}` |
+| `POST /api/instalacion` `{setupToken, user, name, title, key}` | la primera vez | `{token, operator, role, expiresAt}` |
+| `POST /api/sesion` `{user, key}` | cualquiera | lo mismo |
+| `GET`, `DELETE /api/sesion` | asesor | `{operator, role, expiresAt}`; cerrar sesión |
+| `GET /api/totems` | supervisor | `{totems: [{id, name, place, paired, online, bridge, codeExpiresAt}]}` |
+| `POST /api/totems` `{name, place}` | supervisor | 201 `{kiosk, code, expiresAt}` |
+| `POST /api/totems/:id/codigo` | supervisor | `{code, expiresAt}` |
+| `POST /api/totems/:id/puente` | supervisor | `{secret}`, una sola vez; el anterior deja de valer |
+| `DELETE /api/totems/:id` | supervisor | `{ok}` y se corta la conexión |
+| `POST /api/totems/vincular` `{code}` | equipo nuevo | `{token, kiosk}` |
+| `GET /api/asesores` | supervisor | `{asesores: [{id, user, name, title, role, createdAt}]}` |
+| `POST /api/asesores` `{user, name, title, role, key}` | supervisor | 201 `{operator}` |
+| `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión |
+| `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros}` |
+| `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
+| `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos |
+| `GET /api/ws?ticket=…` | con boleto | WebSocket; los mensajes están en `packages/core/src/protocol.ts` |
+| `POST /api/voz/decir` `{text}` | tótem | `audio/mpeg`, hasta 600 letras |
+| `POST /api/voz/escuchar` (WAV, hasta 2 MB) | tótem | `{text}` |
+| `GET /api/recibos/:id?k=…` | quien tenga el enlace | el recibo |
+
+**La contraseña nunca llega.** `key` es `hex(PBKDF2-SHA256(contraseña, "ventanilla:v1:" + usuario, 600000, 256 bits))`, con el usuario en minúsculas. El servidor guarda solo un HMAC de esa clave.
+
+**Un código nuevo no desconecta al tótem.** El equipo anterior sigue atendiendo hasta que alguien usa el código; en ese momento pierde el acceso. Mientras hay un cobro abierto en un tótem, darlo de baja o cambiarle el código o el secreto responde 409 `cobro_en_curso`.
+
+**Cierres del WebSocket:**
+
+| Código | Qué pasó | Qué hace la pantalla |
+|---|---|---|
+| 4000 | Dejó de dar señales (50 s un tótem, 130 s un asesor) | Vuelve a conectarse |
+| 4001 | Se abrió en otra pantalla | Se detiene |
+| 4003 | Se le retiró el acceso o venció la sesión | Se detiene |
+
+Mande `ping` cada 15 segundos; contesta `pong` sin despertar al objeto.
+
+## La firma de un cobro
+
+Con el pinpad real, cada resultado viene firmado por el puente con el secreto de ese tótem:
+
+```
+HMAC-SHA256(secreto, id | nonce | centavos | aprobado (1 o 0) | autorización | últimos 4)
+```
+
+Los campos van unidos con `|`; lo que no exista queda vacío. La llave son los 64 caracteres del secreto **como texto**, no los bytes que representan. El resultado va en hexadecimal, en minúsculas. El servidor lo calcula con su propia copia del monto y del nonce: cambiar algo en la pantalla o reusar un aprobado viejo no pasa.
+
+Para comprobar otra implementación, con un secreto de 64 ceros:
+
+| Texto firmado | Firma |
+|---|---|
+| `pago-1\|nonce-1\|89900\|1\|482913\|4242` | `0824d14d015aad3b26c6136db5288dfd5e91333a6dd2e6ae06ad149c8d0f3c61` |
+| `pago-1\|nonce-1\|89900\|0\|\|` | `c7fc7488f6ef51bc81b6ad982d4716821a5ecf3817b034f840efee6983b8a5ca` |
+
+La tabla escapa las barras por ser Markdown; el texto lleva `|` sin nada antes.
+
+## Cuando algo falla
+
+- **D1 no responde justo cuando el banco aprueba.** El cliente ve su pago aprobado, el cobro queda en *Pendientes* y la factura se marca sola cuando la base vuelve.
+- **El aprobado llega tarde**, con el cobro ya vencido. El dinero ya salió, así que se paga la factura y se reactiva, y queda en *Pendientes → Cobros* para que una persona lo compare con el banco.
+- **El banco nunca contesta**, con la tarjeta puesta. El cobro queda *sin confirmar* y esas facturas no se pueden cobrar otra vez hasta que alguien lo aclare. Ver [pagos](../../docs/pagos.md#cuando-el-banco-contesta-tarde).
+- **El mismo resultado llega varias veces.** Se aplica una.
+- **Se va la luz en una oficina.** A los 50 segundos el tótem se da por desconectado y tiene un margen para volver a su atención donde iba.
+- **La IA falla o tarda.** La voz pasa al navegador y Lucía ofrece los botones. El modelo de lenguaje no puede encender el lector ni confirmar nada: eso lo decide el cliente con un toque o una frase que el núcleo reconoce por sí mismo.
+
+## Límites
+
+Están en `src/config.ts` y `wrangler.jsonc`.
+
+| Qué | Cuánto |
+|---|---|
+| Contraseñas equivocadas | 5 en 15 minutos por usuario y dirección; 25 por usuario desde cualquier parte |
+| Sesión de asesor | 12 horas. No se corta a media llamada. |
+| Código de vinculación | 15 minutos, un uso |
+| Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |
+| Audio escuchado por tótem | 200 MB al día (unas 2 horas) |
+| Peticiones de voz | 30 por minuto y tótem, de cada tipo |
+
+Los de "por minuto" los lleva Cloudflare, son aproximados y se cuentan por ubicación. Los demás son exactos.
+
+## Cambiar las tablas
+
+Agregue un archivo nuevo en `migrations/`; no edite uno que ya se aplicó. El despliegue corre las migraciones **antes** de publicar el código, así que por un momento el código viejo trabaja con las tablas nuevas: agregue columnas primero y quítelas en otro despliegue.
+
+Dos cosas de D1 que sorprenden: una consulta acepta como máximo 5 `SELECT` unidos con `UNION`, y la columna `search` de los clientes la calcula la base, no se escribe.

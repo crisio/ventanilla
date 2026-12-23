@@ -1,0 +1,686 @@
+/* La portada es una calle: cada sección es una fachada con su propia pintura. */
+html {
+  scroll-behavior: smooth;
+}
+body {
+  background: var(--anil);
+  font-size: 18px;
+  overflow-x: clip;
+}
+.ancho {
+  padding-inline: var(--lado);
+}
+:root {
+  --lado: max(clamp(20px, 5vw, 88px), (100vw - 1240px) / 2);
+}
+h2 {
+  font-size: clamp(32px, 4.2vw, 60px);
+  font-weight: 760;
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+}
+.saltar {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 9;
+  padding: 12px 18px;
+  background: #fff;
+  border-radius: var(--r1);
+}
+.saltar:focus {
+  top: 12px;
+}
+.boton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 60px;
+  padding: 0 28px;
+  border-radius: var(--r1);
+  background: var(--ocre);
+  color: var(--tinta);
+  font-size: 20px;
+  font-weight: 700;
+  text-decoration: none;
+  /* canto inferior, como un rótulo de madera */
+  box-shadow: inset 0 -5px 0 #c98509;
+  transition: transform 0.16s var(--suave), box-shadow 0.16s var(--suave);
+}
+.boton:hover {
+  background: #ffbd3a;
+}
+.boton:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 -2px 0 #c98509;
+}
+.hero :focus-visible,
+.noche :focus-visible,
+footer :focus-visible {
+  outline-color: #fff;
+}
+.cielo {
+  position: relative;
+  overflow: hidden;
+}
+.cerros {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.alero {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  margin-bottom: -44px;
+  pointer-events: none;
+}
+
+/* ───────── entrada ───────── */
+.hero {
+  /* una unidad del dibujo; de ella salen también el zócalo y la acera */
+  --k: clamp(0.5px, min(0.06vw, 0.1vh), 1.35px);
+  --acera: calc(74 * var(--k));
+  --zocalo: calc(166 * var(--k));
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+.hero .cielo {
+  flex: 1 1 168px;
+  min-height: 168px;
+}
+nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px var(--lado);
+}
+nav ul {
+  display: flex;
+  gap: 4px;
+}
+nav li a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r1);
+  color: var(--tinta);
+  font-weight: 560;
+  font-size: 17px;
+  text-decoration: none;
+}
+nav li a:hover {
+  background: rgb(255 255 255 / 0.55);
+}
+.marca {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.pared {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: linear-gradient(to top, var(--piedra) var(--acera), var(--teja) var(--acera) var(--zocalo), var(--anil) var(--zocalo));
+}
+.escena {
+  align-self: end;
+  width: calc(860 * var(--k));
+  height: auto;
+}
+.rotulo {
+  align-self: center;
+  padding: 50px 0 calc(var(--zocalo) + 16px) var(--lado);
+  color: #fff;
+}
+h1 {
+  font-size: clamp(46px, min(5.3vw, 8.3vh), 118px);
+  font-weight: 790;
+  line-height: 0.97;
+  letter-spacing: -0.03em;
+}
+h1 span {
+  display: block;
+}
+.entrada {
+  max-width: 31em;
+  margin-top: 16px;
+  text-wrap: pretty;
+  font-size: clamp(18px, 1.4vw, 25px);
+  line-height: 1.4;
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-top: 20px;
+}
+.acciones .boton {
+  flex: none;
+}
+.acciones p {
+  max-width: 17em;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.acciones p a {
+  color: #fff;
+  font-weight: 600;
+  text-underline-offset: 4px;
+  padding-block: 12px;
+}
+.saludo {
+  transform-origin: 74px 214px;
+  animation: saludo 1.1s ease-in-out 0.8s 3;
+}
+@keyframes saludo {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: rotate(5deg);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+}
+
+/* ───────── la visita ───────── */
+/* el sol del título es el mismo que alumbra la cuadra */
+.visita::before {
+  content: '';
+  position: absolute;
+  top: clamp(56px, 6vw, 96px);
+  right: max(8vw, var(--lado));
+  width: clamp(84px, 15vw, 250px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ocre);
+}
+.visita {
+  position: relative;
+  overflow: hidden;
+  padding-top: clamp(64px, 8vw, 120px);
+  background: #dde8fb;
+}
+.visita h2 {
+  max-width: 15em;
+}
+.bajada {
+  margin-top: 14px;
+  font-size: clamp(19px, 1.6vw, 23px);
+  color: var(--tinta-2);
+}
+.calle {
+  position: relative;
+  margin-top: 0;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.calle:focus-visible {
+  outline-offset: -4px;
+}
+.cuadra {
+  width: max(100%, 1280px);
+}
+.cuadra svg {
+  width: 100%;
+  height: auto;
+}
+.cuadra ol {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: var(--cal);
+}
+.cuadra li {
+  scroll-snap-align: start;
+  padding: 28px clamp(16px, 1.6vw, 36px) clamp(44px, 4.6vw, 76px);
+}
+.cuadra h3 {
+  font-size: clamp(23px, 1.75vw, 32px);
+  font-weight: 740;
+}
+.cuadra p {
+  margin-top: 8px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* ───────── día y noche ───────── */
+.turnos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.turno {
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  background: linear-gradient(to top, var(--piedra) 44px, var(--teja) 44px 112px, var(--anil) 112px);
+}
+.noche {
+  background: linear-gradient(to top, #2b3a6e 44px, #4a1f33 44px 112px, #101f55 112px);
+}
+.turno .cielo {
+  height: 21.25vw;
+}
+.cuerpo {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(20px, 3vw, 56px);
+  padding: 56px clamp(20px, 3vw, 56px) 82px var(--lado);
+}
+.noche .cuerpo {
+  padding: 56px var(--lado) 82px clamp(20px, 3vw, 56px);
+}
+.cuerpo > div {
+  align-self: center;
+  padding-bottom: 40px;
+}
+.cuerpo h2 {
+  font-size: clamp(32px, 3.2vw, 56px);
+}
+.cuerpo p {
+  margin-top: 18px;
+  font-size: clamp(17px, 1.3vw, 21px);
+}
+.cuerpo svg {
+  width: 100%;
+  height: auto;
+  max-width: 460px;
+  justify-self: center;
+}
+
+/* ───────── costos ───────── */
+.costos {
+  padding-top: clamp(64px, 8vw, 128px);
+  background: var(--ocre);
+}
+.costos h2 {
+  max-width: 14em;
+}
+.calc {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(32px, 6vw, 104px);
+  margin-top: clamp(32px, 4vw, 60px);
+}
+.dato {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  font-weight: 560;
+}
+.calc-datos .dato + .dato {
+  border-top: 2px solid rgb(107 68 0 / 0.28);
+}
+.caja {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 148px;
+  height: 54px;
+  padding: 0 14px;
+  border-radius: var(--r1);
+  background: #fff;
+}
+.caja b {
+  color: var(--tinta-2);
+  font-weight: 560;
+}
+.caja input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 23px;
+  font-weight: 700;
+  text-align: right;
+}
+.caja input::placeholder {
+  color: #5d6782;
+  font-weight: 500;
+}
+.caja input:focus {
+  outline: none;
+}
+.caja:focus-within {
+  outline: 3px solid var(--anil);
+  outline-offset: 2px;
+}
+.costos :focus-visible {
+  outline-color: var(--anil);
+}
+.camino {
+  width: 100%;
+  height: clamp(130px, 13.2vw, 260px);
+  margin-top: clamp(16px, 2vw, 32px);
+}
+.calc-aviso {
+  min-height: 44px;
+  margin-bottom: 10px;
+  font-size: 19px;
+}
+.texto {
+  min-height: 44px;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  font-weight: 680;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.calc-pre {
+  font-size: clamp(20px, 1.8vw, 26px);
+  font-weight: 600;
+}
+.calc-monto {
+  display: block;
+  font-size: clamp(50px, 8.8vw, 132px);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.calc-post {
+  margin-top: 12px;
+  font-size: clamp(18px, 1.6vw, 23px);
+}
+.calc-barra {
+  display: flex;
+  margin-top: 28px;
+  border-radius: var(--r1);
+  overflow: hidden;
+}
+.calc-barra li {
+  flex-basis: 96px;
+  min-width: 0;
+  padding: 14px 14px 16px;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.3;
+  transition: flex-grow 0.35s var(--suave);
+}
+.calc-barra b {
+  display: block;
+  font-size: clamp(17px, 1.5vw, 22px);
+}
+.c-hotel {
+  background: var(--anil);
+}
+.c-comida {
+  background: var(--verde);
+}
+.c-transporte {
+  background: var(--teja);
+}
+.cotiza {
+  margin-top: 26px;
+}
+.cotiza .caja {
+  width: 176px;
+}
+.calc-compara {
+  min-height: 1.5em;
+}
+.letra {
+  max-width: 44em;
+  margin-top: clamp(32px, 4vw, 56px);
+  font-size: 17px;
+  color: #4a2f00;
+}
+
+/* ───────── real y en obra ───────── */
+.avance {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.pintado,
+.gris {
+  position: relative;
+  padding-block: clamp(64px, 8vw, 128px);
+}
+.pintado {
+  z-index: 1;
+  background: var(--anil);
+  color: #fff;
+}
+.gris {
+  background: #d7dcdc;
+}
+.bloques {
+  position: absolute;
+  inset: 0;
+}
+.borde {
+  position: absolute;
+  top: 0;
+  left: calc(100% - 1px);
+  width: 64px;
+  height: 100%;
+}
+.rodillo {
+  position: absolute;
+  top: clamp(64px, 8vw, 128px);
+  left: 34px;
+  width: 108px;
+  transform: rotate(-4deg);
+}
+.pintado .dentro {
+  padding: 0 clamp(20px, 4vw, 64px) 0 var(--lado);
+}
+.gris .dentro {
+  position: relative;
+  padding: 0 var(--lado) 0 clamp(80px, 12.5vw, 190px);
+}
+.avance h2 {
+  font-size: clamp(32px, 3.6vw, 52px);
+}
+.avance ul {
+  display: grid;
+  gap: 20px;
+  margin-top: 30px;
+  font-size: clamp(18px, 1.4vw, 21px);
+  line-height: 1.45;
+}
+.avance b {
+  font-weight: 720;
+}
+
+/* ───────── confianza ───────── */
+.confianza {
+  padding-block: clamp(64px, 8vw, 128px);
+  background: var(--verde);
+  color: #fff;
+}
+.confianza .ancho {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(32px, 6vw, 104px);
+}
+.postigos {
+  width: min(330px, 78%);
+  height: auto;
+  margin-top: 40px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px clamp(28px, 3.4vw, 60px);
+  align-content: space-between;
+  padding-top: 12px;
+}
+dt {
+  font-size: clamp(21px, 1.75vw, 27px);
+  font-weight: 720;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+dd {
+  margin-top: 10px;
+  font-size: 18px;
+}
+
+/* ───────── cierre ───────── */
+footer {
+  background: #112150;
+  color: #fff;
+}
+footer .cielo {
+  height: clamp(160px, 20vw, 320px);
+}
+.pie {
+  padding: 40px 0 36px;
+}
+.pie .ancho:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px 48px;
+}
+.pie h2 {
+  max-width: 13em;
+}
+.pie h2 + p {
+  max-width: 34em;
+  margin-top: 14px;
+}
+.base {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 32px;
+  margin-top: clamp(48px, 6vw, 88px);
+  font-size: 16px;
+}
+.base a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: 20px;
+  color: #fff;
+}
+
+/* ───────── pantallas medianas y teléfonos ───────── */
+@media (max-width: 1080px) {
+  .cuerpo,
+  .noche .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 60px clamp(20px, 4vw, 40px) 82px;
+  }
+  .cuerpo > div {
+    align-self: start;
+    padding-bottom: 0;
+  }
+  .noche .cuerpo > div {
+    order: -1;
+  }
+  .confianza .ancho {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .postigos {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .hero {
+    --k: clamp(0.62px, 0.178vw, 1.2px);
+  }
+  .hero .cielo {
+    flex: none;
+    height: clamp(132px, 24vw, 230px);
+    min-height: 0;
+  }
+  .pared {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rotulo {
+    padding: 54px var(--lado) 0;
+  }
+  h1 {
+    font-size: clamp(44px, 13.4vw, 104px);
+  }
+  /* se recorta la puerta: quedan don Ramón y la ventanilla */
+  .escena {
+    max-width: none;
+    margin-left: calc(-28 * var(--k));
+  }
+  .hero {
+    overflow: hidden;
+  }
+  .calc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .avance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .borde,
+  .rodillo {
+    display: none;
+  }
+  .pintado .dentro,
+  .gris .dentro {
+    padding: 0 var(--lado);
+  }
+}
+@media (max-width: 700px) {
+  nav ul {
+    display: none;
+  }
+  .turnos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .turno .cielo {
+    height: 42.5vw;
+  }
+  .cuerpo svg {
+    max-width: 320px;
+  }
+  .visita::before {
+    top: 40px;
+    right: -30px;
+    opacity: 0;
+  }
+  dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+  }
+  .cotiza {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+@media (max-width: 600px) {
+  /* en un teléfono manda el dibujo; los enlaces sueltos siguen en el pie */
+  .acciones p {
+    display: none;
+  }
+  .rotulo {
+    padding-top: 44px;
+  }
+}
+@media (max-width: 420px) {
+  .calc-barra {
+    flex-direction: column;
+  }
+  .calc-barra li {
+    flex-basis: auto;
+    display: flex;
+    justify-content: space-between;
+  }
+}

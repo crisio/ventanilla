@@ -1,0 +1,19 @@
+{
+  "name": "ventanilla",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Tótem de atención remota: una persona del otro lado de la ventanilla, y un avatar cuando la oficina duerme.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=22.19" },
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev -w @ventanilla/web",
+    "dev:api": "npm run dev -w @ventanilla/api",
+    "build": "npm run build -w @ventanilla/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run e2e -w @ventanilla/web",
+    "e2e:servidor": "npm run e2e:servidor -w @ventanilla/web"
+  }
+}

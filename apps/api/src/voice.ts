@@ -1,0 +1,114 @@
+import { DAILY, LIFE, MODELS, SIZE } from './config.ts';
+import { sha256 } from './crypto.ts';
+import { ApiError, bad, within } from './http.ts';
+
+/** Voz de la asistente y oído del tótem. Si algo falla, la pantalla sigue con subtítulos y botones. */
+
+const DAY = 24 * 60 * 60_000;
+const silent = (): ApiError => new ApiError(503, 'voz_no_disponible', 'La voz no está disponible en este momento. Puede leer el mensaje y tocar la pantalla.');
+const deaf = (): ApiError => new ApiError(503, 'voz_no_disponible', 'No se pudo escuchar bien. Puede tocar la pantalla para responder.');
+
+/** Suma antes de gastar: pedidos en paralelo no se cuelan por debajo del techo. */
+async function spend(env: Env, kioskId: string, spoken: number, heard: number): Promise<void> {
+  const used = await env.DB.prepare(
+    `INSERT INTO voice_usage (kiosk_id, day, spoken_chars, heard_bytes) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (kiosk_id, day) DO UPDATE SET spoken_chars = spoken_chars + ?3, heard_bytes = heard_bytes + ?4
+     RETURNING spoken_chars, heard_bytes`,
+  ).bind(kioskId, Math.floor(Date.now() / DAY), spoken, heard).first<{ spoken_chars: number; heard_bytes: number }>();
+  if (!used || (spoken > 0 && used.spoken_chars > DAILY.spokenChars) || (heard > 0 && used.heard_bytes > DAILY.heardBytes)) {
+    throw new ApiError(429, 'voz_agotada', 'Este tótem ya usó toda la voz de hoy. Sigue funcionando con la pantalla.', 3600);
+  }
+}
+
+const mp3 = (body: BodyInit, from: string): Response => new Response(body, { headers: { 'content-type': 'audio/mpeg', 'x-voz': from } });
+
+/**
+ * Tres escalones: la caché de Cloudflare (la más rápida, pero en direcciones workers.dev
+ * puede no guardar nada), D1 (dura) y al final el modelo, que es lo que cuesta.
+ * Lo que nombra a un cliente va directo al modelo: ese audio no se guarda en ningún lado.
+ */
+export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, kioskId: string, raw: unknown, personal = false): Promise<Response> {
+  const text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (text === '' || text.length > SIZE.speech) throw bad(`El texto debe tener entre 1 y ${SIZE.speech} letras.`);
+
+  const hash = await sha256(`${MODELS.tts}|${MODELS.ttsSpeaker}|mp3|${text}`);
+  const edgeKey = new Request(`https://voz.ventanilla.invalid/${hash}`);
+  const edge = caches.default;
+  const hit = personal ? undefined : await edge.match(edgeKey).catch(() => undefined);
+  if (hit?.body) return mp3(hit.body, 'cache');
+
+  const toEdge = (audio: ArrayBuffer): Promise<void> =>
+    edge.put(edgeKey, new Response(audio, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=2592000' } })).catch(() => undefined);
+
+  const today = Math.floor(Date.now() / DAY);
+  const kept = personal ? null : await env.DB.prepare('SELECT audio, used_on FROM voice_cache WHERE hash = ?1').bind(hash).first<{ audio: number[]; used_on: number }>().catch(() => null);
+  if (kept) {
+    const audio = new Uint8Array(kept.audio).buffer;
+    ctx.waitUntil(Promise.all([
+      toEdge(audio),
+      kept.used_on === today ? null : env.DB.prepare('UPDATE voice_cache SET used_on = ?2 WHERE hash = ?1').bind(hash, today).run().catch(() => undefined),
+    ]));
+    return mp3(audio, 'guardado');
+  }
+
+  if (!env.AI) throw silent();
+  await spend(env, kioskId, text.length, 0);
+  let out: unknown;
+  try {
+    out = await within(env.AI.run(MODELS.tts, { text, speaker: MODELS.ttsSpeaker, encoding: 'mp3' }), LIFE.ttsMs);
+  } catch (e) {
+    console.error('voz: decir', e instanceof Error ? e.name : '');
+    throw silent();
+  }
+  // Los tipos dicen texto, pero el modelo devuelve el audio como flujo (o como Response si se cruzan dos llamadas).
+  const stream = out instanceof Response ? (out.ok ? out.body : null) : out instanceof ReadableStream ? (out as ReadableStream<Uint8Array>) : null;
+  if (!stream) throw silent();
+  if (personal) return mp3(stream, 'nuevo');
+
+  // El tótem empieza a recibir de una vez; la copia se guarda aparte y solo si llegó completa.
+  const [now, copy] = stream.tee();
+  ctx.waitUntil(
+    new Response(copy).arrayBuffer().then(async (audio) => {
+      if (audio.byteLength === 0) return;
+      await toEdge(audio);
+      if (audio.byteLength <= SIZE.cachedAudio) await env.DB.prepare('INSERT OR IGNORE INTO voice_cache (hash, audio, used_on) VALUES (?1, ?2, ?3)').bind(hash, audio, today).run();
+    }).catch((e: unknown) => console.error('voz: sin guardar', e instanceof Error ? e.name : '')),
+  );
+  return mp3(now, 'nuevo');
+}
+
+export async function listen(env: Env, kioskId: string, req: Request): Promise<string> {
+  const type = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (!['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave'].includes(type)) throw new ApiError(415, 'formato_no_valido', 'El audio debe venir en formato WAV.');
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  const tag = (at: number): string => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (bytes.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw bad('El audio llegó dañado.');
+  const { AI } = env;
+  if (!AI) throw deaf();
+  await spend(env, kioskId, 0, bytes.byteLength);
+  const audio = bytes.toBase64();
+
+  try {
+    // `mip_opt_out`: Deepgram no usa estas grabaciones para mejorar sus modelos.
+    const input = { audio: { body: audio, contentType: 'audio/wav' }, language: MODELS.sttLanguage, punctuate: true, smart_format: true, mip_opt_out: true };
+    // El tipo pide un objeto en `body`, pero el modelo recibe el audio en base64.
+    const r = await within(AI.run(MODELS.stt, input as unknown as Ai_Cf_Deepgram_Nova_3_Input), LIFE.sttMs);
+    const t = r.results?.channels?.[0]?.alternatives?.[0]?.transcript;
+    if (typeof t === 'string') return clip(t);
+  } catch (e) {
+    console.error('voz: escuchar', e instanceof Error ? e.name : '');
+  }
+  try {
+    const r = (await within(AI.run(MODELS.sttFallback, {
+      audio, language: 'es', task: 'transcribe', vad_filter: true, condition_on_previous_text: false,
+      initial_prompt: 'Un cliente habla en español de Honduras con el tótem de una empresa de internet.',
+    }), LIFE.sttFallbackMs)) as { text?: unknown };
+    if (typeof r.text === 'string') return clip(r.text);
+  } catch (e) {
+    console.error('voz: escuchar (respaldo)', e instanceof Error ? e.name : '');
+  }
+  throw deaf();
+}
+
+/** El hub acepta hasta 500 letras por frase. */
+const clip = (t: string): string => t.replace(/\s+/g, ' ').trim().slice(0, 500);

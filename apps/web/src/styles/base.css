@@ -1,0 +1,126 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
+
+/*
+ * La paleta sale de las fachadas pintadas de los pueblos del occidente: pared de
+ * añil, cal, zócalo de teja, postigos verdes y sol ocre.
+ */
+:root {
+  color-scheme: light;
+
+  --anil: #1f3fa8;
+  --anil-hondo: #142a72;
+  --anil-noche: #0b1840;
+  --anil-claro: #dfe6fa;
+  --cal: #f7f9f8;
+  --cal-2: #ebefee;
+  --piedra: #ccd5d8;
+  --tinta: #101b3b;
+  --tinta-2: #46506e;
+  --ocre: #f4ad1f;
+  --ocre-claro: #fdeec9;
+  --ocre-tinta: #6b4400;
+  --verde: #0b6e54;
+  --verde-claro: #d3efe5;
+  --teja: #b83a22;
+  --teja-claro: #fbe1da;
+  --blanco: #ffffff;
+
+  --letra: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
+  --cifras: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SF Mono', Consolas, monospace;
+
+  --r1: 8px;
+  --r2: 14px;
+  --r3: 22px;
+  --sombra: 0 1px 2px rgb(16 27 59 / 0.08), 0 8px 24px -8px rgb(16 27 59 / 0.18);
+
+  --suave: cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--cal);
+  color: var(--tinta);
+  font: 400 16px/1.5 var(--letra);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+a {
+  color: var(--anil);
+}
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+:focus-visible {
+  outline: 3px solid var(--ocre);
+  outline-offset: 3px;
+}
+.cifra {
+  font-variant-numeric: tabular-nums;
+}
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
