@@ -5,9 +5,11 @@ import { useEffect, useRef } from 'preact/hooks';
 import '../styles/base.css';
 import './demo.css';
 import { BASE } from '../lib/config.ts';
+import { keepFresh } from '../lib/fresco.ts';
 import { DEMO_CHANNEL, demoClock, resetDemo, type DemoClock, type Frame } from '../lib/local-hub.ts';
 import { Alert, Check, Moon, Refresh, Screen, Sun, Volume, VolumeOff, X } from '../ui/icons.tsx';
 import { Logo, ONDAS } from '../ui/logo.tsx';
+import { PHONE, Solo } from './solo.tsx';
 import { current, follow, jump, modeOf, SAMPLES, SCRIPT, start, type Reader } from './guion.ts';
 
 /* ───────── estado ───────── */
@@ -95,19 +97,6 @@ const whole = (text: string): string => text.replace(/\bL (?=\d)/g, 'L\u00a0');
 const PLACE = { totem: 'En el tótem', asesor: 'En la consola' } as const;
 const SIDE = { totem: 'Tótem', asesor: 'Consola' } as const;
 
-/**
- * En un teléfono acostado el tótem es más alto que la pantalla, y sus botones están abajo.
- * Con cada paso, y al volver a este lado, la página baja hasta ellos.
- */
-effect(() => {
-  if (tab.value !== 'totem' || at.value === 0) return;
-  requestAnimationFrame(() => {
-    const { scrollHeight, clientHeight } = document.documentElement;
-    // Por unos pixeles no se mueve nada: es el margen de abajo del tótem.
-    if (scrollHeight - clientHeight > 20) scrollTo({ top: scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  });
-});
-
 /* ───────── pantallas ───────── */
 
 function Demo() {
@@ -119,8 +108,7 @@ function Demo() {
         {panel.value && <Panel />}
       </div>
       <p class="simulacro">
-        <span class="largo"><b>Es una demostración.</b> Los clientes son inventados y los cobros, simulados. El sitio oficial de ASI Network es asi.hn.</span>
-        <span class="corto"><b>Clientes y cobros simulados.</b> Oficial: asi.hn</span>
+        <b>Es una demostración.</b> Los clientes son inventados y los cobros, simulados. El sitio oficial de ASI Network es asi.hn.
       </p>
     </div>
   );
@@ -134,10 +122,8 @@ const DayNight = () => (
 );
 const Again = () => <button type="button" class="b b-nuevo" onClick={() => restart(mode)}><Refresh size={20} /><span>Empezar de nuevo</span></button>;
 
-/** En un teléfono es el pie del tótem: el logo, el paso al otro lado y el guion. */
 function Bar() {
   const s = step.value;
-  const other = tab.value === 'totem' ? 'asesor' : 'totem';
   const n = at.value;
   const { notice } = track.value;
   return (
@@ -150,11 +136,6 @@ function Bar() {
           ? <p class="paso-ayuda paso-ojo"><Alert size={20} />{notice}</p>
           : <p class="paso-ayuda">{(s && whole(s.hint)) ?? (mode === 'dia' ? 'Ahora véala de noche, con Lucía sola.' : 'Ahora véala de día, con una persona.')}</p>}
       </div>
-      {layout.value === 'juntos' && (
-        <button type="button" class="b b-ir" data-sigue={s?.where !== other ? undefined : s.id === 'disponible' ? 'luego' : 'ya'} onClick={() => (tab.value = other)}>
-          {s?.id === 'contesta' && other === 'asesor' ? 'Contestar' : SIDE[other]}{s?.where === other && <span class="oculto">, el paso que sigue es ahí</span>}
-        </button>
-      )}
       <DayNight />
       {layout.value === 'juntos' && (
         <button type="button" class="b b-guion" aria-expanded={panel.value} aria-controls={panel.value ? 'guion' : undefined} onClick={togglePanel}><span>Guion<i> y códigos</i></span></button>
@@ -360,8 +341,6 @@ function Panel() {
         ))}
         <button ref={close} type="button" class="cerrar" aria-label="Cerrar el guion" onClick={() => (panel.value = false)}><X /></button>
       </div>
-      {/* En un teléfono no caben en la barra. */}
-      <div class="mando"><DayNight /><Again /></div>
       <div class="guion-hoja" key={sheet.value}>
         {sheet.value === 'guion' && <Script />}
         {sheet.value === 'codigos' && <Codes />}
@@ -436,6 +415,22 @@ function Apart() {
   );
 }
 
+const phone = matchMedia(PHONE);
+const small = signal(phone.matches);
+phone.addEventListener('change', () => {
+  small.value = phone.matches;
+  if (!phone.matches && demoClock() === 'real') resetDemo('dia');
+});
+
+// Mientras nadie la esté usando: en un teléfono, antes de tocar «Empezar»; en una computadora, solo al abrirla.
+let opening = true;
+setTimeout(() => (opening = false), 10_000);
+keepFresh(() => (small.peek() ? !document.querySelector('iframe')?.contentDocument?.querySelector('[data-encendido]') : opening));
+
 // La primera vez se fija el mediodía, para que la visita sea la misma a cualquier hora.
-if (demoClock() === 'real') resetDemo('dia');
-else render(<Demo />, document.getElementById('app')!);
+if (!small.peek() && demoClock() === 'real') resetDemo('dia');
+else render(<App />, document.getElementById('app')!);
+
+function App() {
+  return small.value ? <Solo /> : <Demo />;
+}

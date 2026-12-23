@@ -124,6 +124,19 @@ async function fromSite(id: string): Promise<Human | null> {
   return human(pack, where, fingerprint(text), null);
 }
 
+/** Otra persona que sale un momento: no desplaza a quien atiende de lo guardado en el equipo. */
+export async function siteGuest(id: string): Promise<HumanSource> {
+  const { pack } = (await fromSite(id))!;
+  return {
+    pack,
+    async load(name, signal) {
+      const r = await fetch(`${BASE}humanos/${id}/${name}`, { signal });
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      return r.blob();
+    },
+  };
+}
+
 async function siteChoice(): Promise<Human | null> {
   const r = await fetch(`${BASE}humanos/activo.json`, { cache: 'no-cache', signal: AbortSignal.timeout(ASK_TIMEOUT) });
   if (!r.ok) return null;

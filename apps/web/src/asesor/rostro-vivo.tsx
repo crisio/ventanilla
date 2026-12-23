@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks';
 import type { RefObject, TargetedSubmitEvent } from 'preact';
 import { type HumanPack, type HumanProject, PHOTO_LIST } from '@ventanilla/core';
 // De `index.ts` y no de `audio.ts`: directo, el empaquetador lo mete en la entrada de la consola y el tótem terminaría abriéndola.
-import { getAudioContext, resumeAudio } from '../avatar/index.ts';
+import { resumeAudio } from '../avatar/index.ts';
 import type { AvatarGesture, AvatarMood, AvatarStage } from '../avatar/types.ts';
 import { Mouth } from '../totem/voice.ts';
 import { Alert } from '../ui/icons.tsx';
@@ -30,7 +30,7 @@ export class Voice {
   private readonly mouth: Mouth;
 
   constructor(private readonly stage: Signal<AvatarStage | null>) {
-    this.mouth = new Mouth(() => stage.peek(), getAudioContext, null);
+    this.mouth = new Mouth(() => stage.peek(), null);
   }
 
   async say(l: Line): Promise<void> {

@@ -13,7 +13,7 @@ npm run dev
 
 Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su navegador, sin servidor ni cuentas. Permita la cámara y el micrófono. Pruebe con el código **1002**: don Ramón, suspendido por una factura de L 999.99.
 
-También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` convierte el teléfono en el tótem: abajo se pasa a la consola.
+También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` es solo el tótem: se toca «Empezar» y se usa, sin cámara ni micrófono. De día, «Hablar con una persona» lo contesta un asesor simulado; de noche atiende Lucía sola.
 
 ## Qué es real y qué es simulado
 
@@ -204,6 +204,8 @@ Con la base, las seis bocas y los ojos cerrados ya puede atender; las otras cinc
 **No suba la foto de una persona real:** el sistema no puede notarlo.
 
 Los tótems hablan siempre con voz de mujer y se presentan como «la asistente virtual». Con un hombre, la cara y la voz no van a coincidir.
+
+**La voz de la demostración** está grabada en `apps/web/public/voz`: son las 46 frases que Lucía dice con los clientes de ejemplo, en la misma voz del tótem de verdad. Si cambia alguna, `npm run voz` dice cuáles faltan, sin gastar nada; para grabarlas, las instrucciones están en `tools/voz/grabar.mjs`. Mientras tanto, esa frase la dice la voz del navegador. Las siete del asesor simulado están en `apps/web/src/totem/asesor-simulado.ts`; también él es inventado, cara y voz.
 
 ## Dominio propio
 

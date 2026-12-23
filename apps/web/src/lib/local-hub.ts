@@ -3,12 +3,16 @@ import {
   type DemoStore, type HubState, type KioskInfo, type OperatorInfo, type PeerId,
 } from '@ventanilla/core';
 import { answerDemo } from '@ventanilla/core/demo-faq';
+import { SOLO } from './config.ts';
 
 /**
  * El mismo hub de Cloudflare corriendo en una pestaña. La pestaña que gana el
  * candado lo hospeda; si se cierra, otra toma su lugar con el estado guardado.
+ *
+ * En un teléfono (`?solo=dia`) cada página trae su propio hub y no guarda nada: Safari congela
+ * las pestañas de atrás, y una olvidada con el candado dejaría a esta esperando para siempre.
  */
-export const DEMO_CHANNEL = 'ventanilla-demo';
+export const DEMO_CHANNEL = SOLO ? `ventanilla-solo-${crypto.randomUUID()}` : 'ventanilla-demo';
 const KEY_STATE = 'ventanilla.demo.estado';
 const KEY_STORE = 'ventanilla.demo.datos';
 const KEY_CLOCK = 'ventanilla.demo.reloj';
@@ -24,7 +28,7 @@ export type Frame =
   | { f: 'reinicia' };
 
 export type DemoClock = 'real' | 'dia' | 'noche';
-export const demoClock = (): DemoClock => (localStorage.getItem(KEY_CLOCK) as DemoClock | null) ?? 'real';
+export const demoClock = (): DemoClock => (SOLO ? (new URLSearchParams(location.search).get('solo') === 'noche' ? 'noche' : 'dia') : (localStorage.getItem(KEY_CLOCK) as DemoClock | null) ?? 'real');
 
 /** Vuelve a dejar las facturas pendientes y nadie en la fila. Recarga las pantallas abiertas. */
 export function resetDemo(clock: DemoClock = demoClock()): void {
@@ -46,6 +50,7 @@ function clockOffset(): number {
 export const demoNow = (): number => Date.now() + clockOffset();
 
 const read = <T>(k: string): T | null => {
+  if (SOLO) return null;
   try {
     return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null;
   } catch {
@@ -57,6 +62,7 @@ let asked = false;
 export function ensureLocalHub(): void {
   if (asked) return;
   asked = true;
+  if (SOLO) return startHost();
   const host = () => new Promise<never>(() => startHost());
   if (navigator.locks) void navigator.locks.request(DEMO_CHANNEL, host);
   else void host();
@@ -83,7 +89,7 @@ function startHost(): void {
     s.kioskLostAt ??= now();
     if (s.mode === 'llamada') s.operatorLostAt ??= now();
   }
-  let retired = false;
+  let retired = SOLO;
 
   const hub = new Hub(
     {

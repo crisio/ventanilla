@@ -1,12 +1,11 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { effect, useComputed, useSignal } from '@preact/signals';
-import { CODE_LENGTH, formatMoney, type Choice, type KioskPayment, type PublicAccount, type View } from '@ventanilla/core';
+import { CODE_LENGTH, DEMO_CUSTOMERS, formatMoney, type Choice, type KioskPayment, type PublicAccount, type View } from '@ventanilla/core';
 import QRCode from 'qrcode';
 import type { AvatarStage } from '../avatar/types.ts';
 import type { Human } from '../humano/find.ts';
-import { IS_LOCAL } from '../lib/config.ts';
-
+import { IS_LOCAL, SOLO } from '../lib/config.ts';
 import { receiptUrl, remoteReceiptUrl } from '../recibo/link.ts';
 import { Backspace, Check, Contactless, Hangup, Mic, MicOff, Person, Shield, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
@@ -27,7 +26,7 @@ export function Screen({ k }: { k: Kiosk }) {
     return () => ro.disconnect();
   }, [k.simulated.value]);
   return (
-    <main ref={el} class="escenario" data-fase={phase} data-retrato={portrait} style={{ ...skyVars(k.hour.value), '--mostrador': `${phase === 'reposo' ? 0 : counter}px`, ...(portrait && counter ? circleVars(size, counter) : {}) }}>
+    <main ref={el} class="escenario" data-encendido data-fase={phase} data-retrato={portrait} style={{ ...skyVars(k.hour.value), '--mostrador': `${phase === 'reposo' ? 0 : counter}px`, ...(portrait && counter ? circleVars(size, counter) : {}) }}>
       <Wall k={k} />
       <div class="ventana">
         <Scene hour={k.hour.value} />
@@ -91,17 +90,18 @@ export const Motto = () => (
 
 function Wall({ k }: { k: Kiosk }) {
   const online = k.status.value === 'conectado';
+  const soon = !online || k.greeting.value;
   return (
     <div class="pared" aria-hidden={k.phase.value !== 'reposo'}>
       <Sky />
       <Motto />
-      <button class="invitacion" data-red={online} onClick={() => k.start()} disabled={!online || k.phase.value !== 'reposo'}>
-        <span class="invitacion-grande">{online ? '¿Le ayudo?' : 'Un momento'}</span>
-        <span class="invitacion-chica">{online ? 'Acérquese o toque la pantalla' : 'Estamos recuperando la conexión'}</span>
+      <button class="invitacion" data-red={!soon} onClick={() => k.start()} disabled={soon || k.phase.value !== 'reposo'}>
+        <span class="invitacion-grande">{soon ? 'Un momento' : '¿Le ayudo?'}</span>
+        {!k.greeting.value && <span class="invitacion-chica">{!online ? 'Estamos recuperando la conexión' : SOLO ? 'Toque para empezar' : 'Acérquese o toque la pantalla'}</span>}
       </button>
       <div class="aviso">
         <Shield size="6.4cqw" />
-        <p>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.{k.simulated.value && <><br /><b>Los clientes y los pagos son inventados.</b></>}</p>
+        <p>{!SOLO && 'La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.'}{k.simulated.value && <>{!SOLO && <br />}<b>Los clientes y los pagos son inventados.</b></>}</p>
       </div>
     </div>
   );
@@ -246,8 +246,11 @@ const until = (ok: () => boolean) =>
 
 function Remote({ k }: { k: Kiosk }) {
   const v = useRef<HTMLVideoElement>(null);
+  const face = useRef<HTMLDivElement>(null);
   const call = k.call.value;
+  const adviser = k.adviser.value;
   const stream = call?.remote.value ?? null;
+  useEffect(() => (adviser && face.current ? adviser.mount(face.current) : undefined), [adviser]);
   useEffect(() => {
     if (v.current && v.current.srcObject !== stream) {
       v.current.srcObject = stream;
@@ -255,6 +258,7 @@ function Remote({ k }: { k: Kiosk }) {
     }
   }, [stream]);
   const cam = call?.remoteMedia.value.video ?? true;
+  if (adviser) return <div class="persona" ref={face} />;
   return (
     <div class="persona">
       <video ref={v} autoplay playsInline muted={k.muted.value} />
@@ -353,7 +357,7 @@ function Ears({ k }: { k: Kiosk }) {
   return (
     <p class="oido" data-modo={mode}>
       <span class="oido-senal" style={{ '--nivel': k.level.value }} aria-hidden="true"><Signal solid class="pulso" /></span>
-      {heard && mode !== 'habla' ? <span class="oido-dijo">«{heard}»</span> : mode === 'habla' ? `${k.company.value.assistantName}, asistente virtual` : mode === 'escucha' ? 'Le escucho. Hable o toque una opción.' : 'Un momento…'}
+      {heard && mode !== 'habla' ? <span class="oido-dijo">«{heard}»</span> : mode === 'habla' ? `${k.company.value.assistantName}, asistente virtual` : mode !== 'escucha' ? 'Un momento…' : k.hears.value ? 'Le escucho. Hable o toque una opción.' : 'Toque una opción.'}
     </p>
   );
 }
@@ -394,9 +398,14 @@ function ViewPanel({ k, view, short }: { k: Kiosk; view: View; short: boolean })
   return null;
 }
 
+/** Quien prueba la demostración no tiene un código a mano: una tecla escribe el de un cliente inventado, cada vez el de otro. */
+const SAMPLES = DEMO_CUSTOMERS.filter((c) => c.invoices.some((i) => i.status === 'pendiente')).map((c) => c.code);
+const tried = new Set<string>();
+
 function Keypad({ k, what, length }: { k: Kiosk; what: 'codigo' | 'telefono'; length: number }) {
   const v = useSignal('');
   const sent = useSignal(false);
+  const trial = SAMPLES.find((c) => !tried.has(c)) ?? SAMPLES[0]!;
   // Si Lucía vuelve a preguntar es que el número no llegó: el teclado tiene que servir otra vez.
   const asked = k.say.value;
   useEffect(() => {
@@ -431,6 +440,7 @@ function Keypad({ k, what, length }: { k: Kiosk; what: 'codigo' | 'telefono'; le
         {'123456789'.split('').map((d) => <button key={d} onClick={() => press(d)}>{d}</button>)}
         <button class="borrar" onClick={() => (v.value = v.value.slice(0, -1))} aria-label="Borrar el último número"><Backspace size="6.4cqw" /></button>
         <button onClick={() => press('0')}>0</button>
+        {IS_LOCAL && what === 'codigo' && <button class="prueba" disabled={sent.value} onClick={() => { v.value = trial; tried.add(trial); sent.value = true; setTimeout(() => k.choose('codigo', trial), 420); }}><small>Usar el</small>{trial}</button>}
         {what === 'telefono' && <button class="listo" disabled={v.value.length < length || sent.value} onClick={() => { sent.value = true; k.choose('telefono', v.value); }}>Listo</button>}
       </div>
     </div>
@@ -486,19 +496,20 @@ function CallBar({ k }: { k: Kiosk }) {
   const call = k.call.value;
   const st = call?.state.value;
   const mic = call?.micOn.value ?? true;
+  const adviser = k.adviser.value;
   return (
     <div class="llamada">
       <div class="letrero">
         <Signal solid class="pulso" />
         <div>
           <p class="letrero-nombre">{op?.name}</p>
-          <p>{op?.title} en vivo</p>
+          <p>{adviser ? op?.title : `${op?.title} en vivo`}</p>
         </div>
       </div>
-      <p class="llamada-estado" role="status">
-        {st === 'inestable' ? 'La conexión está débil. Un momento, por favor.' : st === 'perdida' || st === 'conectando' ? 'Conectando…' : 'Esta llamada no se graba.'}
+      <p class={adviser ? 'llamada-estado llamada-dice' : 'llamada-estado'} role="status">
+        {adviser ? adviser.words.value || 'Conectando…' : st === 'inestable' ? 'La conexión está débil. Un momento, por favor.' : st === 'perdida' || st === 'conectando' ? 'Conectando…' : 'Esta llamada no se graba.'}
       </p>
-      <button class="redondo" aria-pressed={!mic} onClick={() => call?.setMic(!mic)} aria-label={mic ? 'Apagar mi micrófono' : 'Encender mi micrófono'}>{mic ? <Mic size="6cqw" /> : <MicOff size="6cqw" />}</button>
+      {!adviser && <button class="redondo" aria-pressed={!mic} onClick={() => call?.setMic(!mic)} aria-label={mic ? 'Apagar mi micrófono' : 'Encender mi micrófono'}>{mic ? <Mic size="6cqw" /> : <MicOff size="6cqw" />}</button>}
       <button class="colgar" onClick={() => k.hangUp()}><Hangup size="7cqw" />Terminar</button>
     </div>
   );

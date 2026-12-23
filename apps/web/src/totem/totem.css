@@ -910,6 +910,19 @@ body {
   font-size: calc(5 * var(--w));
   font-weight: 700;
 }
+/* En la demostración, el código de un cliente inventado en una sola tecla. */
+.teclas .prueba {
+  align-content: center;
+  gap: calc(0.7 * var(--w));
+  border: 0;
+  background: var(--boton);
+  font-size: calc(5.6 * var(--w));
+  font-weight: 700;
+}
+.teclas .prueba small {
+  font-size: calc(3.1 * var(--w));
+  font-weight: 600;
+}
 .teclas .listo:disabled {
   background: var(--fondo-2);
   color: #5a6481;
@@ -1182,6 +1195,21 @@ body {
   box-shadow: 0 calc(1.4 * var(--w)) calc(4 * var(--w)) rgb(4 9 36 / 0.35);
   transition: opacity 300ms 200ms;
 }
+/* Con una hoja alta abajo queda poca ventana: el nombre se achica a la esquina y no le tapa la boca. */
+.mostrador:has(.cobro, .cobro-no, .aprobado) .letrero {
+  bottom: calc(100% + 2.6 * var(--w));
+  left: calc(2.6 * var(--w));
+  max-width: calc(34 * var(--w));
+  padding: calc(1.6 * var(--w)) calc(2.8 * var(--w));
+  border-radius: calc(3 * var(--w));
+  font-size: calc(3 * var(--w));
+}
+.mostrador:has(.cobro, .cobro-no, .aprobado) .letrero .pulso {
+  display: none;
+}
+.mostrador:has(.cobro, .cobro-no, .aprobado) .letrero-nombre {
+  font-size: calc(3.9 * var(--w));
+}
 /* Con las hojas cerradas ya se lee quién viene. */
 [data-cerrados='true'] ~ .mostrador .letrero {
   opacity: 0;
@@ -1204,6 +1232,11 @@ body {
   font-weight: 500;
   line-height: 1.28;
   color: var(--tinta-2);
+}
+/* Lo que va diciendo el asesor simulado: es lo único que hay que leer ahí. */
+.llamada-dice {
+  font-size: calc(4.1 * var(--w));
+  color: inherit;
 }
 .redondo {
   width: calc(15 * var(--w));
@@ -1326,7 +1359,7 @@ body {
   line-height: 1.24;
 }
 .cobro-privado {
-  margin-top: calc(2.6 * var(--w));
+  margin: calc(2.6 * var(--w)) calc(3.4 * var(--w)) 0 0;
   display: flex;
   gap: calc(1.6 * var(--w));
   align-items: center;

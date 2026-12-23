@@ -36,11 +36,6 @@ body,
 .demo u {
   display: inline-block;
 }
-.b.b-ir,
-.mando,
-.corto {
-  display: none;
-}
 
 /* ───── barra de quien presenta ───── */
 .barra {
@@ -1470,279 +1465,119 @@ body,
 }
 
 /*
- * En un teléfono, el teléfono es el tótem: su marco con la cámara arriba, la pantalla, y abajo
- * el pie con el logo, el paso a la consola y el guion. Entero y sin deslizar.
+ * En un teléfono, el teléfono es el tótem y nada más: su marco con la cámara arriba, la
+ * pantalla, y abajo el pie con el logo, la hora y empezar de nuevo. Entero y sin deslizar.
  */
-@media (max-width: 639px), (max-height: 500px) {
-  .demo {
-    --barra: 62px;
-    --lados: 5px;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .largo,
-  .pestanas,
-  .barra :is(.hora, .b-nuevo) {
+.solo {
+  --lados: 5px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* También lo que queda detrás de los botones de Safari: el piso de la tienda. */
+.solo,
+body:has(.solo) {
+  background: #c9d8f3;
+}
+.solo[data-hora='noche'],
+body:has(.solo[data-hora='noche']) {
+  background: #0c1650;
+}
+.solo .escenario {
+  display: block;
+  min-height: 0;
+  container-type: size;
+}
+.solo .mueble::before,
+.solo .mueble::after {
+  display: none;
+}
+/* En un teléfono bajito el tótem se hace más angosto, como si uno se alejara: todo sigue cabiendo. */
+.solo .mueble {
+  width: min(100cqw - 2 * var(--lados), 100cqh * 0.68);
+  height: 100%;
+  margin: 0 auto;
+  padding-top: var(--lados);
+}
+.solo .marco {
+  height: 100%;
+  padding: 21px 8px 9px;
+  border-radius: 30px 30px 12px 12px;
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.3), 0 10px 24px rgb(11 27 94 / 0.35);
+}
+.solo .camara {
+  top: 7px;
+  width: 9px;
+  height: 9px;
+}
+.solo .pantalla {
+  height: 100%;
+  border-radius: 20px 20px 6px 6px;
+}
+.solo .barra {
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: min(100% - 32px, 460px);
+  min-height: 0;
+  margin-inline: auto;
+  padding: 7px 8px 9px 14px;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(90deg, #d5dff2, #fff 14%, #fff 78%, #dbe4f5);
+  box-shadow: inset 0 9px 10px -6px rgb(11 27 94 / 0.35), 0 9px 18px -4px rgb(11 27 94 / 0.4);
+  color: var(--marino);
+}
+.solo[data-hora='noche'] .barra {
+  background: linear-gradient(90deg, #98a8d4, #cfd9f2 14%, #cfd9f2 78%, #a4b3dc);
+}
+.solo .casa {
+  height: 25px;
+  margin: 0 auto 0 0;
+}
+.solo .casa svg > path {
+  fill: var(--logo);
+}
+.solo .hora {
+  margin: 0;
+  padding: 2px;
+  background: rgb(11 27 94 / 0.12);
+  box-shadow: none;
+}
+.solo .hora button {
+  gap: 5px;
+  padding: 0 13px 0 10px;
+  font-size: 15px;
+}
+.solo .hora button[aria-pressed='true'] {
+  background: var(--marino);
+  color: #fff;
+}
+.solo .barra .b {
+  width: 46px;
+  padding: 0;
+  border: 0;
+  background: rgb(11 27 94 / 0.12);
+}
+@media (max-width: 345px) {
+  .solo .hora svg {
     display: none;
   }
-  .corto {
-    display: inline;
-  }
-  .barra {
-    gap: 7px;
-    min-height: 0;
-    padding: 7px 12px 11px;
-  }
-  .casa {
-    height: 25px;
-    margin: 0 auto 0 0;
-  }
-  .b {
-    min-height: 44px;
-    padding: 0 14px;
-    font-size: 15px;
-  }
-  .b.b-ir {
-    display: inline-flex;
-  }
-  /* Un punto si algo queda pendiente del otro lado; amarillo entero cuando ya lo están esperando ahí. */
-  .b-ir[data-sigue='luego']::before {
-    content: '';
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #f0b400;
-  }
-  .b-ir[data-sigue='ya'] {
-    border-color: transparent !important;
-    background: var(--boton) border-box;
-    color: var(--marino);
-  }
-  .paso {
-    order: 0;
-    flex-basis: 0;
-  }
-  .paso-lugar {
-    display: none;
-  }
-  .paso-titulo {
-    margin: 0;
-    font-size: 16px;
-  }
-  .paso-ayuda {
-    font-size: 14px;
-    line-height: 1.3;
-  }
-  .avance {
-    height: 4px;
-  }
-  .avance .ahora::after {
-    left: -6px;
-    top: -4px;
-    width: 12px;
-    height: 12px;
-    box-shadow: 0 0 0 3px rgb(255 200 0 / 0.3);
-  }
-  .avance .ahora:first-child::after {
-    left: 4px;
-  }
-
-  /* ── el tótem ── */
-  /* También lo que queda detrás de los botones de Safari: el piso de la tienda. */
-  .demo[data-lado='totem'],
-  body:has(.demo[data-lado='totem']) {
-    background: #c9d8f3;
-  }
-  .demo[data-lado='totem'][data-hora='noche'],
-  body:has(.demo[data-lado='totem'][data-hora='noche']) {
-    background: #0c1650;
-  }
-  body:has(.demo[data-lado='asesor']) {
-    background: var(--noche);
-  }
-  .demo[data-lado='totem'] :is(.simulacro, .avance) {
-    display: none;
-  }
-  .demo[data-lado='totem'] .paso {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .lado-totem {
-    container-type: size;
-  }
-  .franja,
-  .base,
-  .pie,
-  .lector,
-  .mueble::before,
-  .mueble::after {
-    display: none;
-  }
-  /* En un teléfono bajito el tótem se hace más angosto, como si uno se alejara: todo sigue cabiendo. */
-  .mueble {
-    width: min(100cqw - 2 * var(--lados), 100cqh * 0.68);
-    height: 100%;
-    margin: 0 auto;
-    padding-top: var(--lados);
-  }
-  .marco {
-    height: 100%;
-    padding: 21px 8px 9px;
-    border-radius: 30px 30px 12px 12px;
-    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.3), 0 10px 24px rgb(11 27 94 / 0.35) !important;
-  }
-  .camara {
-    top: 7px;
-    width: 9px;
-    height: 9px;
-  }
-  .pantalla {
-    height: 100%;
-    border-radius: 20px 20px 6px 6px;
-  }
-  .demo[data-lado='totem'] .barra {
-    order: 2;
-    width: min(100% - 32px, 460px);
-    margin-inline: auto;
-    border-radius: 0 0 14px 14px;
-    background: linear-gradient(90deg, #d5dff2, #fff 14%, #fff 78%, #dbe4f5);
-    box-shadow: inset 0 9px 10px -6px rgb(11 27 94 / 0.35), 0 9px 18px -4px rgb(11 27 94 / 0.4);
-    color: var(--marino);
-  }
-  .demo[data-lado='totem'][data-hora='noche'] .barra {
-    background: linear-gradient(90deg, #98a8d4, #cfd9f2 14%, #cfd9f2 78%, #a4b3dc);
-  }
-  .demo[data-lado='totem'] .casa svg > path {
-    fill: var(--logo);
-  }
-  .demo[data-lado='totem'] .barra .b:not([aria-expanded='true']) {
-    border-color: rgb(11 27 94 / 0.45);
-  }
-  .demo[data-lado='totem'] .barra .b[aria-expanded='true'] {
-    background: var(--marino);
-    color: #fff;
-  }
-
-  /* ── la consola ── */
-  .demo[data-lado='asesor'] .casa {
-    display: none;
-  }
-
-  .sonido {
-    flex-wrap: wrap;
-    gap: 10px 8px;
-    margin: 0;
-    padding: 12px;
-    border-radius: 0;
-    box-shadow: none;
-    border-bottom: 1px solid var(--linea);
-  }
-  .sonido p {
-    flex-basis: calc(100% - 40px);
-  }
-  .sonido .b {
-    flex: 1;
-    padding: 0 8px;
-    white-space: nowrap;
-  }
-  .lado-asesor {
-    padding: 0;
-  }
-  .lado-asesor > h2,
-  .cuello,
-  .mesa {
-    display: none;
-  }
-  .monitor {
-    flex: 1;
-    aspect-ratio: auto;
-    margin: 0 !important;
-    padding: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .ajuste,
-  .cerrada {
-    border-radius: 0;
-  }
-  .hojas {
-    gap: 2px;
-    padding: 10px 10px 10px 12px;
-  }
-  .hojas button {
-    padding: 0 15px;
-  }
-  .mando {
-    flex: none;
-    display: flex;
-    gap: 8px;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--linea);
-    background: var(--fondo);
-  }
-  .mando > * {
-    flex: 1 0 auto;
-    color: var(--marino);
-  }
-  .mando :is(i, svg) {
-    display: none;
-  }
-  .mando .hora {
-    background: #dfe6f6;
-    box-shadow: none;
-  }
-  .mando .hora button {
-    flex: 1;
-    justify-content: center;
-  }
-  .mando .hora button[aria-pressed='true'] {
-    background: var(--marino);
-    color: #fff;
-  }
-  .mando .b {
-    padding: 0 10px;
-    border-color: rgb(11 27 94 / 0.45);
-  }
-  .guion {
-    position: fixed;
-    top: 10px;
-    max-height: calc(100dvh - 20px);
-  }
-  .guion-hoja {
-    padding: 20px 18px 24px;
-  }
-  .clientes li {
-    grid-template-columns: 68px minmax(0, 1fr);
-  }
-  .clientes-codigo {
-    font-size: 24px;
-  }
-  .clientes-debe {
-    grid-column: 2;
-    margin-top: 4px;
-    text-align: left;
-  }
-  .clientes-debe span {
-    display: inline;
+  .solo .hora button {
+    padding-inline: 13px;
   }
 }
 /* Acostado, el teléfono es bajito: el tótem se queda de su ancho y se desliza; el pie no se pierde. */
-@media (max-height: 500px) {
-  .demo[data-lado='totem'] {
+@media (max-height: 500px) and (orientation: landscape) {
+  .solo {
     height: auto;
     min-height: 100dvh;
     overflow: visible;
   }
-  .demo[data-lado='totem'] .escenario {
-    grid-template-rows: 640px;
-    overflow: clip;
+  .solo .escenario {
+    flex: none;
+    height: 640px;
   }
-  .demo[data-lado='totem'] .lado-totem {
-    grid-area: 1 / 1;
-  }
-  .mueble {
+  .solo .mueble {
     width: 400px;
   }
-  .demo[data-lado='totem'] .barra {
+  .solo .barra {
     position: sticky;
     bottom: 0;
   }

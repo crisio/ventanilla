@@ -3,12 +3,14 @@ import {
   localTime,
   type Availability, type FaceBox, type KioskInfo, type KioskPayment, type KioskTrouble, type OperatorInfo, type PaymentOutcome, type Say, type ToKiosk,
 } from '@ventanilla/core';
+import { audioSession, resumeAudio, unlockAudio } from '../avatar/audio.ts';
 import type { AvatarStage } from '../avatar/types.ts';
-import { IS_LOCAL } from '../lib/config.ts';
+import { IS_LOCAL, SOLO } from '../lib/config.ts';
 import type { KioskLink } from '../lib/link.ts';
 import { openMedia, stopMedia, type MediaProblem } from '../lib/media.ts';
-import { Call } from '../lib/rtc.ts';
+import { Call, type CallView } from '../lib/rtc.ts';
 import { type BridgePinpad, createPinpad, deliverOutcomes, PinpadError, type SimulatedPinpad } from '../pinpad/driver.ts';
+import type { SimulatedAdviser } from './asesor-simulado.ts';
 import { Eyes } from './eyes.ts';
 import { browserEar, Mouth, serverEar, type Ear } from './voice.ts';
 
@@ -21,6 +23,15 @@ export interface KioskOptions {
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Espera a que se cumpla. Lee señales adentro para enterarse de los cambios. */
+const when = (ok: () => unknown) =>
+  new Promise<void>((done) => {
+    const stop = effect(() => {
+      if (!ok()) return;
+      done();
+      queueMicrotask(() => stop());
+    });
+  });
 
 /** Une todo lo que pasa en el tótem. La pantalla solo lee señales y llama métodos. */
 export class Kiosk {
@@ -35,7 +46,7 @@ export class Kiosk {
   readonly level = signal(0);
   /** null = no está en la fila. */
   readonly position = signal<number | null>(null);
-  readonly call = signal<Call | null>(null);
+  readonly call = signal<CallView | null>(null);
   readonly operator = signal<OperatorInfo | null>(null);
   readonly payment = signal<KioskPayment | null>(null);
   readonly paymentFor = signal('');
@@ -47,6 +58,12 @@ export class Kiosk {
   /** Si es una demostración. Con servidor lo dice él, al conectarse. */
   readonly simulated = signal(IS_LOCAL);
   readonly muted = signal(false);
+  /** En un teléfono no hay consola al lado: contesta un asesor simulado. */
+  readonly adviser = signal<SimulatedAdviser | null>(null);
+  /** Si hay con qué escucharle. Sin eso no se le pide que hable. */
+  readonly hears = signal(false);
+  /** Ya se encendió y Lucía está por saludar. */
+  readonly greeting = signal(false);
   readonly stage = signal<AvatarStage | null>(null);
   readonly mouth: Mouth;
   /** Lo escoge el hub al dar la bienvenida: simulado o el puente de la terminal del banco. */
@@ -58,7 +75,6 @@ export class Kiosk {
 
   private ear: Ear | null = null;
   private eyes: Eyes | null = null;
-  private ctx: AudioContext | null = null;
   private lastActivity = 0;
   private lastFace = 0;
   private quietTimer = 0;
@@ -83,13 +99,13 @@ export class Kiosk {
   private reopening = 0;
   private noSignal = 0;
   /** La llamada a la que se le está contando el silencio. */
-  private watched: Call | null = null;
+  private watched: CallView | null = null;
   /** Ya se le dijo al hub que aquí no hay nadie. */
   private gone = false;
 
   constructor(private readonly o: KioskOptions) {
     this.muted.value = o.muted;
-    this.mouth = new Mouth(() => this.stage.value, () => this.audio(), o.token);
+    this.mouth = new Mouth(() => this.stage.value, o.token);
     this.mouth.muted = o.muted;
     o.link.on((m) => void this.receive(m));
     this.tickClock();
@@ -98,6 +114,12 @@ export class Kiosk {
     // Tocar la pantalla es estar ahí, aunque la cámara no alcance a ver a la persona
     // (en silla de ruedas, agachada) y aunque escriba su número despacio.
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.busy(), { passive: true });
+    // Una llamada o cambiar de aplicación le quitan el sonido a la página: con el siguiente toque vuelve.
+    const sound = () => {
+      if (this.awake.peek() && document.visibilityState === 'visible') void resumeAudio();
+    };
+    addEventListener('click', sound, { passive: true });
+    document.addEventListener('visibilitychange', sound);
     effect(() => {
       this.stage.value?.setHour(this.hour.value);
     });
@@ -133,21 +155,29 @@ export class Kiosk {
     this.hour.value = localTime(this.now(), this.company.value.timeZone).hour;
   }
 
-  audio(): AudioContext {
-    this.ctx ??= new AudioContext();
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
-    return this.ctx;
-  }
-
   /** Debe llamarse desde un toque: el navegador exige un gesto para sonar y pedir cámara. */
   async powerOn(): Promise<void> {
-    this.audio();
+    audioSession(SOLO ? 'playback' : 'play-and-record');
+    unlockAudio();
     void this.keepAwake();
+    if (SOLO) {
+      this.awake.value = true;
+      return this.greet();
+    }
     navigator.mediaDevices?.addEventListener('devicechange', () => {
       if (this.mediaProblem.peek()) this.reopen(1000, true); // Alguien volvió a conectar el cable.
     });
     await this.openSenses();
     this.awake.value = true;
+  }
+
+  /** En un teléfono no hay cámara que note a nadie: el toque de «Empezar» ya es la visita. */
+  private async greet(): Promise<void> {
+    this.greeting.value = true;
+    const ready = () => this.info.value && this.stage.value && (!this.adviser.value || this.availability.value?.free);
+    await Promise.race([when(ready), when(() => !!this.info.value).then(() => sleep(3500))]);
+    if (this.phase.value === 'reposo') this.start();
+    this.greeting.value = false;
   }
 
   /** Abre cámara y micrófono. Se repite sola si alguien desconecta y vuelve a conectar un cable. */
@@ -186,6 +216,8 @@ export class Kiosk {
       this.ear = ear;
       if (!ear) this.reopen(60_000); // Sin red no se pudo cargar: se prueba otra vez.
     }
+    this.hears.value = !!stream?.getAudioTracks().length && !!this.ear?.supported;
+    if (!stream?.getAudioTracks().length) audioSession('playback');
     if (stream?.getVideoTracks().length) {
       this.eyes = new Eyes({
         presence: (p) => {
@@ -216,7 +248,7 @@ export class Kiosk {
   private reportTrouble(): (() => void) | void {
     const reader = this.pinpad.value;
     const kinds = new Set(this.media.value?.getTracks().map((t) => t.kind));
-    if (!this.awake.value || this.status.value !== 'conectado' || !reader) return;
+    if (SOLO || !this.awake.value || this.status.value !== 'conectado' || !reader) return;
     const trouble: KioskTrouble[] = [];
     if (!kinds.has('video')) trouble.push('camara');
     if (!kinds.has('audio')) trouble.push('microfono');
@@ -275,7 +307,7 @@ export class Kiosk {
   private checkGone(): void {
     const cut = this.phase.value === 'llamada' && this.status.value !== 'conectado' && this.call.value?.state.value !== 'conectada';
     if ((this.phase.value !== 'avatar' && !cut) || this.eyes?.present || this.speaking.value || this.paying.value) return;
-    const limit = this.eyes?.ok ? 20_000 : 60_000;
+    const limit = SOLO ? 180_000 : this.eyes?.ok ? 20_000 : 60_000;
     if (performance.now() - this.lastActivity <= limit) return;
     // Sin conexión nadie va a mandar a limpiar la pantalla, y ahí puede haber una cuenta.
     if (this.status.value === 'conectado') this.tellPresence(false);
@@ -453,7 +485,7 @@ export class Kiosk {
     // Si había apagado su micrófono, sigue apagado: no se entera de que la llamada es otra.
     const mute = resumed && this.call.value?.micOn.peek() === false;
     this.call.value?.close();
-    const call = new Call({ callId: m.callId, role: 'totem', ice: m.ice, send: (callId, signal) => this.o.link.send({ t: 'rtc', callId, signal }) });
+    const call: CallView = this.adviser.value?.answer() ?? new Call({ callId: m.callId, role: 'totem', ice: m.ice, send: (callId, signal) => this.o.link.send({ t: 'rtc', callId, signal }) });
     this.callId = m.callId;
     this.plaque.value = resumed ? 'Recuperando la llamada…' : `Lo comunico con ${m.operator.name}`;
     batch(() => {

@@ -57,7 +57,7 @@ La interfaz escala con el ancho de la pantalla, así que mida con una regla en e
 
 **Con lector de tarjetas de verdad:** en el tótem, el botón de ajustes de arriba a la derecha (en la pantalla de *Encender*, o abriendo `/totem/?ajustes`) pide el puerto y la clave que muestra el [puente](../tools/pinpad-bridge/README.md) y dice ahí mismo si contestó o qué falta.
 
-**Un teléfono o una tableta como tótem de prueba:** `/demo/` en un teléfono se ve como el mueble entero, y abajo quedan la consola y el guion. Para uno de verdad, abra `/totem/` en el teléfono y vincúlelo como arriba. En iPhone, *Compartir → Agregar a inicio* lo abre sin las barras de Safari; vincúlelo ya abierto desde ahí, porque Safari y el ícono no comparten lo guardado.
+**Un teléfono o una tableta como tótem de prueba:** `/demo/` en un teléfono es el tótem y nada más. No pide cámara ni micrófono: se usa tocando, y quien contesta es un asesor simulado. Se oye aunque el iPhone esté en silencio, si tiene volumen. Para uno de verdad, abra `/totem/` en el teléfono y vincúlelo como arriba. En iPhone, *Compartir → Agregar a inicio* lo abre sin las barras de Safari; vincúlelo ya abierto desde ahí, porque Safari y el ícono no comparten lo guardado.
 
 En un equipo sin tarjeta de video, `?avatar=fijo` deja un retrato quieto de la Lucía en 3D. Sirve para probar; para atender, consiga un equipo que mueva a Lucía con soltura.
 

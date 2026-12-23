@@ -22,7 +22,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 
 En la pantalla del tótem el cliente ve su primer nombre y una inicial, su plan y lo que debe. No su apellido completo, ni su teléfono, ni su dirección. Alcanza el código de 4 números para ver eso: es un compromiso consciente, y está en [SECURITY.md](../SECURITY.md).
 
-**Demostración.** Sin servidor, todo corre en el navegador con clientes inventados. Dos excepciones que no controlamos: el reconocimiento de voz y algunas voces de Chrome son servicios de Google y mandan audio o texto a sus servidores. No use datos reales en la demostración.
+**Demostración.** Sin servidor, todo corre en el navegador con clientes inventados. Dos excepciones que no controlamos: el reconocimiento de voz y algunas voces de Chrome son servicios de Google y mandan audio o texto a sus servidores. En un teléfono la demostración no abre la cámara ni el micrófono. No use datos reales en la demostración.
 
 ### La caché de voz
 

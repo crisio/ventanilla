@@ -40,6 +40,30 @@ export async function resumeAudio(timeoutMs = 400): Promise<boolean> {
   return (ctx as AudioContext).state === 'running';
 }
 
+/**
+ * Dentro de un toque: Safari no deja que suene nada en una página si lo primero no salió de ahí,
+ * ni la voz del navegador ni la grabada. Las dos arrancan en silencio.
+ */
+export function unlockAudio(): void {
+  void resumeAudio();
+  const ctx = getAudioContext();
+  const hush = ctx.createBufferSource();
+  hush.buffer = ctx.createBuffer(1, 1, 22_050);
+  hush.connect(ctx.destination);
+  hush.start();
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+}
+
+/** En un iPhone: que se oiga aunque el botón de silencio esté puesto. Con micrófono hay que decirlo antes de abrirlo. */
+export function audioSession(type: 'playback' | 'play-and-record'): void {
+  const { audioSession: session } = navigator as { audioSession?: { type: string } };
+  if (session) session.type = type;
+}
+
 /** Energía de la voz cada 10 ms, suavizada y normalizada a su propio pico. */
 export function energyEnvelope(buffer: AudioBuffer): Envelope {
   const hop = 0.01;

@@ -2,11 +2,12 @@
  * Recorrido completo en un navegador real, con cámara y micrófono de mentira:
  *   de día  → llega alguien, pide una persona, lo atienden por video, paga y queda reactivado;
  *   en la fila → con la cuenta en pantalla, todos los botones se alcanzan;
- *   de noche → Lucía hace lo mismo sola.
+ *   de noche → Lucía hace lo mismo sola;
+ *   en un teléfono → la demostración de un solo toque, con las reglas de sonido de un iPhone.
  *
  *   npm run e2e            compila, sirve dist/ y prueba
  *   E2E_URL=http://… npm run e2e   prueba contra algo que ya está corriendo
- *   SOLO=dia|noche         una sola parte
+ *   SOLO=dia|noche|fono    una sola parte
  *   AVATAR=1               con el modelo 3D (lento si no hay GPU)
  *   CAPTURAS=carpeta       guarda una imagen de cada paso
  */
@@ -18,9 +19,9 @@ import { join, resolve } from 'node:path';
 
 const web = resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
-let chromium;
+let chromium, devices;
 try {
-  ({ chromium } = require('playwright'));
+  ({ chromium, devices } = require('playwright'));
 } catch {
   console.error('Falta Playwright: npm i -D playwright && npx playwright install chromium');
   process.exit(2);
@@ -44,9 +45,10 @@ if (!process.env.E2E_URL) {
   server = await run(['preview', '--port', String(PORT), '--strictPort'], true);
 }
 
+const GPU = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 const browser = await chromium.launch({
   args: [
-    '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    ...GPU,
     '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ...(process.env.CARA ? [`--use-file-for-fake-video-capture=${process.env.CARA}`] : []),
@@ -249,11 +251,152 @@ async function night() {
   await ctx.close();
 }
 
+/**
+ * Lo que Safari hace en un iPhone y aquí no se nota: no deja sonar nada que no haya empezado con
+ * un toque, y la lista de voces llega vacía. Anota en la página de arriba todo lo que suena.
+ */
+const iphone = () => {
+  const log = (window.top.sonido ??= []);
+  let free = false;
+  speechSynthesis.getVoices = () => [];
+  speechSynthesis.speak = (u) => {
+    free ||= navigator.userActivation.isActive;
+    if (free && u.text.trim()) log.push(['navegador', u.text]);
+    setTimeout(() => u.onend?.(), 50);
+  };
+  const { start } = AudioBufferSourceNode.prototype;
+  AudioBufferSourceNode.prototype.start = function (...a) {
+    if (this.buffer.length > 1) log.push([this.context.state === 'running' ? 'grabada' : 'muda', this.buffer.duration]);
+    return start.apply(this, a);
+  };
+};
+
+async function phone() {
+  console.log('En un teléfono');
+  const safari = await chromium.launch({ args: [...GPU, '--autoplay-policy=document-user-activation-required'] });
+  const visit = async (name, before = async () => undefined) => {
+    const ctx = await safari.newContext({ ...devices['iPhone 14'], ...(shots ? {} : { deviceScaleFactor: 1 }) });
+    ctx.setDefaultTimeout(45_000);
+    await ctx.addInitScript(iphone);
+    await before(ctx);
+    const p = await open(ctx, 'demo/', name);
+    p.on('requestfailed', (q) => q.failure()?.errorText !== 'net::ERR_ABORTED' && problems.push(`${name}: ${q.url()} ${q.failure()?.errorText}`));
+    return [p, p.frameLocator('iframe')];
+  };
+  /** Todo lo que se toca cabe, dentro de su marco, en un teléfono chico, uno grande y uno acostado. */
+  const fitsPhone = async (p, what) => {
+    const was = p.viewportSize();
+    for (const [width, height] of [[375, 548], [360, 560], [320, 454], [430, 739], [740, 340]]) {
+      await p.setViewportSize({ width, height });
+      await p.waitForTimeout(700);
+      const cut = await p.evaluate(() => {
+        const inner = document.querySelector('iframe').contentWindow;
+        const out = (w) => (b) => { const q = b.getBoundingClientRect(); return q.width > 0 && getComputedStyle(b).visibility === 'visible' && (q.top < -1 || q.left < -1 || q.right > w.innerWidth + 1 || q.bottom > w.innerHeight + 1); };
+        return [...(document.documentElement.scrollWidth > innerWidth ? ['la página, a lo ancho'] : []), ...[...document.querySelectorAll('.barra button, .barra a')].filter(out(window)), ...[...inner.document.querySelectorAll('button')].filter(out(inner))].map((b) => b.textContent || b.className);
+      });
+      assert.deepEqual(cut, [], `no cabe en un teléfono de ${width}×${height}: ${what}`);
+    }
+    await p.setViewportSize(was);
+  };
+  const heard = (p) => p.evaluate(() => window.sonido);
+  /** Todo sonó, y con la voz grabada: la del navegador es solo el respaldo. */
+  const allRecorded = async (p, least) => {
+    const log = await heard(p);
+    assert.ok(log.length >= least, `solo se oyeron ${log.length} frases`);
+    assert.deepEqual(log.filter(([how]) => how !== 'grabada'), [], 'algo no sonó, o no estaba grabado');
+  };
+
+  const day = async () => {
+    const [p, k] = await visit('teléfono de día');
+    await k.locator('.retrato').waitFor();
+    await fitsPhone(p, 'el inicio');
+    await snap(p, '20-fono-inicio');
+    assert.equal(await p.getByText(/consola|guion/i).count(), 0, 'en un teléfono solo está el tótem');
+    await k.getByRole('button', { name: 'Empezar' }).tap();
+    await said(k, /ayudar/);
+    step('un toque, y Lucía saluda sola');
+    await fitsPhone(p, 'el saludo');
+    await k.getByRole('button', { name: 'Hablar con una persona' }).tap();
+    await k.locator('.llamada-dice', { hasText: 'le saluda Daniel' }).waitFor();
+    await k.locator('.persona canvas').waitFor();
+    await k.getByText('Asesor simulado').waitFor();
+    step('contesta el asesor simulado');
+    await k.locator('.tarjeta').waitFor();
+    await fitsPhone(p, 'el cobro en la llamada');
+    await snap(p, '21-fono-cobro');
+    await k.getByRole('button', { name: 'Probar un rechazo' }).tap();
+    await k.locator('.cobro-no').waitFor();
+    await k.locator('.tarjeta').waitFor();
+    await k.locator('.tarjeta').tap();
+    await k.locator('.llamada-dice', { hasText: 'ya está funcionando' }).waitFor();
+    await snap(p, '22-fono-aprobado');
+    step('un rechazo, otra tarjeta y quedó pagado');
+    await k.locator('.llamada').waitFor({ state: 'detached' });
+    await k.locator('.aprobado').waitFor();
+    step('se despidió y volvió Lucía');
+    await allRecorded(p, 6);
+  };
+
+  const night = async () => {
+    const [p, k] = await visit('teléfono de noche');
+    await p.getByRole('button', { name: 'Noche' }).tap();
+    await k.getByText('atiendo yo sola').waitFor();
+    await k.getByRole('button', { name: 'Empezar' }).tap();
+    await k.getByRole('button', { name: 'Pagar mi internet' }).tap();
+    await k.locator('.prueba').waitFor();
+    await fitsPhone(p, 'el teclado');
+    await k.locator('.prueba', { hasText: '1002' }).tap();
+    await k.getByRole('button', { name: /^Pagar L/ }).tap();
+    await k.locator('.tarjeta').tap();
+    await k.locator('.aprobado').waitFor();
+    step('de noche, Lucía cobra sola con el código de prueba');
+    await k.getByRole('button', { name: 'Pagar otra cuenta' }).tap();
+    await k.locator('.prueba', { hasText: '2045' }).waitFor();
+    await dial(k, '9999');
+    await said(k, /no encontr/i);
+    await allRecorded(p, 5);
+    await p.getByRole('button', { name: 'Empezar de nuevo' }).tap();
+    await k.getByRole('button', { name: 'Empezar' }).waitFor();
+    step('empezar de nuevo');
+  };
+
+  /** Un teléfono que abre la página de ayer: se da cuenta y se recarga, una sola vez. */
+  const stale = async () => {
+    let asked = 0;
+    const [p, k] = await visit('teléfono con la página de ayer', (ctx) =>
+      ctx.route(/\/demo\/$/, async (route) => {
+        if (route.request().isNavigationRequest()) return route.fallback();
+        asked++;
+        const r = await route.fetch();
+        return route.fulfill({ response: r, body: (await r.text()).replace(/assets\/demo-[\w-]+\.js/, 'assets/demo-otra.js') });
+      }),
+    );
+    let loads = 0;
+    p.on('load', () => loads++);
+    await k.getByRole('button', { name: 'Empezar' }).waitFor();
+    await p.waitForTimeout(4000);
+    assert.equal(asked, 2, 'pregunta al abrir y después de recargar');
+    assert.ok(loads <= 2, `se recargó ${loads} veces`);
+    step('la página vieja se cambió sola por la nueva');
+  };
+
+  try {
+    await Promise.all([day(), night(), stale()]);
+  } catch (e) {
+    if (shots) for (const [i, c] of safari.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: join(shots, `fallo-fono-${i}.png`) }).catch(() => undefined);
+    throw e;
+  } finally {
+    await safari.close();
+  }
+}
+
 let failed = false;
 try {
-  if (process.env.SOLO !== 'noche') await day();
-  if (process.env.SOLO !== 'noche') await line();
-  if (process.env.SOLO !== 'dia') await night();
+  const only = process.env.SOLO;
+  if (!only || only === 'dia') await day();
+  if (!only || only === 'dia') await line();
+  if (!only || only === 'noche') await night();
+  if (!only || only === 'fono') await phone();
   assert.deepEqual(problems, [], 'errores en la consola del navegador');
   console.log('\nTodo el recorrido funciona.');
 } catch (e) {

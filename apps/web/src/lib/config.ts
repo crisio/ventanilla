@@ -7,6 +7,8 @@ const forced = new URLSearchParams(location.search).has('demo');
 
 export const API_URL = api;
 export const IS_LOCAL = forced || api === '';
+/** `?solo`: el tótem de la demostración sin consola, en un teléfono. Todo pasa en esa página. */
+export const SOLO = IS_LOCAL && new URLSearchParams(location.search).has('solo');
 export const BASE = import.meta.env.BASE_URL;
 export const page = (path: string): string => `${BASE}${path}${IS_LOCAL && api !== '' ? '?demo' : ''}`;
 

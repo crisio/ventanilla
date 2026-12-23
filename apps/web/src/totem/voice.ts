@@ -1,11 +1,13 @@
 import { signal } from '@preact/signals';
+import { getAudioContext } from '../avatar/audio.ts';
 import type { AvatarStage } from '../avatar/types.ts';
 import { API_URL, IS_LOCAL } from '../lib/config.ts';
+import { recorded } from './grabada.ts';
 import { toWav, Vad } from './vad.ts';
 
 /* ─────────────── hablar ─────────────── */
 
-const cache = new Map<string, Promise<AudioBuffer>>();
+const cache = new Map<string, Promise<AudioBuffer | null>>();
 
 async function fetchSpeech(text: string, token: string, ctx: AudioContext, personal: boolean): Promise<AudioBuffer> {
   const r = await fetch(`${API_URL}/api/voz/decir`, {
@@ -25,12 +27,15 @@ function spanishVoice(): SpeechSynthesisVoice | null {
   return es.sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
+/** En un iPhone la lista de voces puede llegar vacía y aun así hablar: basta decirle el idioma. */
+const APPLE_TOUCH = navigator.maxTouchPoints > 1 && /apple/i.test(navigator.vendor);
+
 export class Mouth {
   readonly progress = signal(0);
   private abort: AbortController | null = null;
   muted = false;
 
-  constructor(private readonly stage: () => AvatarStage | null, private readonly ctx: () => AudioContext, private readonly token: string | null) {}
+  constructor(private readonly stage: () => AvatarStage | null, private readonly token: string | null) {}
 
   /** Termina cuando acaba de hablar. false = lo interrumpieron. */
   async say(speech: string, personal = false): Promise<boolean> {
@@ -43,15 +48,16 @@ export class Mouth {
       if (!sig.aborted) this.progress.value = r;
     };
 
-    let audio: AudioBuffer | undefined;
-    if (!IS_LOCAL && this.token && !this.muted) {
-      const token = this.token;
-      const hit = cache.get(speech) ?? fetchSpeech(speech, token, this.ctx(), personal);
+    let audio: AudioBuffer | null = null;
+    const { token } = this;
+    if ((IS_LOCAL || token) && !this.muted) {
+      const ctx = getAudioContext();
+      const hit = cache.get(speech) ?? (token ? fetchSpeech(speech, token, ctx, personal) : recorded(speech, ctx));
       if (!personal) cache.set(speech, hit);
       if (cache.size > 40) cache.delete(cache.keys().next().value!);
       audio = await hit.catch(() => {
         cache.delete(speech);
-        return undefined;
+        return null;
       });
       if (sig.aborted) return false;
     }
@@ -60,7 +66,7 @@ export class Mouth {
     const moving = stage
       ? stage.speak(audio ? { text: speech, audio, onProgress, signal: sig } : { text: speech, onProgress, signal: sig })
       : audio
-        ? playPlain(audio, this.ctx(), onProgress, sig)
+        ? playPlain(audio, getAudioContext(), onProgress, sig)
         : readingTime(speech, onProgress, sig);
     if (!audio && !this.muted) {
       const spoken = this.synth(speech, sig);
@@ -76,17 +82,18 @@ export class Mouth {
     this.abort?.abort();
     this.abort = null;
     this.stage()?.stopSpeaking();
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    // Safari puede tragarse lo que se dice justo después de cancelar: solo si de verdad hay algo que callar.
+    if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
   }
 
   private synth(text: string, sig: AbortSignal): Promise<void> {
-    if (!('speechSynthesis' in window) || speechSynthesis.getVoices().length === 0) return Promise.resolve();
+    if (!('speechSynthesis' in window)) return Promise.resolve();
     const voice = spanishVoice();
-    if (!voice) return Promise.resolve();
+    if (!voice && !(APPLE_TOUCH && speechSynthesis.getVoices().length === 0)) return Promise.resolve();
     return new Promise((done) => {
       const u = new SpeechSynthesisUtterance(text);
-      u.voice = voice;
-      u.lang = voice.lang;
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang ?? 'es-MX';
       u.rate = 0.97;
       // Chrome a veces no avisa el final: nunca se espera más de lo razonable.
       const cap = setTimeout(done, 2500 + text.length * 110);
@@ -108,7 +115,7 @@ function readingTime(text: string, onProgress: (r: number) => void, sig: AbortSi
   const ms = 500 + text.length * 62;
   return ticking(ms, onProgress, sig);
 }
-function playPlain(audio: AudioBuffer, ctx: AudioContext, onProgress: (r: number) => void, sig: AbortSignal): Promise<void> {
+export function playPlain(audio: AudioBuffer, ctx: AudioContext, onProgress: (r: number) => void, sig: AbortSignal): Promise<void> {
   const src = ctx.createBufferSource();
   src.buffer = audio;
   src.connect(ctx.destination);

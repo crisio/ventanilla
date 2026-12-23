@@ -22,6 +22,9 @@ interface CallOptions {
 
 const CODECS = ['video/H264', 'video/VP9', 'video/VP8', 'video/AV1'];
 
+/** Lo que la pantalla usa de una llamada. También lo cumple la del asesor simulado. */
+export type CallView = Pick<Call, 'state' | 'remote' | 'remoteMedia' | 'stats' | 'micOn' | 'camOn' | 'setLocal' | 'signal' | 'setMic' | 'setCam' | 'close'>;
+
 /**
  * Videollamada 1 a 1, directa entre los dos equipos y cifrada de extremo a extremo
  * (DTLS-SRTP). El tótem ofrece y el asesor contesta; ambos pueden reiniciar ICE.
