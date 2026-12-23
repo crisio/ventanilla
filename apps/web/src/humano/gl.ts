@@ -278,10 +278,6 @@ export class Painter {
     this.smooth(gl.TEXTURE_2D_ARRAY);
   }
 
-  has(id: string): boolean {
-    return this.loaded.has(id);
-  }
-
   draw(p: Pose): void {
     const { gl, mesh, back, face } = this;
     if (!this.base) return;

@@ -38,8 +38,9 @@ export const LIFE = {
   followUpMs: 4_000,
   /** Bajar una imagen que entregó. */
   downloadMs: 45_000,
-  /** Lo que tarda en darse por perdido un pedido que Higgsfield no termina. */
+  /** Lo que tarda en darse por perdido un pedido: si Higgsfield dice que todavía lo está haciendo, y si no contesta. */
   lostMs: HOUR,
+  silentMs: 24 * HOUR,
   /** Lo que le sirve a Higgsfield la dirección de un retrato o de la base. */
   linkMs: 24 * HOUR,
   /** Lo que una llamada espera a la bóveda: con D1 lenta sale con la del despliegue o con STUN. */
@@ -68,6 +69,8 @@ export const SIZE = {
   cachedAudio: 1024 * 1024,
   /** Un archivo de un rostro, o una parte de un retrato. En base64 crece un tercio y sigue cabiendo en una fila de D1 (2 MB). */
   part: 1024 * 1024,
+  /** Una foto con sus datos, en una sola petición. */
+  photo: (1024 + 128) * 1024,
   /** El retrato que trae una persona. */
   ownPortrait: 1.5 * 1024 * 1024,
   /** Una imagen como la entrega Higgsfield. */

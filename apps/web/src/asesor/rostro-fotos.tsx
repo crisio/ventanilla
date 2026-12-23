@@ -46,7 +46,7 @@ export function Pick({ label, onFiles, multiple = false, class: cls = '' }: { la
   );
 }
 
-/** Nada se gasta sin decir antes cuánto y a qué cuenta va. */
+/** Nada se gasta sin decir antes cuánto y a qué cuenta va. Si el pedido falla hay que volver a empezar: el «sí» de antes no paga dos veces. */
 export function Spend({ label, cents, what, ctx, class: cls = 'boton-principal', onYes }: { label: string; cents: number; what: string; ctx: Ctx; class?: string; onYes(): Promise<void> }) {
   const sure = useSignal(false);
   const no = useRef<HTMLButtonElement>(null);
@@ -64,7 +64,7 @@ export function Spend({ label, cents, what, ctx, class: cls = 'boton-principal',
       <p id={id}><b>{what}</b></p>
       <p>Es un estimado. Higgsfield lo cobra a la cuenta de la API, que es aparte de la suscripción de higgsfield.ai.</p>
       <div class="grupo-botones">
-        <button type="button" class="boton boton-principal" aria-disabled={ctx.busy} onClick={() => void ctx.act(async () => { await onYes(); sure.value = false; })}>{ctx.busy ? <><Spinner /> Pidiendo</> : 'Sí, pedirlo'}</button>
+        <button type="button" class="boton boton-principal" aria-disabled={ctx.busy} onClick={() => void ctx.act(() => onYes().finally(() => { sure.value = false; }))}>{ctx.busy ? <><Spinner /> Pidiendo</> : 'Sí, pedirlo'}</button>
         <button type="button" class="boton" ref={no} disabled={ctx.busy} onClick={() => { sure.value = false; }}>Todavía no</button>
       </div>
     </div>
@@ -185,7 +185,7 @@ function nextWords(t: Taller, p: HumanProject, todo: StillId[]): [string, string
     if (base === 'fallo' || t.trouble.value.base) return ['La base no sirvió', `Junto a ella dice por qué. De una que sirva salen las otras ${others}.`];
     return base === 'lista' ? ['Trayendo sus fotos', 'Un momento.'] : ['Primero, la base', `Es el retrato con la pared lisa, sin logotipos y con los labios juntos. De ella salen las otras ${others}.`];
   }
-  if (kept.length === STILLS.length) return ['Ya están todas', `${kept.some((k) => k.problems.length && !k.off) ? 'Mire las que tienen un aviso y converse' : 'Converse'} con ${p.name} antes de llevar su rostro a los tótems.`];
+  if (kept.length === STILLS.length) return ['Ya están todas', `${STILLS.some((id) => notesOf(t, id).length) ? 'Mire las que tienen un aviso y converse' : 'Converse'} con ${p.name} antes de llevar su rostro a los tótems.`];
   if (STILLS.some((id) => onItsWay(t, p, id))) return ['Haciendo sus fotos', 'Se revisan en este equipo mientras esta página esté abierta. Si la cierra, sigue cuando vuelva.'];
   if (n && failed(p, todo)) return [n === 1 ? 'Una no sirvió' : `${n} no sirvieron`, `En su casilla dice por qué. Puede ${n === 1 ? 'repetirla' : 'repetirlas'} o subir otra imagen.`];
   if (n) return [n === 1 ? 'Falta una' : `Faltan ${n === others ? `las otras ${n}` : n}`, 'Todas salen de esta base. Se revisan una por una en este equipo.'];
@@ -298,7 +298,9 @@ function notesOf(t: Taller, id: StillId): string[] {
   if (trouble) return [kept ? `${trouble} Se sigue usando la anterior.` : trouble];
   if (take?.state === 'fallo') return [take.problem ?? 'No se pudo hacer.'];
   if (take?.state === 'pedida') return take.problem ? [take.problem] : [];
-  return kept?.off ? [] : kept?.problems ?? [];
+  const doubts = kept?.off ? [] : kept?.problems ?? [];
+  // Se repitió y la nueva no salió.
+  return take?.state === 'lista' && take.problem ? [`${take.problem} Se sigue usando la anterior.`, ...doubts] : doubts;
 }
 
 function Slot({ t, id, photo, on, over, hand, ctx, onPick }: { t: Taller; id: StillId; photo: string | null; on: boolean; over: boolean; hand: boolean; ctx: Ctx; onPick(): void }) {
@@ -308,16 +310,16 @@ function Slot({ t, id, photo, on, over, hand, ctx, onPick }: { t: Taller; id: St
   const work = t.work.value?.id === id ? t.work.value.phase : undefined;
   const queued = t.local.value.has(id);
   const url = useBlob(kept ? () => t.file(id) : null, kept?.sha);
-  const notes = notesOf(t, id);
+  const notes = kept && url === null ? ['No se pudo traer. Se vuelve a intentar sola.'] : notesOf(t, id);
   const look = lookOf(take, { work, queued, doubts: kept?.problems.length ?? 0, off: kept?.off ?? false, trouble: kept ? undefined : t.trouble.value[id] });
   const fixed = id === 'base' && locked(p);
   const idle = !work && !queued && stateOf(p, id) !== 'pedida' && stateOf(p, id) !== 'hecha';
   return (
-    <div class="foto" data-foto={fixed ? undefined : id} data-tono={look.tone} data-encima={over}>
+    <div class="foto" role="group" aria-label={titleOf(id)} data-foto={fixed ? undefined : id} data-tono={look.tone} data-encima={over}>
       <button type="button" aria-pressed={on} aria-label={`${titleOf(id)}. ${look.text}`} onClick={onPick}>
         <span class="foto-vano">
-          {(url || photo) && <img src={url || photo!} alt="" />}
-          <Shutters shut={!kept} half={look.tone === 'cerca'} />
+          {(kept ? url : photo) && <img src={(kept ? url : photo)!} alt="" />}
+          <Shutters shut={!kept || !url} half={look.tone === 'cerca'} />
           {(look.tone === 'mal' || look.tone === 'duda') && <span class="foto-marca"><Alert size="100%" /></span>}
         </span>
         <b>{titleOf(id)}</b>
@@ -326,8 +328,8 @@ function Slot({ t, id, photo, on, over, hand, ctx, onPick }: { t: Taller; id: St
       {notes.map((n) => <p key={n} class="foto-aviso">{n}</p>)}
       {idle && !fixed && (hand ? (
         <div class="foto-botones"><Copy label="Copiar receta" class="boton-mini" text={() => stillPrompt(p.persona, id)} /><Pick label={kept ? 'Subir otra' : 'Subir'} class="boton-mini" onFiles={([f]) => t.bring(id, f!)} /></div>
-      ) : ctx.hasKey && stateOf(p, id) === 'lista' && (
-        <Spend label="Repetir" class="boton-mini" cents={stillCents(1)} what={`${titleOf(id)}, otra vez: unos ${usd(stillCents(1))}.`} ctx={ctx} onYes={() => t.order([id], take?.at)} />
+      ) : ctx.hasKey && kept && url !== null && stateOf(p, id) === 'lista' && (
+        <Spend label="Repetir" class="boton-mini" cents={stillCents(1)} what={`${titleOf(id)}, otra vez: unos ${usd(stillCents(1))}. Si la nueva no sirve, se sigue usando esta.`} ctx={ctx} onYes={() => t.order([id])} />
       ))}
     </div>
   );

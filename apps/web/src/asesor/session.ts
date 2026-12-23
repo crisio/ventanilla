@@ -151,26 +151,42 @@ async function bytes_(token: string, path: string, init: RequestInit = {}): Prom
   throw new ApiError(r.status, data?.error?.code ?? 'error', data?.error?.message ?? 'No se pudo completar la solicitud.');
 }
 
+/** Lo que cada quien estaba viendo: el `at` de cada foto. Si ya es otro, el servidor contesta 409 y no cambia ni cobra nada. */
+export type Seen = Partial<Record<StillId, number | undefined>>;
+export interface PhotoUpdate {
+  /** Sin ella cambian solo los datos. */
+  image?: Blob;
+  data: object;
+  at: number | undefined;
+  /** De dónde salió: el retrato escogido para la base, y el `at` de la base para las demás. */
+  from: number | null | undefined;
+  /** No es la que entregó Higgsfield. */
+  own?: boolean;
+}
+
 export const humans = (token: string) => {
   const at = (id: string, rest = '') => `/api/humanos/${encodeURIComponent(id)}${rest}`;
   const get = async (path: string, signal?: AbortSignal, cache?: RequestCache) => bytes_(token, path, { ...(signal ? { signal } : {}), ...(cache ? { cache } : {}) });
   return {
     list: async () => (await api_<{ humanos: HumanSummary[] }>('/api/humanos', { token })).humanos,
     create: (persona: Persona) => api_<HumanProject>('/api/humanos', { token, body: { persona } }),
-    one: (id: string) => api_<HumanProject>(at(id), { token }),
+    one: (id: string, signal?: AbortSignal) => api_<HumanProject>(at(id), { token, ...(signal ? { signal } : {}) }),
     remove: (id: string) => api_<unknown>(at(id), { token, method: 'DELETE' }),
-    orderPortraits: (id: string, cents: number) => api_<HumanProject>(at(id, '/retratos'), { token, body: { cents } }),
+    orderPortraits: (id: string, cents: number, seen: number | undefined) => api_<HumanProject>(at(id, '/retratos'), { token, body: { cents, seen } }),
     choose: (id: string, n: number) => api_<HumanProject>(at(id, '/retrato'), { token, body: { n } }),
     ownPortrait: async (id: string, image: Blob) => (await bytes_(token, at(id, '/retrato/propio'), { method: 'POST', body: image })).json() as Promise<HumanProject>,
     portrait: async (id: string, n: number, signal?: AbortSignal) => (await get(at(id, `/retratos/${n}`), signal)).blob(),
-    /** `again`: el `at` de la foto ya lista que se quiere repetir. */
-    orderPhotos: (id: string, photos: readonly StillId[], cents: number, again?: number) => api_<HumanProject>(at(id, '/fotos'), { token, body: { photos, cents, again } }),
+    orderPhotos: (id: string, photos: readonly StillId[], cents: number, seen: Seen) => api_<HumanProject>(at(id, '/fotos'), { token, body: { photos, cents, seen } }),
     /** La foto tal como salió de Higgsfield. */
     raw: async (id: string, photo: StillId, signal?: AbortSignal) => (await get(at(id, `/fotos/${photo}`), signal)).blob(),
     unusable: (id: string, photo: StillId, seen: number, problem: string) => api_<HumanProject>(at(id, `/fotos/${photo}/fallo`), { token, body: { problem, at: seen } }),
     file: (id: string, name: string, o: { v?: string; signal?: AbortSignal; fresh?: boolean } = {}) => get(at(id, `/archivos/${name}${o.v ? `?v=${o.v}` : ''}`), o.signal, o.fresh ? 'no-cache' : undefined),
-    /** Con `photo`, esa foto queda lista. */
-    putFile: (id: string, name: string, body: Blob, photo?: StillId, signal?: AbortSignal) => bytes_(token, at(id, `/archivos/${name}${photo ? `?foto=${photo}` : ''}`), { method: 'POST', body, ...(signal ? { signal } : {}) }),
+    /** La imagen y sus datos, en una sola petición: queda todo o nada. */
+    savePhoto: async (id: string, photo: StillId, u: PhotoUpdate, signal: AbortSignal) => {
+      const body = new FormData();
+      for (const [k, v] of Object.entries({ ...u, data: JSON.stringify(u.data), own: u.own || null })) if (v != null) body.append(k, v instanceof Blob ? v : String(v));
+      return (await bytes_(token, at(id, `/fotos/${photo}`), { method: 'POST', body, signal })).json() as Promise<HumanProject>;
+    },
     publish: (id: string, pack: HumanPack) => api_<HumanProject>(at(id, '/publicar'), { token, body: { pack } }),
     use: async (id: string) => (await api_<{ humanos: HumanSummary[] }>(at(id, '/usar'), { token, method: 'POST' })).humanos,
     use3d: async () => (await api_<{ humanos: HumanSummary[] }>('/api/humanos/usar-3d', { token, method: 'POST' })).humanos,

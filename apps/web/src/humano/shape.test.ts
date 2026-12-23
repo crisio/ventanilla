@@ -42,24 +42,23 @@ describe('dónde está la cabeza', () => {
     // Al girar, manda la profundidad de la boca y no la de las orejas.
     for (const now of [turned(ref, 0, 0, 1.04, 12, -7), turned(ref, 0.2, 0.12, 0.97, -20, 9)]) {
       const fit = fitHead(ref, now)!;
-      expect(fit.error).toBeLessThan(0.05);
-      for (const i of LIP_POINTS) expect(off(fit.affine, ref[i]!, now[i]!)).toBeLessThan(0.3);
+      for (const i of LIP_POINTS) expect(off(fit, ref[i]!, now[i]!)).toBeLessThan(0.3);
     }
   });
 
   it('un punto muy equivocado no la mueve', () => {
     const ref = head();
     const now = turned(ref, 0.1, 0, 1, 5, 5);
-    const good = fitHead(ref, now)!.affine;
+    const good = fitHead(ref, now)!;
     now[33] = [now[33]![0] + 60, now[33]![1] - 40, now[33]![2]];
     now[234] = [now[234]![0], now[234]![1] + 35, now[234]![2]];
-    expect(distance(fitHead(ref, now)!.affine, good, [300, 500, 120, 90])).toBeLessThan(0.1);
+    expect(distance(fitHead(ref, now)!, good, [300, 500, 120, 90])).toBeLessThan(0.1);
   });
 
   it('hablar no mueve la cabeza', () => {
     const ref = head();
     const now = ref.map((p, i): Point3 => ([13, 14, 17, 61, 291, 152].includes(i) ? [p[0], p[1] + 25, p[2]] : p));
-    expect(distance(fitHead(ref, now)!.affine, IDENTITY, [300, 500, 120, 90])).toBeLessThan(0.01);
+    expect(distance(fitHead(ref, now)!, IDENTITY, [300, 500, 120, 90])).toBeLessThan(0.01);
   });
 });
 
@@ -68,7 +67,7 @@ describe('la forma de la boca', () => {
     const ref = head();
     const a = measureLips(ref, IDENTITY);
     const now = turned(ref, 0, 0, 1.1, 30, 12);
-    const b = measureLips(now, fitHead(ref, now)!.affine);
+    const b = measureLips(now, fitHead(ref, now)!);
     for (const k of ['gap', 'width'] as const) expect(b[k]).toBeCloseTo(a[k], 3);
   });
 });

@@ -2,7 +2,8 @@
  * El tótem con un rostro realista en un navegador real:
  *   el rostro   → aparece, respira, mueve los labios al hablar y los descansa al callar;
  *   sin three   → nada de Lucía en 3D se descarga si no hace falta, ni el modelo que mide caras;
- *   paquete roto → atiende Lucía en 3D y la conversación sigue.
+ *   paquete roto → atiende Lucía en 3D y la conversación sigue;
+ *   sin gráfica  → si la tarjeta gráfica se cae, queda un retrato en lugar de una ventana en blanco, y vuelve sola.
  *
  *   node e2e/humano.mjs                  con la Lucía que trae el sitio
  *   HUMANO=carpeta node e2e/humano.mjs   con otro paquete: humano.json y sus archivos
@@ -61,11 +62,12 @@ const t0 = Date.now();
 const step = (s) => console.log(`  ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${s}`);
 const TYPES = { webp: 'image/webp', json: 'application/json' };
 
-/** El paquete se sirve desde su carpeta, sin copiarlo al sitio. `missing`: los que dan 404. */
-async function open(id, name, missing = []) {
+/** El paquete se sirve desde su carpeta, sin copiarlo al sitio. `missing`: los que dan 404. `clock`: para adelantar los minutos. */
+async function open(id, name, missing = [], who = `humano=${id}`, clock = false) {
   const ctx = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: shots ? 2 : 1, permissions: ['camera', 'microphone'] });
   ctx.setDefaultTimeout(45_000);
   await ctx.addInitScript(() => localStorage.setItem('ventanilla.demo.reloj', 'noche'));
+  if (clock) await ctx.clock.install();
   await ctx.route(`**/humanos/${id}/**`, (r) => {
     const file = new URL(r.request().url()).pathname.split('/').pop();
     if (missing.includes(file) || !existsSync(join(folder, file))) return r.fulfill({ status: 404, body: '' });
@@ -78,7 +80,7 @@ async function open(id, name, missing = []) {
   p.on('console', (m) => {
     if (m.type() === 'error' && !/XNNPACK|WebGL/.test(m.text()) && !(missing.length && /404/.test(m.text()))) problems.push(`${name}: ${m.text()}`);
   });
-  await p.goto(`${url}/totem/?silencio=1&humano=${id}`);
+  await p.goto(`${url}/totem/?silencio=1&${who}`);
   await p.getByRole('button', { name: 'Encender' }).click();
   return { ctx, p, files };
 }
@@ -187,10 +189,93 @@ async function broken() {
   await ctx.close();
 }
 
+const lose = (p) => p.evaluate(() => {
+  window.gpu = document.querySelector('.avatar-3d canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
+  window.gpu.loseContext();
+});
+async function lively(p, name, how) {
+  await p.locator('.avatar[data-lista="true"] canvas').waitFor();
+  assert.equal(await p.locator('.avatar-3d canvas').count(), 1, 'queda un solo lienzo');
+  await p.waitForTimeout(900);
+  const [a, , b] = [await p.screenshot(), await p.waitForTimeout(1300), await p.screenshot()];
+  await snap(p, name);
+  const moved = await changed(a, b, [135, 192, 270, 336]);
+  assert.ok(moved > 0.1, `debe moverse (cambió ${moved.toFixed(2)})`);
+  step(`${how} (${moved.toFixed(2)})`);
+  return b;
+}
+async function sameFace(p, name, before, how) {
+  await snap(p, name);
+  const off = await changed(before, await p.screenshot(), [180, 280, 180, 220], 8);
+  assert.ok(off < 30, `debe verse una cara donde estaba (cambió ${off.toFixed(2)})`);
+  step(`${how} (${off.toFixed(2)})`);
+}
+async function still(p, ...o) {
+  await p.locator('.avatar[data-lista="false"]').waitFor({ timeout: 8000 });
+  await p.waitForTimeout(700);
+  await sameFace(p, ...o);
+}
+
+async function crash3d() {
+  console.log('Con Lucía en 3D, si la tarjeta gráfica se cae');
+  const { ctx, p } = await open('prueba', '3D sin tarjeta', [], 'avatar=3d', true);
+  const before = await lively(p, 'h5-atiende-3d', 'atiende');
+  await lose(p);
+  await still(p, 'h6-se-cae-3d', before, 'queda el retrato fijo');
+  await p.clock.fastForward(10_000);
+  await lively(p, 'h7-vuelve-3d', 'no la devuelven: monta otra y vuelve');
+  await ctx.close();
+}
+
+async function crash() {
+  console.log('Con su rostro, si la tarjeta gráfica se cae');
+  const { ctx, p, files } = await open('prueba', 'sin tarjeta', [], undefined, true);
+  const before = await lively(p, 'h8-atiende', 'atiende');
+  await lose(p);
+  await still(p, 'h9-se-cae', before, 'queda su retrato');
+  await p.evaluate(() => window.gpu.restoreContext());
+  await lively(p, 'h10-la-devuelven', 'el navegador la devuelve y sigue viva');
+
+  // Tras varias caídas, Chrome no la devuelve y por un rato tampoco da otra.
+  await p.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    Object.assign(window, { asked: 0, allow: false });
+    HTMLCanvasElement.prototype.getContext = function (kind, ...o) {
+      if (kind !== 'webgl2' || this.isConnected || window.allow) return real.call(this, kind, ...o);
+      window.asked++;
+      return null;
+    };
+  });
+  await lose(p);
+  await still(p, 'h11-no-vuelve', before, 'se cae y no vuelve: queda su retrato');
+  await p.clock.fastForward(10_000);
+  await p.waitForFunction(() => window.asked === 1);
+  await p.clock.fastForward(60_000);
+  await still(p, 'h12-lo-intenta', before, 'lo intentó y no pudo: sigue su retrato');
+  assert.equal(await p.evaluate(() => window.asked), 1, 'no insiste a cada rato');
+  await p.evaluate(() => { window.allow = true; });
+  await p.clock.fastForward(60_000);
+  await lively(p, 'h13-vuelve', 'a los dos minutos lo intenta otra vez y vuelve');
+  const photos = files.map((r) => r.url()).filter((u) => /humanos\/.+webp/.test(u));
+  assert.equal(new Set(photos).size, photos.length, 'sus fotos no se bajan otra vez');
+
+  // Un choque de verdad, y otros con el retrato ya puesto: el navegador borra los lienzos, también los que no usan la tarjeta.
+  const cdp = await browser.newBrowserCDPSession();
+  for (let i = 0; i < 3; i++) {
+    await cdp.send('Browser.crashGpuProcess');
+    await p.waitForTimeout(2500);
+  }
+  await sameFace(p, 'h14-tres-choques', before, 'tres choques seguidos: sigue su cara');
+  await ctx.close();
+}
+
 let failed = false;
 try {
   await real();
   await broken();
+  await crash3d();
+  // Al final: después de los choques, Chrome niega la tarjeta un rato a toda la prueba.
+  await crash();
   assert.deepEqual(problems, [], 'errores en la consola del navegador');
   console.log('\nEl rostro realista funciona.');
 } catch (e) {

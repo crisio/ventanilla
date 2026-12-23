@@ -1,6 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { isStillId } from '@ventanilla/core';
 import { cleanUp, createKiosk, listKiosks, listOperators, pending, receipt, recodeKiosk, removeKiosk, resolvePending, rotateBridge } from './admin.ts';
 import { createOperator, hubOf, identify, install, isInstalled, login, logout, pair, readOperator, removeOperator, type Caller } from './auth.ts';
 import { allowedOrigins, companyOf, isSimulated, SIZE } from './config.ts';
@@ -9,7 +8,7 @@ import type { Who } from './hub-do.ts';
 import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, readJson, throttle, unauthorized } from './http.ts';
 import { activePack, createHuman, listHumans, packFile, publish, removeHuman, useHuman } from './humans.ts';
 import { dropTurn, saveTurn, testTurn, turnStatus } from './ice.ts';
-import { baseImage, choosePortrait, isSigned, orderPhotos, orderPortraits, ownPortrait, portraitImage, project, rawPhoto, rejectPhoto, saveFile } from './photos.ts';
+import { baseImage, choosePortrait, isSigned, orderPhotos, orderPortraits, ownPortrait, portraitImage, project, rawPhoto, rejectPhoto, savePhoto } from './photos.ts';
 import { listen, speak } from './voice.ts';
 
 export { HubDO } from './hub-do.ts';
@@ -71,7 +70,7 @@ const jsonLimit = upTo(SIZE.json, 'La solicitud es muy grande.');
 /** Las rutas que reciben más que una solicitud normal. */
 const LIMITS: [RegExp, MiddlewareHandler][] = [
   [/^\/api\/voz\/escuchar$/, audioLimit],
-  [/^\/api\/humanos\/[^/]+\/archivos\//, upTo(SIZE.part, 'Cada archivo puede pesar hasta 1 MB.')],
+  [/^\/api\/humanos\/[^/]+\/fotos\/[^/]+$/, upTo(SIZE.photo, 'Cada foto puede pesar hasta 1 MB.')],
   [/^\/api\/humanos\/[^/]+\/retrato\/propio$/, upTo(SIZE.ownPortrait, 'El retrato puede pesar hasta 1.5 MB.')],
   [/^\/api\/humanos\/[^/]+\/publicar$/, upTo(SIZE.pack, 'El rostro trae demasiados datos.')],
 ];
@@ -274,8 +273,8 @@ app.delete('/api/humanos/:id', async (c) => {
 app.post('/api/humanos/:id/retratos', async (c) => {
   const who = await supervisor(c);
   await limitOrders(c, who);
-  const { cents } = await readJson(c.req.raw);
-  return c.json(await toTheEnd(c, orderPortraits(c.env, who.operator.id, param(c, 'id'), cents)));
+  const { cents, seen } = await readJson(c.req.raw);
+  return c.json(await toTheEnd(c, orderPortraits(c.env, who.operator.id, param(c, 'id'), cents, seen)));
 });
 /** Con firma entra Higgsfield, que no tiene sesión: solo a ese retrato y por un día. */
 app.get('/api/humanos/:id/retratos/:n', async (c) => {
@@ -301,24 +300,22 @@ app.get('/api/humanos/:id/base', async (c) => {
 app.post('/api/humanos/:id/fotos', async (c) => {
   const who = await supervisor(c);
   await limitOrders(c, who);
-  const { photos, cents, again } = await readJson(c.req.raw);
-  return c.json(await toTheEnd(c, orderPhotos(c.env, who.operator.id, param(c, 'id'), photos, cents, again, new URL(c.req.url).origin)));
+  const { photos, cents, seen } = await readJson(c.req.raw);
+  return c.json(await toTheEnd(c, orderPhotos(c.env, who.operator.id, param(c, 'id'), photos, cents, seen, new URL(c.req.url).origin)));
 });
 app.get('/api/humanos/:id/fotos/:photo', async (c) => {
   await supervisor(c);
   return rawPhoto(c.env, param(c, 'id'), c.req.param('photo'));
 });
+app.post('/api/humanos/:id/fotos/:photo', async (c) => {
+  await supervisor(c);
+  const form = await c.req.raw.formData().catch(() => { throw bad('No se entendió la solicitud.'); });
+  return c.json(await savePhoto(c.env, param(c, 'id'), c.req.param('photo'), form));
+});
 app.post('/api/humanos/:id/fotos/:photo/fallo', async (c) => {
   await supervisor(c);
   const { problem, at } = await readJson(c.req.raw);
   return c.json(await rejectPhoto(c.env, param(c, 'id'), c.req.param('photo'), problem, at));
-});
-app.post('/api/humanos/:id/archivos/:name', async (c) => {
-  await supervisor(c);
-  const photo = c.req.query('foto') ?? null;
-  if (photo !== null && !isStillId(photo)) throw bad('Esa foto no existe.');
-  await saveFile(c.env, param(c, 'id'), c.req.param('name'), photo, new Uint8Array(await c.req.arrayBuffer()));
-  return c.json({ ok: true });
 });
 app.get('/api/humanos/:id/archivos/:name', async (c) => {
   const who = await caller(c);

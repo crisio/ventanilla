@@ -51,6 +51,9 @@ function Wall({ k }: { k: Kiosk }) {
 
 /** Cada cuánto se le vuelve a preguntar al servidor si cambió el rostro. */
 const LOOK_AGAIN = 10 * 60_000;
+/** Si se cae la tarjeta gráfica, el navegador casi siempre la devuelve enseguida. Si no, se monta otro escenario; Chrome puede negarlo unos 2 minutos. */
+const GPU_WAIT = 5000;
+const GPU_AGAIN = 2 * 60_000;
 
 function AvatarHost({ k }: { k: Kiosk }) {
   const el = useRef<HTMLDivElement>(null);
@@ -64,6 +67,14 @@ function AvatarHost({ k }: { k: Kiosk }) {
     let stage: AvatarStage | null = null;
     /** El que se está mostrando: la clave del rostro, o `3d`. */
     let shown = '';
+    let mine: Human | null = null;
+    /** Cuándo volver a montarlo porque se cayó la tarjeta gráfica. */
+    let retryAt = Infinity;
+    const live = (on: boolean) => {
+      // Mientras tanto se ve un retrato, no una ventana en blanco.
+      setReady(on);
+      retryAt = on ? Infinity : performance.now() + GPU_WAIT;
+    };
     let busy = true;
     let asked = performance.now();
     const ro = new ResizeObserver(() => stage?.resize());
@@ -72,6 +83,11 @@ function AvatarHost({ k }: { k: Kiosk }) {
     const put = async (human: Human | null): Promise<void> => {
       const [{ createAvatarStage }, { crownAt }] = await Promise.all([import('../avatar/index.ts'), import('../humano/view.ts')]);
       const next = await createAvatarStage(human);
+      let on = true;
+      next.onLive = (v) => {
+        on = v;
+        if (stage === next) live(on);
+      };
       try {
         if (gone) return;
         // Ya montada se le avisa la hora con cada cambio; así también su retrato sale con esta luz.
@@ -86,13 +102,14 @@ function AvatarHost({ k }: { k: Kiosk }) {
         k.stage.value = null;
         stage?.dispose();
         stage = next;
+        mine = human;
         shown = human?.key ?? '3d';
         if (human) host.parentElement?.style.setProperty('--coronilla', String(crownAt(human.pack, host.clientWidth / host.clientHeight || 9 / 16)));
         next.resize();
         next.setFraming('medium');
         k.stage.value = next;
         setWho(human ? 'humano' : '3d');
-        setReady(true);
+        live(on);
       } finally {
         if (stage !== next) next.dispose();
       }
@@ -127,12 +144,20 @@ function AvatarHost({ k }: { k: Kiosk }) {
       if (!gone && (human?.key ?? '3d') !== shown) await put(human);
     };
     const timer = setInterval(() => {
+      if (busy || k.phase.peek() !== 'reposo') return;
       const { token } = k;
-      if (busy || !token || new URLSearchParams(location.search).has('avatar') || new URLSearchParams(location.search).has('humano')) return;
-      if (k.phase.peek() !== 'reposo' || performance.now() - asked < LOOK_AGAIN) return;
+      const query = new URLSearchParams(location.search);
+      const now = performance.now();
+      let job: Promise<void>;
+      if (now >= retryAt) {
+        retryAt = now + GPU_AGAIN;
+        job = put(mine);
+      } else if (token && now - asked >= LOOK_AGAIN && !query.has('avatar') && !query.has('humano')) {
+        asked = now;
+        job = again(token);
+      } else return;
       busy = true;
-      asked = performance.now();
-      again(token)
+      job
         .catch((e: unknown) => console.warn('[avatar] sigue el mismo rostro', e))
         .finally(() => (busy = false));
     }, 5000);

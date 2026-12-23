@@ -4,24 +4,31 @@ import type { ComponentChildren } from 'preact';
 import { FRAME, type HumanPack, type StillId } from '@ventanilla/core';
 import type { AvatarStage } from '../avatar/types.ts';
 import { Spinner } from './bits.tsx';
-import type { Taller } from './rostro-taller.ts';
+import { refused, type Taller } from './rostro-taller.ts';
 import { titleOf } from './rostro-words.ts';
 
 /** El tótem de la pared: ahí se ve a la persona, igual que la van a ver los clientes. */
 
-/** Una dirección para mostrar un archivo que pide permiso. `''` mientras llega, `null` si no se pudo. */
+/** Una dirección para mostrar un archivo que pide permiso. `''` mientras llega, `null` si no se pudo: si fue la red, sigue intentando. */
 export function useBlob(get: (() => Promise<Blob>) | null, key: unknown): string | null {
   const url = useSignal<string | null>('');
   useEffect(() => {
     let mine: string | null = null;
     let gone = false;
+    let again = 0;
     url.value = '';
-    get?.().then(
+    const bring = () => void get?.().then(
       (b) => { if (!gone) url.value = mine = URL.createObjectURL(b); },
-      () => { if (!gone) url.value = null; },
+      (e: unknown) => {
+        if (gone) return;
+        url.value = null;
+        if (!refused(e)) again = window.setTimeout(bring, 5000);
+      },
     );
+    bring();
     return () => {
       gone = true;
+      clearTimeout(again);
       if (mine) URL.revokeObjectURL(mine);
     };
   }, [key]);
@@ -40,7 +47,7 @@ export function StillView({ t, id }: { t: Taller; id: StillId }) {
   const mask = useId();
   const base = useBlob(() => t.file('base'), kept.base?.sha);
   const over = useBlob(id === 'base' ? null : () => t.file(id), kept[id]?.sha);
-  if (base === null || over === null) return <p class="pantalla-falta">No se pudo traer esta foto.</p>;
+  if (base === null || over === null) return <p class="pantalla-falta">No se pudo traer esta foto. Se vuelve a intentar sola.</p>;
   if (!base) return <p class="pantalla-falta"><Spinner /></p>;
   const [x, y, width, height] = kept.base?.portrait?.crop ?? [0, 0, FRAME.width, FRAME.height];
   return (

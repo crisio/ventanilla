@@ -71,21 +71,12 @@ export function quantile(values: readonly number[], q: number): number {
 
 /* ─────────────── la cabeza ─────────────── */
 
-export interface HeadFit {
-  /** Del retrato al cuadro, exacto a la profundidad de la boca. */
-  affine: Affine;
-  /** Qué tan grande se ve la cabeza: 1 es como en el retrato. */
-  size: number;
-  /** Cuánto se apartan los puntos del ajuste, en píxeles. */
-  error: number;
-}
-
 /**
  * Dónde quedó la cabeza. Al girarla, la nariz y las orejas no se mueven lo mismo: por eso se busca
  * el giro, el tamaño y el corrimiento usando también la profundidad, y se entrega lo que le pasa
- * al plano de la boca, que es donde se va a pegar. Un punto mal puesto pierde peso solo.
+ * al plano de la boca, que es donde se va a pegar: del retrato a la foto. Un punto mal puesto pierde peso solo.
  */
-export function fitHead(ref: readonly Point3[], now: readonly Point3[], ids: readonly number[] = RIGID): HeadFit | null {
+export function fitHead(ref: readonly Point3[], now: readonly Point3[], ids: readonly number[] = RIGID): Affine | null {
   const n = ids.length;
   const mid = [0, 1, 2].map((k) => ids.reduce((s, i) => s + ref[i]![k]!, 0) / n);
   const from = (i: number) => [ref[i]![0] - mid[0]!, ref[i]![1] - mid[1]!, ref[i]![2] - mid[2]!, 1];
@@ -93,7 +84,6 @@ export function fitHead(ref: readonly Point3[], now: readonly Point3[], ids: rea
   const w = new Array<number>(n).fill(1);
   let u = [0, 0, 0, 0];
   let v = [0, 0, 0, 0];
-  let error = 0;
   for (let round = 0; round < 6; round++) {
     const free = [0, 1].map((k) => fit(X, ids.map((i) => now[i]![k]!), w));
     if (!free[0] || !free[1]) return null;
@@ -102,8 +92,7 @@ export function fitHead(ref: readonly Point3[], now: readonly Point3[], ids: rea
     const total = w.reduce((s, x) => s + x, 0);
     for (const [c, k] of [[u, 0], [v, 1]] as const) c[3] = ids.reduce((s, i, j) => s + w[j]! * (now[i]![k] - along(c, X[j]!)), 0) / total;
     const off = ids.map((i, j) => Math.hypot(now[i]![0] - along(u, X[j]!) - u[3]!, now[i]![1] - along(v, X[j]!) - v[3]!));
-    error = quantile(off, 0.5);
-    const cut = Math.max(0.3, error) * 3;
+    const cut = Math.max(0.3, quantile(off, 0.5)) * 3;
     off.forEach((d, j) => { w[j] = d < cut ? (1 - (d / cut) ** 2) ** 2 : 0; });
   }
   const plane = fit(MOUTH_PLANE.map((i) => [from(i)[0]!, from(i)[1]!, 1]), MOUTH_PLANE.map((i) => from(i)[2]!), MOUTH_PLANE.map(() => 1));
@@ -111,7 +100,7 @@ export function fitHead(ref: readonly Point3[], now: readonly Point3[], ids: rea
   const flat = (c: number[]) => [c[0]! + c[2]! * plane[0]!, c[1]! + c[2]! * plane[1]!, c[3]! + c[2]! * plane[2]!] as const;
   const [a, c, e] = flat(u);
   const [b, d, f] = flat(v);
-  return { affine: [a, b, c, d, e - a * mid[0]! - c * mid[1]!, f - b * mid[0]! - d * mid[1]!], size: Math.sqrt(along(u, u)), error };
+  return [a, b, c, d, e - a * mid[0]! - c * mid[1]!, f - b * mid[0]! - d * mid[1]!];
 }
 
 const along = (c: readonly number[], x: readonly number[]): number => c[0]! * x[0]! + c[1]! * x[1]! + c[2]! * x[2]!;

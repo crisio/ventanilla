@@ -31,6 +31,8 @@ export class HumanStage implements AvatarStage {
   private hour = lightAt(10);
   private light: number[] | null = null;
 
+  onLive?: (live: boolean) => void;
+  private still: HTMLImageElement | null = null;
   private active = true;
   private lost = false;
   private disposed = false;
@@ -54,8 +56,9 @@ export class HumanStage implements AvatarStage {
     canvas.style.cssText = 'display:block;width:100%;height:100%';
     canvas.setAttribute('aria-hidden', 'true');
     const { signal } = this.abort;
+    // Fuera del `try`: que falte la tarjeta gráfica no quiere decir que sus archivos estén dañados.
+    this.painter = new Painter(canvas, this.pack, this.mesh);
     try {
-      this.painter = new Painter(canvas, this.pack, this.mesh);
       this.el = el;
       canvas.addEventListener('webglcontextlost', this.onLost);
       canvas.addEventListener('webglcontextrestored', this.onRestored);
@@ -99,6 +102,26 @@ export class HumanStage implements AvatarStage {
     const image = await createImageBitmap(this.blobs.get('retrato')!);
     if (!this.disposed && !this.lost) this.painter?.setPortrait(image);
     image.close();
+  }
+
+  /**
+   * Mientras falta la tarjeta gráfica se ve su retrato, quieto y en el mismo lugar. Es una imagen y no
+   * un lienzo: si la tarjeta se cae otra vez, un lienzo se queda en blanco.
+   */
+  private showStill(on: boolean): void {
+    if (this.still) URL.revokeObjectURL(this.still.src);
+    this.still?.remove();
+    this.still = null;
+    const portrait = this.blobs.get('retrato');
+    if (!on || !portrait) return;
+    const { width, height } = this.pack;
+    const [x, y, w, h] = viewFor(this.pack, this.aspect, this.tall.value, this.eyes.value);
+    const sides = [y / height, 1 - (x + w) / width, 1 - (y + h) / height, x / width].map((v) => `${v * 100}%`);
+    const still = (this.still = new Image());
+    still.alt = '';
+    still.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-view-box:inset(${sides.join(' ')});opacity:1;transition:none`;
+    still.src = URL.createObjectURL(portrait);
+    this.el?.append(still);
   }
 
   private async showPhotos(): Promise<void> {
@@ -196,15 +219,24 @@ export class HumanStage implements AvatarStage {
     e.preventDefault();
     this.lost = true;
     this.schedule();
+    this.showStill(true);
+    this.onLive?.(false);
   };
 
-  private readonly onRestored = () => {
-    if (!this.painter) return;
+  private readonly onRestored = async (): Promise<void> => {
     this.lost = false;
-    this.painter.prepare();
-    Promise.all([this.showPortrait(), this.showPhotos()])
-      .catch((e: unknown) => this.disposed || console.warn('[humano] no se pudo recuperar la imagen', e))
-      .finally(this.schedule);
+    try {
+      this.painter?.prepare();
+      await Promise.all([this.showPortrait(), this.showPhotos()]);
+    } catch (e) {
+      // Se queda el retrato. Quien la montó pone otra al ver que esta no volvió.
+      this.lost = true;
+      if (!this.disposed) console.warn('[humano] no se pudo recuperar la imagen', e);
+    }
+    if (this.lost || this.disposed) return;
+    this.showStill(false);
+    this.schedule();
+    this.onLive?.(true);
   };
 
   private readonly schedule = () => {
@@ -267,6 +299,7 @@ export class HumanStage implements AvatarStage {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     document.removeEventListener('visibilitychange', this.schedule);
+    this.showStill(false);
     this.blobs.clear();
     const { painter } = this;
     this.painter = this.el = null;

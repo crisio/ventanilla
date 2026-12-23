@@ -7,9 +7,11 @@
  *   CAPTURAS=carpeta   guarda una imagen de cada paso, en escritorio y en teléfono
  *
  * Con llave: cuatro retratos, la base y las otras doce, que se piden solas. Se cierra la página a
- * medias, una foto llega mala y otra dudosa, y se repiten. Se conversa, se publica, y un tótem que ya
- * estaba encendido cambia de rostro. Ni dos clics ni dos consolas pagan dos veces.
- * En un teléfono: si se cierra mientras se hace la base, lo demás no se paga sin volver a preguntar.
+ * medias, una foto llega mala y otra dudosa, y se repiten; si la repetida no sirve, queda la anterior.
+ * Se conversa, se publica, y un tótem que ya estaba encendido cambia de rostro. Al abrirlo otra vez no
+ * sale ningún error, y si se cae la red las fotos vuelven solas. Ni dos clics ni dos consolas pagan dos veces.
+ * En un teléfono: si no guarda WebP lo dice antes de cobrar; si se cierra mientras se hace la base, lo
+ * demás no se paga sin volver a preguntar.
  * Sin llave: el retrato y las fotos se hacen por fuera y se suben, juntas o arrastradas.
  */
 import assert from 'node:assert/strict';
@@ -157,7 +159,7 @@ async function snap(p, name) {
 /* ───────── lo que hace una persona en la consola ───────── */
 
 const button = (p, name) => p.getByRole('button', { name });
-const slot = (p, id) => p.locator('.foto').filter({ has: p.locator('b', { hasText: new RegExp(`^${id === 'base' ? 'La base' : photoOf(id).title}$`) }) });
+const slot = (p, id) => p.getByRole('group', { name: id === 'base' ? 'La base' : photoOf(id).title, exact: true });
 const says = (p, id, text) => slot(p, id).locator('.foto-estado', { hasText: text }).waitFor({ timeout: 60_000 });
 const progress = (p, text) => p.getByText(text).first().waitFor({ timeout: 120_000 });
 async function admin(p, tab) {
@@ -175,6 +177,13 @@ async function comeBack(p, name) {
   await p.reload();
   await admin(p, 'Rostro');
   await p.locator('.rostros li', { hasText: name }).getByRole('button', { name: /^(Seguir|Abrir)$/ }).click();
+}
+/** Un rostro terminado se pone en movimiento sin que aparezca ningún aviso de error por el camino. */
+async function comesAlive(p) {
+  const alive = p.locator('.pantalla-viva[data-lista="true"]');
+  const bad = p.locator('.problema').or(button(p, 'Intentar otra vez'));
+  await alive.or(bad).first().waitFor({ timeout: 60_000 });
+  assert.deepEqual(await bad.allInnerTexts(), [], 'abrir un rostro terminado no muestra errores');
 }
 async function upload(p, trigger, list) {
   const [chooser] = await Promise.all([p.waitForEvent('filechooser'), trigger.click()]);
@@ -353,13 +362,21 @@ try {
   await slot(desk, 'cerrados').getByRole('button').first().click();
   await slot(desk, 'cerrados').getByRole('button', { name: /^Repetir/ }).click();
   await snap(desk, '14-repetir');
+  wrong.set('cerrados', 'lejos');
+  await button(desk, 'Sí, pedirlo').dblclick();
+  await says(desk, 'cerrados', 'Haciéndose');
+  await slot(desk, 'cerrados').getByText('Se sigue usando la anterior.').waitFor({ timeout: 60_000 });
+  await slot(desk, 'cerrados').getByText('Los ojos no quedaron cerrados.').waitFor();
+  await progress(desk, '13 de 13 listas.');
+  await snap(desk, '14-repetida-y-mala');
+  await slot(desk, 'cerrados').getByRole('button', { name: /^Repetir/ }).click();
   await button(desk, 'Sí, pedirlo').dblclick();
   await says(desk, 'cerrados', 'Haciéndose');
   await says(desk, 'cerrados', 'Lista');
   await progress(desk, '13 de 13 listas.');
   await snap(desk, '15-todas-listas');
-  assert.deepEqual(asked().slice(14), ['u', 'cerrados']);
-  step('las dos se repitieron, y ahora sí sirven');
+  assert.deepEqual(asked().slice(14), ['u', 'cerrados', 'cerrados']);
+  step('las dos se repitieron; una volvió a salir mal, quedó la que había, y a la siguiente sí sirvió');
 
   expectNoise = true;
   await button(other, all).click();
@@ -369,7 +386,7 @@ try {
   await snap(other, '16-consola-vieja');
   await other.context().close();
   expectNoise = false;
-  assert.equal(orders.length, 16);
+  assert.equal(orders.length, 17);
   step('una consola que quedó vieja no pagó otra vez, y se puso al día');
 
   await button(desk, /^Conversar con/).click();
@@ -383,6 +400,34 @@ try {
   await desk.getByText('atiende hoy en los tótems').waitFor();
   await snap(desk, '19-en-uso');
   step('publicado y puesto en los tótems');
+
+  // Con una red lenta: el rostro espera a que lleguen todas.
+  await desk.route('**/archivos/sonrisa.json*', async (r) => {
+    await new Promise((ok) => setTimeout(ok, 2000));
+    await r.continue();
+  });
+  for (let i = 0; i < 2; i++) {
+    await comeBack(desk, DEFAULT_PERSONA.name);
+    await comesAlive(desk);
+    await desk.getByText('atiende hoy en los tótems').waitFor();
+  }
+  await desk.unroute('**/archivos/sonrisa.json*');
+  step('abrirlo otra vez, ya terminado, no muestra ningún error');
+
+  expectNoise = true;
+  await desk.route('**/archivos/a.webp*', (r) => r.abort());
+  await comeBack(desk, DEFAULT_PERSONA.name);
+  await button(desk, /Fotos$/).click();
+  await slot(desk, 'a').getByText('No se pudo traer.').waitFor();
+  await slot(desk, 'o').locator('img').waitFor();
+  assert.equal(await slot(desk, 'a').locator('img').count(), 0, 'no se muestra otra foto en su lugar');
+  assert.equal(await slot(desk, 'a').getByRole('button', { name: /^Repetir/ }).count(), 0, 'ni se ofrece pagarla otra vez');
+  await snap(desk, '19-una-no-baja');
+  await desk.unroute('**/archivos/a.webp*');
+  await slot(desk, 'a').locator('img').waitFor({ timeout: 15_000 });
+  await slot(desk, 'a').getByText('No se pudo traer.').waitFor({ state: 'detached' });
+  expectNoise = false;
+  step('una foto que no bajó vuelve sola al regresar la red');
 
   // Si el servidor tarda en contestar, el tótem vuelve a preguntar en la siguiente vuelta de su reloj.
   const change = async (turns = 4) => {
@@ -406,13 +451,31 @@ try {
 
   /* ───────── en un teléfono, cerrando mientras se hace la base ───────── */
 
+  // Safari contesta con un PNG cuando se le pide WebP.
+  const safari = watch(await (await context(PHONE, { isMobile: true, hasTouch: true })).newPage(), 'teléfono sin WebP');
+  await safari.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (done) { real.call(this, done, 'image/png'); };
+  });
+  await signIn(safari, 'beto', 'otra frase bien larga');
+  await admin(safari, 'Rostro');
+  await button(safari, 'Crear un rostro').tap();
+  await safari.getByLabel('Nombre').fill('Marta');
+  await button(safari, 'Seguir al retrato').tap();
+  await safari.getByText('Abra esta página en una computadora, con Chrome o Edge.').waitFor();
+  await button(safari, 'Seguir').tap();
+  await safari.waitForTimeout(1000);
+  await safari.getByText('Abra esta página en una computadora, con Chrome o Edge.').waitFor();
+  assert.equal(await button(safari, fourLabel).count(), 0, 'no ofrece pagar lo que no va a poder guardar');
+  await snap(safari, '29-sin-webp');
+  await safari.context().close();
+  step('un teléfono que no guarda WebP lo dice antes de cobrar');
+
   const phone = watch(await (await context(PHONE, { isMobile: true, hasTouch: true })).newPage(), 'teléfono');
   await signIn(phone, 'beto', 'otra frase bien larga');
   await admin(phone, 'Rostro');
   await snap(phone, '30-lista');
-  await button(phone, 'Crear un rostro').tap();
-  await phone.getByLabel('Nombre').fill('Marta');
-  await button(phone, 'Seguir al retrato').tap();
+  await phone.locator('.rostros li', { hasText: 'Marta' }).getByRole('button', { name: 'Seguir' }).tap();
   await button(phone, fourLabel).tap();
   await button(phone, 'Sí, pedirlo').tap();
   await phone.getByRole('group', { name: 'Retratos' }).getByRole('button').nth(3).waitFor();
@@ -423,6 +486,11 @@ try {
   await button(phone, 'Sí, pedirlo').tap();
   await says(phone, 'base', 'Haciéndose');
   await snap(phone, '32-haciendo-la-base');
+  await phone.getByText('se piden solas las otras 12').waitFor();
+  await slot(phone, 'sonrisa').getByRole('button').first().tap();
+  await upload(phone, button(phone, 'Subir una imagen'), files.sonrisa);
+  // La que se trae ya no se paga.
+  await phone.getByText('se piden solas las otras 11').waitFor();
   await phone.reload();
   held.clear();
   await admin(phone, 'Rostro');
@@ -433,7 +501,7 @@ try {
   await snap(phone, '33-al-volver');
   // Más que la pausa entre preguntas: si fuera a pedirlas sola, ya lo habría hecho.
   await phone.waitForTimeout(7000);
-  assert.deepEqual(asked().slice(16), ['retratos', 'base'], 'lo que se confirmó antes de cerrar no se paga sin volver a preguntar');
+  assert.deepEqual(asked().slice(17), ['retratos', 'base'], 'lo que se confirmó antes de cerrar no se paga sin volver a preguntar');
   await button(phone, left).tap();
   assert.match(await phone.locator('.gasto').innerText(), new RegExp(`12 fotos: unos US\\$\\s${(stillCents(PHOTOS.length) / 100).toFixed(2)}`));
   await snap(phone, '34-precio');
@@ -452,9 +520,9 @@ try {
   const paid = orders.reduce((n, o) => n + o.usd * 100, 0);
   let noted = 0;
   for (const h of (await ask('/api/humanos')).humanos) noted += (await ask(`/api/humanos/${h.id}`)).spentCents;
-  assert.equal(noted, 2 * (PORTRAIT_CENTS + price) + 2 * stillCents(1), 'se anotó lo mismo que se fue mostrando');
+  assert.equal(noted, 2 * (PORTRAIT_CENTS + price) + 3 * stillCents(1), 'se anotó lo mismo que se fue mostrando');
   assert.ok(noted >= paid && noted <= paid + 2, `anotado ${noted}, cobrado ${paid}`);
-  step(`se pagó lo que se confirmó: ${(paid / 100).toFixed(2)} dólares por dos rostros y dos repeticiones, anotados ${(noted / 100).toFixed(2)}`);
+  step(`se pagó lo que se confirmó: ${(paid / 100).toFixed(2)} dólares por dos rostros y tres repeticiones, anotados ${(noted / 100).toFixed(2)}`);
 
   /* ───────── sin llave, todo hecho por fuera ───────── */
 

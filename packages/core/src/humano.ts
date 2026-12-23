@@ -114,8 +114,8 @@ export const isStillId = (v: unknown): v is StillId => v === 'base' || isPhotoId
 
 /* ─────────────── cómo se pide ─────────────── */
 
-/** Cuadro vertical, como la pantalla del tótem. Los ojos, a esta altura desde arriba (0–1). */
-export const FRAME = { width: 720, height: 1280, aspect: '9:16', eyes: 0.36 } as const;
+/** Cuadro vertical, como la pantalla del tótem. */
+export const FRAME = { width: 720, height: 1280, aspect: '9:16' } as const;
 
 const noun = (p: Persona): string => (p.gender === 'mujer' ? 'woman' : 'man');
 /** Las recetas están escritas en femenino. */
@@ -154,8 +154,8 @@ export const stillPrompt = (p: Persona, id: StillId): string => (id === 'base' ?
  * según el tamaño y lo largo del texto: el precio va redondeado hacia arriba.
  */
 export const MODELS = {
-  portrait: { path: 'higgsfield-ai/soul/v2/standard', name: 'Soul 2', batch: 4, usdPerImage: 0.0057 },
-  edit: { path: 'marketing-studio/image/flare', name: 'Marketing Studio Image', usdPerImage: 0.02 },
+  portrait: { path: 'higgsfield-ai/soul/v2/standard', batch: 4, usdPerImage: 0.0057 },
+  edit: { path: 'marketing-studio/image/flare', usdPerImage: 0.02 },
 } as const;
 
 /** Lo mismo, hecho a mano en higgsfield.ai con una suscripción. Precio por imagen, en créditos. */
@@ -222,6 +222,9 @@ export function readPack(raw: unknown): HumanPack | null {
   if (!size(p.width) || !size(p.height) || !isPackFileName(p.poster)) return null;
   const { width, height, poster } = p;
   if (!nums(p.eyes, 2, 4096) || !nums(p.face, 4, 4096) || !nums(p.crop, 4, 4096) || !nums(p.points, FACE_POINTS * 3, 8192)) return null;
+  // El encuadre sale de los ojos: pegados a la orilla, el tótem se vería negro.
+  const [across, down] = [p.eyes[0]! / width, p.eyes[1]! / height];
+  if (across <= 0 || across >= 1 || down < 0.05 || down > 0.95) return null;
   const [x, y, w, h] = p.crop as [number, number, number, number];
   if (x < 0 || y < 0 || w < 16 || h < 16 || x + w > width + 0.5 || y + h > height + 0.5 || !(p.face[2]! > 0) || !(p.face[3]! > 0)) return null;
   if (!p.photos || typeof p.photos !== 'object') return null;

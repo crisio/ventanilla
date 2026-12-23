@@ -1,6 +1,6 @@
-import { isPackFileName, isPhotoId, isStillId, MODELS, photoOf, PORTRAIT_CENTS, portraitInput, stillCents, stillInput, STILLS, type HumanProject, type StillId } from '@ventanilla/core';
+import { isPhotoId, isStillId, MODELS, photoOf, PORTRAIT_CENTS, portraitInput, stillCents, stillInput, STILLS, type HumanProject, type StillId } from '@ventanilla/core';
 import { pepperOf } from './auth.ts';
-import { FACE, LIFE } from './config.ts';
+import { FACE, LIFE, SIZE } from './config.ts';
 import { hmac, sameSecret } from './crypto.ts';
 import { BAD_KEY, download, findKey, order, progress, stillThere, UNKNOWN, type HiggsfieldKey, type Refusal } from './higgsfield.ts';
 import { ApiError, bad, line, notFound } from './http.ts';
@@ -27,7 +27,9 @@ const noBase = (): ApiError => conflict('sin_base', 'La base todavía no está l
 const onTheWay = (): ApiError => conflict('ya_pedida', 'Eso ya está pedido o cambió. Recargue la página para ver cómo va.');
 const whyLocked = (photos: PhotoRow[]): ApiError => (inUse(photos) ? hasPhotos() : onTheWay());
 
-const readyAt = (photos: PhotoRow[], id: AnyPhoto): number | null => photos.find((p) => p.photo === id && p.state === 'lista')?.at ?? null;
+const atOf = (photos: PhotoRow[], id: AnyPhoto): number | undefined => photos.find((p) => p.photo === id)?.at;
+/** El `at` de la base, si está lista. */
+const baseAt = (photos: PhotoRow[]): number | null => photos.find((p) => p.photo === 'base' && p.state === 'lista')?.at ?? null;
 
 /** Antes de contestar pregunta por lo que Higgsfield todavía debe. */
 export async function project(env: Env, id: string): Promise<HumanProject> {
@@ -45,17 +47,22 @@ async function higgsfieldKey(env: Env): Promise<HiggsfieldKey> {
 
 const tooManyPortraits = (n: number): ApiError => conflict('muchos_retratos', `Este rostro ya tiene ${n} retratos. Escoja uno, o empiece un rostro nuevo.`);
 
-export async function orderPortraits(env: Env, by: string, id: string, cents: unknown): Promise<HumanProject> {
+/** `seen`: el `at` de los retratos que tenía a la vista quien los pide. */
+export async function orderPortraits(env: Env, by: string, id: string, cents: unknown, seen: unknown): Promise<HumanProject> {
   const now = await load(env, id);
   if (isLocked(now.photos)) throw whyLocked(now.photos);
   if (now.human.portraits + MODELS.portrait.batch > FACE.portraits) throw tooManyPortraits(now.human.portraits);
-  if (now.photos.some((p) => p.photo === PORTRAITS && p.state === 'pedida')) throw onTheWay();
+  const last = now.photos.find((p) => p.photo === PORTRAITS);
+  if (last?.state === 'pedida' || last?.at !== seen) throw onTheWay();
   await place(env, by, now, [{ photo: PORTRAITS, cents: PORTRAIT_CENTS }], cents, async () => ({ path: MODELS.portrait.path, input: () => portraitInput(now.persona) }));
   return show(env, id);
 }
 
-/** `again`: el `at` de la foto lista que la persona está viendo y quiere repetir. */
-export async function orderPhotos(env: Env, by: string, id: string, raw: unknown, cents: unknown, again: unknown, here: string): Promise<HumanProject> {
+/**
+ * `seen`: el `at` de cada una, según la pantalla de quien las pide. Si no es el de ahora, no se pide nada: esa persona
+ * no ha visto que ya está hecha, o que falló sin saberse si se cobró.
+ */
+export async function orderPhotos(env: Env, by: string, id: string, raw: unknown, cents: unknown, seen: unknown, here: string): Promise<HumanProject> {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > STILLS.length || !raw.every(isStillId)) throw bad('Escoja qué fotos pedir.');
   const wanted = [...new Set(raw)];
   if (wanted.includes('base') && wanted.length > 1) throw bad('La base se pide sola: las demás fotos salen de ella.');
@@ -63,14 +70,16 @@ export async function orderPhotos(env: Env, by: string, id: string, raw: unknown
   const { chosen } = now.human;
   if (wanted[0] === 'base') {
     if (chosen === null) throw conflict('sin_retrato', 'Primero escoja un retrato: de él sale la base.');
-  } else if (readyAt(now.photos, 'base') === null) throw noBase();
+  } else if (baseAt(now.photos) === null) throw noBase();
   const mine = now.photos.filter((p) => wanted.includes(p.photo as StillId));
   if (mine.some((p) => p.state === 'pedida' || p.state === 'hecha')) throw onTheWay();
-  // Una pantalla sin recargar la muestra pendiente, o muestra una anterior: repetirla se pide aparte y a propósito.
+  const saw = (seen ?? {}) as Partial<Record<AnyPhoto, unknown>>;
+  // Repetir una que ya sirve se pide aparte y a propósito.
   const done = mine.find((p) => p.state === 'lista');
-  if (done && (wanted.length > 1 || done.at !== again)) throw conflict('ya_lista', `“${isPhotoId(done.photo) ? photoOf(done.photo).title : 'La base'}” ya está lista, así que no se pidió nada. Véala antes de repetirla.`);
+  if (done && (wanted.length > 1 || done.at !== saw[done.photo])) throw conflict('ya_lista', `“${isPhotoId(done.photo) ? photoOf(done.photo).title : 'La base'}” ya está lista, así que no se pidió nada. Véala antes de repetirla.`);
   // Al final: a una pantalla sin recargar hay que decirle que la base ya está, no que empiece otro rostro.
   if (wanted[0] === 'base' && inUse(now.photos)) throw hasPhotos();
+  if (wanted.some((photo) => atOf(now.photos, photo) !== saw[photo])) throw onTheWay();
 
   // El estimado se redondea una vez, al final. Cada foto lleva su parte para que sumen lo que la persona vio.
   const orders = wanted.map((photo, i) => ({ photo, cents: stillCents(i + 1) - stillCents(i) }));
@@ -89,7 +98,7 @@ type Recipe = { path: string; input: (photo: AnyPhoto) => object };
 /**
  * Anota el pedido y suma lo que cuesta antes de llamar a Higgsfield, todo en una transacción. Si otra
  * persona pidió lo mismo un instante antes, o cambió de dónde sale, aquí ya no se anota y no se vuelve a
- * pedir. Una que ya está lista solo se repite si sigue siendo la que se leyó en `now`.
+ * pedir: cada una tiene que seguir como se leyó en `now`.
  */
 async function place(env: Env, by: string, now: Loaded, orders: Order[], seen: unknown, prepare: () => Promise<Recipe>): Promise<void> {
   const total = orders.reduce((n, o) => n + o.cents, 0);
@@ -109,8 +118,8 @@ async function place(env: Env, by: string, now: Loaded, orders: Order[], seen: u
          AND spent_cents + ?7 <= ${FACE.centsEach} AND COALESCE((SELECT cents FROM human_spend WHERE day = ?8), 0) + ?7 <= ${FACE.centsDay}
        ON CONFLICT (human_id, photo) DO UPDATE SET state = 'pedida', at = excluded.at, order_id = excluded.order_id, cents = excluded.cents, checked_at = excluded.checked_at,
          problem = NULL, request_id = NULL, url = NULL
-       WHERE human_photos.state = 'fallo' OR (human_photos.state = 'lista' AND human_photos.at = ?9)`,
-    ).bind(id, o.photo, at, orderId, o.cents, chosen, total, day, readyAt(now.photos, o.photo), readyAt(now.photos, 'base'))),
+       WHERE human_photos.state IN ('fallo', 'lista') AND human_photos.at = ?9`,
+    ).bind(id, o.photo, at, orderId, o.cents, chosen, total, day, atOf(now.photos, o.photo) ?? null, baseAt(now.photos))),
     env.DB.prepare('UPDATE humans SET spent_cents = spent_cents + (SELECT COALESCE(SUM(cents), 0) FROM human_photos WHERE human_id = ?1 AND order_id = ?2) WHERE id = ?1').bind(id, orderId),
     env.DB.prepare('INSERT INTO human_spend (day, cents) SELECT ?3, COALESCE(SUM(cents), 0) FROM human_photos WHERE human_id = ?1 AND order_id = ?2 ON CONFLICT (day) DO UPDATE SET cents = cents + excluded.cents').bind(id, orderId, day),
     env.DB.prepare(
@@ -171,6 +180,13 @@ async function inTurns<T>(items: readonly T[], work: (item: T) => Promise<void>)
 interface OpenOrder { photo: AnyPhoto; order_id: string }
 const OPEN = "human_id = ?1 AND photo = ?2 AND order_id = ?3 AND state = 'pedida'";
 
+/**
+ * Si había una guardada se sigue usando, con el `problem` de aviso; si no, queda en `fallo`. El `at` siempre cambia: así
+ * una pantalla que no se ha enterado no la paga otra vez. `?1` y `?2` son el rostro y la foto; `?4`, el porqué; `?5`, la hora.
+ */
+const FAILED = `state = CASE WHEN EXISTS (SELECT 1 FROM human_files WHERE human_id = ?1 AND name = ?2 || '.json') THEN 'lista' ELSE 'fallo' END,
+  problem = ?4, at = MAX(?5, at + 1), url = NULL`;
+
 /** La cuenta se devuelve en la misma transacción y solo si el pedido sigue abierto: dos a la vez no devuelven dos. */
 async function fail(env: Env, id: string, o: OpenOrder, r: Refusal): Promise<void> {
   const key = [id, o.photo, o.order_id] as const;
@@ -179,7 +195,7 @@ async function fail(env: Env, id: string, o: OpenOrder, r: Refusal): Promise<voi
       env.DB.prepare(`UPDATE humans SET spent_cents = spent_cents - COALESCE((SELECT cents FROM human_photos WHERE ${OPEN}), 0) WHERE id = ?1`).bind(...key),
       env.DB.prepare(`UPDATE human_spend SET cents = cents - (SELECT cents FROM human_photos WHERE ${OPEN}) WHERE day = (SELECT at / ${DAY} FROM human_photos WHERE ${OPEN})`).bind(...key),
     ] : []),
-    env.DB.prepare(`UPDATE human_photos SET state = 'fallo', problem = ?4, at = ?5 WHERE ${OPEN}`).bind(...key, r.problem, Date.now()),
+    env.DB.prepare(`UPDATE human_photos SET ${FAILED} WHERE ${OPEN}`).bind(...key, r.problem, Date.now()),
   ]);
 }
 
@@ -205,9 +221,10 @@ async function followUp(env: Env, id: string): Promise<void> {
     }
     const p = key ? await progress(key, o.request_id) : 'llave';
     if (p === 'llave') await note(o, BAD_KEY);
-    else if (p === 'sigue') {
-      if (o.at < now - LIFE.lostMs) await fail(env, id, o, { problem: 'Higgsfield lleva más de una hora sin terminarla. Revise en su cuenta de Higgsfield antes de pedirla otra vez.', free: false });
-      else await note(o, null);
+    else if (p === 'sigue' || p === 'silencio') {
+      // Que no conteste no dice nada de la foto: puede estar hecha y pagada.
+      if (o.at >= now - (p === 'sigue' ? LIFE.lostMs : LIFE.silentMs)) await note(o, null);
+      else await fail(env, id, o, { problem: `Higgsfield lleva más de ${p === 'sigue' ? 'una hora sin terminarla' : 'un día sin decir cómo va'}. Revise en su cuenta de Higgsfield antes de pedirla otra vez.`, free: false });
     } else if ('problem' in p) await fail(env, id, o, p);
     else if (o.photo === PORTRAITS) await fetchPortraits(env, id, o, p.urls);
     else await env.DB.prepare(`UPDATE human_photos SET state = 'hecha', url = ?4, at = ?5, problem = NULL WHERE ${OPEN}`).bind(id, o.photo, o.order_id, p.urls[0], now).run();
@@ -321,7 +338,7 @@ export async function rawPhoto(env: Env, id: string, photo: unknown): Promise<Re
   if (!url) throw notFound('Esa foto todavía no está hecha.');
   const { type, bytes } = await download(url).catch(async (e: unknown) => {
     // Ya no hay de dónde traerla: que se pueda pedir otra vez.
-    if (e instanceof ApiError && e.status !== 503) await env.DB.prepare("UPDATE human_photos SET state = 'fallo', problem = ?3, at = ?4 WHERE human_id = ?1 AND photo = ?2 AND state = 'hecha' AND url = ?5").bind(id, photo, e.message, Date.now(), url).run();
+    if (e instanceof ApiError && e.status !== 503) await env.DB.prepare(`UPDATE human_photos SET ${FAILED} WHERE human_id = ?1 AND photo = ?2 AND state = 'hecha' AND url = ?3`).bind(id, photo, url, e.message, Date.now()).run();
     throw e;
   });
   return new Response(bytes, { headers: { 'content-type': type } });
@@ -335,7 +352,7 @@ export async function rejectPhoto(env: Env, id: string, photo: unknown, problem:
   if (!isStillId(photo)) throw notFound('Esa foto no existe.');
   const text = line(problem, 'qué le pasa a la foto', 300);
   const seen = typeof at === 'number' ? at : null;
-  const r = await env.DB.prepare("UPDATE human_photos SET state = 'fallo', problem = ?3, at = ?4 WHERE human_id = ?1 AND photo = ?2 AND state = 'hecha' AND at = ?5").bind(id, photo, text, Date.now(), seen).run();
+  const r = await env.DB.prepare(`UPDATE human_photos SET ${FAILED} WHERE human_id = ?1 AND photo = ?2 AND state = 'hecha' AND at = ?3`).bind(id, photo, seen, text, Date.now()).run();
   if (r.meta.changes !== 1) {
     await load(env, id);
     throw conflict('sin_foto', 'Esa foto ya cambió. Recargue la página para ver cómo va.');
@@ -343,46 +360,52 @@ export async function rejectPhoto(env: Env, id: string, photo: unknown, problem:
   return show(env, id);
 }
 
-/** De qué foto es cada archivo: `retrato.webp` y `base.json` son de la base; de las demás, `<id>.webp` y `<id>.json`. */
-function photoOfFile(name: string): StillId | null {
-  if (!isPackFileName(name)) return null;
-  if (name === BASE_IMAGE || name === 'base.json') return 'base';
-  const id = name.slice(0, name.lastIndexOf('.'));
-  return isPhotoId(id) ? id : null;
-}
+/**
+ * Guarda una foto ya revisada con sus datos, o solo los datos si no trae `image`. Todo o nada, y solo si sigue como la
+ * vio la consola: `at` es el de esa foto, y `from`, de dónde salió: el retrato escogido para la base, y el `at` de la
+ * base para las demás. `own`: la trajo una persona, así que no es la que está en la dirección de Higgsfield.
+ */
+export async function savePhoto(env: Env, id: string, photo: unknown, form: FormData): Promise<HumanProject> {
+  if (!isStillId(photo)) throw notFound('Esa foto no existe.');
+  const isBase = photo === 'base';
+  const read = async (field: string, name: string, type: string) => ({ name, type, bytes: new Uint8Array(await new Response(form.get(field)).arrayBuffer()) });
+  const data = await read('data', `${photo}.json`, 'application/json');
+  const image = form.has('image') ? await read('image', isBase ? BASE_IMAGE : `${photo}.webp`, 'image/webp') : null;
+  const files = image ? [image, data] : [data];
+  if (files.some((f) => sniff(f.bytes) !== f.type)) throw new ApiError(415, 'formato_no_valido', 'La foto debe ser una imagen WebP con sus datos.');
+  if (files.some((f) => f.bytes.byteLength > SIZE.part)) throw new ApiError(413, 'muy_grande', 'Cada foto puede pesar hasta 1 MB.');
+  const number = (name: string): number | null => (/^\d{1,15}$/.test(String(form.get(name))) ? Number(form.get(name)) : null);
+  const [at, from] = [number('at'), number('from')];
 
-/** Guarda un archivo y, si `done`, da la foto por lista. Todo o nada: `done` llega con el último de sus archivos. */
-export async function saveFile(env: Env, id: string, name: string, done: StillId | null, bytes: Uint8Array): Promise<void> {
-  const photo = photoOfFile(name);
-  if (!photo) throw bad('Ese nombre de archivo no sirve.');
-  if (done && done !== photo) throw bad('Ese archivo es de otra foto.');
-  if (bytes.byteLength === 0) throw bad('El archivo llegó vacío.');
-  const type = name.endsWith('.webp') ? 'image/webp' : 'application/json';
-  if (sniff(bytes) !== type) throw new ApiError(415, 'formato_no_valido', 'El contenido del archivo no corresponde a su nombre.');
-
-  const free = photo === 'base' ? `NOT ${LOCKED}`
-    : `EXISTS (SELECT 1 FROM human_photos WHERE human_id = ?1 AND photo = 'base' AND state = 'lista') AND NOT EXISTS (SELECT 1 FROM human_photos WHERE human_id = ?1 AND photo = '${photo}' AND state = 'pedida')`;
-  const now = Date.now();
-  // El recién anotado es el único sin contenido. Si no se anotó, las que siguen no hacen nada.
-  const fresh = 'FROM human_files f WHERE f.human_id = ?1 AND f.name = ?2 AND NOT EXISTS (SELECT 1 FROM human_parts WHERE file_id = f.id)';
-  const [saved] = await env.DB.batch([
+  const mine = 'FROM human_photos WHERE human_id = ?1 AND photo = ?2';
+  const same = image ? `(SELECT at ${mine}) IS ?3 AND NOT EXISTS (SELECT 1 ${mine} AND state = 'pedida')` : `EXISTS (SELECT 1 ${mine} AND state = 'lista' AND at = ?3)`;
+  const origin = isBase ? `chosen IS ?4 AND NOT ${LOCKED}` : "(SELECT at FROM human_photos WHERE human_id = ?1 AND photo = 'base' AND state = 'lista') = ?4";
+  // Con este número se sabe si la primera se anotó: si no, las que siguen no hacen nada.
+  const token = crypto.randomUUID();
+  const saved = 'EXISTS (SELECT 1 FROM human_photos WHERE human_id = ?1 AND order_id = ?2)';
+  const [done] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO human_files (human_id, name, type, size, parts, at) SELECT id, ?2, ?3, ?4, 1, ?5 FROM humans
-       WHERE id = ?1 AND ${free} AND (SELECT COALESCE(SUM(size), 0) FROM human_files WHERE human_id = ?1 AND name NOT LIKE 'retrato/%') + ?4 <= ${FACE.storedBytes}`,
-    ).bind(id, name, type, bytes.byteLength, now),
-    ...(done ? [env.DB.prepare(
-      // Solo la que estaba `hecha` es la que entregó Higgsfield: una subida a mano ya no está en esa dirección.
-      `INSERT INTO human_photos (human_id, photo, state, at) SELECT f.human_id, ?3, 'lista', ?4 ${fresh}
-       ON CONFLICT (human_id, photo) DO UPDATE SET state = 'lista', at = excluded.at, problem = NULL, url = CASE human_photos.state WHEN 'hecha' THEN human_photos.url END`,
-    ).bind(id, name, done, now)] : []),
-    env.DB.prepare(`INSERT INTO human_parts (file_id, n, body) SELECT f.id, 1, ?3 ${fresh}`).bind(id, name, bytes.toBase64()),
-    // Reemplaza al que estaba subido sin publicar. El publicado no se toca.
-    env.DB.prepare('DELETE FROM human_files WHERE human_id = ?1 AND name = ?2 AND version IS NULL AND id < (SELECT MAX(id) FROM human_files WHERE human_id = ?1 AND name = ?2)').bind(id, name),
+      `INSERT INTO human_photos (human_id, photo, state, at, order_id) SELECT id, ?2, 'lista', ?5, ?6 FROM humans
+       WHERE id = ?1 AND ${same} AND ${origin} AND (SELECT COALESCE(SUM(size), 0) FROM human_files WHERE human_id = ?1 AND name NOT LIKE 'retrato/%') + ?7 <= ${FACE.storedBytes}
+       ON CONFLICT (human_id, photo) DO UPDATE SET state = 'lista', at = MAX(excluded.at, human_photos.at + 1), order_id = excluded.order_id, problem = NULL, url = CASE WHEN ?8 THEN NULL ELSE human_photos.url END`,
+    ).bind(id, photo, at, from, Date.now(), token, files.reduce((n, f) => n + f.bytes.byteLength, 0), form.has('own') ? 1 : 0),
+    ...files.flatMap(({ name, type, bytes }) => [
+      // Reemplaza al que estaba sin publicar. El publicado no se toca.
+      env.DB.prepare(`DELETE FROM human_files WHERE human_id = ?1 AND name = ?3 AND version IS NULL AND ${saved}`).bind(id, token, name),
+      env.DB.prepare(`INSERT INTO human_files (human_id, name, type, size, parts, at) SELECT ?1, ?3, ?4, ?5, 1, ?6 WHERE ${saved}`).bind(id, token, name, type, bytes.byteLength, Date.now()),
+      env.DB.prepare(`INSERT INTO human_parts (file_id, n, body) SELECT id, 1, ?4 FROM human_files WHERE human_id = ?1 AND name = ?3 AND version IS NULL AND ${saved}`).bind(id, token, name, bytes.toBase64()),
+    ]),
   ]);
-  if (saved!.meta.changes === 1) return;
-  const { photos } = await load(env, id);
-  if (photos.some((p) => p.photo === photo && p.state === 'pedida')) throw conflict('foto_en_camino', 'Higgsfield todavía está haciendo esa foto. Espere a que termine.');
-  if (photo === 'base' && inUse(photos)) throw hasPhotos();
-  if (photo !== 'base' && readyAt(photos, 'base') === null) throw noBase();
+  if (done!.meta.changes === 1) return show(env, id);
+
+  const { human, photos } = await load(env, id);
+  const now = photos.find((p) => p.photo === photo);
+  if (now?.state === 'pedida') throw conflict('foto_en_camino', 'Higgsfield todavía está haciendo esa foto. Espere a que termine.');
+  // La respuesta se perdió y la consola lo mandó otra vez: ya está guardado.
+  const there = env.DB.prepare('SELECT 1 AS n FROM human_files f JOIN human_parts p ON p.file_id = f.id WHERE f.human_id = ?1 AND f.name = ?2 AND p.body = ?3').bind(id, data.name, data.bytes.toBase64());
+  if (now?.state === 'lista' && (await there.first())) return show(env, id);
+  if (isBase && inUse(photos)) throw hasPhotos();
+  if (!isBase && baseAt(photos) === null) throw noBase();
+  if ((now?.at ?? null) !== at || (isBase ? human.chosen : baseAt(photos)) !== from || (!image && now?.state !== 'lista')) throw conflict('cambio_la_foto', 'Alguien más cambió esta foto mientras tanto. Véala antes de seguir.');
   throw new ApiError(413, 'muy_grande', 'Este rostro ya ocupa todo el espacio que puede. Borre alguno que no use, o empiece uno nuevo.');
 }

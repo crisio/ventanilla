@@ -119,7 +119,11 @@ export function Portrait({ titleRef, t, p, look, own, ctx }: { titleRef: TitleRe
     if (own.value) URL.revokeObjectURL(own.value.url);
     own.value = null;
   };
-  useEffect(() => drop, []);
+  useEffect(() => {
+    // Con un navegador que no puede revisar las fotos, mejor saberlo antes de pagar los retratos.
+    t.warm();
+    return drop;
+  }, []);
   // Al llegar los nuevos se muestra el primero: es lo que la persona está esperando ver.
   const last = useSignal(count);
   useEffect(() => {
@@ -180,9 +184,9 @@ export function Portrait({ titleRef, t, p, look, own, ctx }: { titleRef: TitleRe
           )}
           {!fixed && !doing && (
             <section class="caminos">
-              {ctx.hasKey ? (
+              {ctx.hasKey ? !t.stuck.value && (
                 <div><h3>{count ? 'Ninguno convence' : 'Hacerlo aquí'}</h3><p>{count ? `Pida otros ${n} con la misma descripción. Los de ahora se quedan.` : `Higgsfield hace ${n} a partir de su descripción y usted escoge.`}</p>
-                  <Spend label={count ? `Hacer otros ${n}` : `Hacer ${n} retratos`} class={count ? '' : 'boton-principal'} cents={PORTRAIT_CENTS} what={`${n} retratos: unos ${usd(PORTRAIT_CENTS)}.`} ctx={ctx} onYes={() => t.change((api, id) => api.orderPortraits(id, PORTRAIT_CENTS))} /></div>
+                  <Spend label={count ? `Hacer otros ${n}` : `Hacer ${n} retratos`} class={count ? '' : 'boton-principal'} cents={PORTRAIT_CENTS} what={`${n} retratos: unos ${usd(PORTRAIT_CENTS)}.`} ctx={ctx} onYes={() => t.change((api, id) => api.orderPortraits(id, PORTRAIT_CENTS, p.portraits.at))} /></div>
               ) : ctx.hasKey === false && <NoKey ctx={ctx} text="Para hacer los retratos desde aquí falta la llave de Higgsfield." />}
               <div><h3>Hacerlo a mano</h3><p>Copie la receta y péguela en higgsfield.ai con <b>{BY_HAND.portrait.name}</b>, vertical {FRAME.aspect}. Son unos {credits(BY_HAND.portrait.credits)} por retrato. Suba el que más le guste, o arrástrelo aquí.</p>
                 <div class="grupo-botones"><Copy label="Copiar la receta" text={() => portraitPrompt(p.persona)} /><Pick label="Subir el retrato" onFiles={(f) => void bring(f)} /></div></div>

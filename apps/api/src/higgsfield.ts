@@ -101,13 +101,14 @@ function said(detail: unknown, k: HiggsfieldKey): string {
 
 /* ───────── preguntar ───────── */
 
-export type Progress = 'sigue' | 'llave' | { urls: string[] } | Refusal;
+/** `sigue`: dijo que todavía la está haciendo. `silencio`: no contestó, o no se le entendió. */
+export type Progress = 'sigue' | 'silencio' | 'llave' | { urls: string[] } | Refusal;
 
 export async function progress(k: HiggsfieldKey, requestId: string): Promise<Progress> {
   const r = await ask(k, `requests/${requestId}/status`, LIFE.higgsfieldMs).catch(() => null);
   const v = (await r?.json().catch(() => null)) as { status?: unknown; images?: unknown } | null;
   if (r?.status === 401) return 'llave';
-  if (!r?.ok) return 'sigue';
+  if (!r?.ok) return 'silencio';
   switch (v?.status) {
     case 'completed': {
       const urls = (Array.isArray(v.images) ? (v.images as { url?: unknown }[]) : []).map((x) => x?.url).filter((u): u is string => typeof u === 'string' && isPublicUrl(u));
@@ -116,7 +117,8 @@ export async function progress(k: HiggsfieldKey, requestId: string): Promise<Pro
     case 'nsfw': return { problem: 'La moderación de Higgsfield la rechazó. No se cobró. Cambie la descripción o el retrato, o pruebe otra vez: a veces pasa a la segunda.', free: true };
     case 'failed': return { problem: 'Higgsfield no pudo hacerla. No se cobró. Pídala otra vez.', free: true };
     case 'canceled': return { problem: 'Se canceló desde la cuenta de Higgsfield. Pídala otra vez si la necesita.', free: false };
-    default: return 'sigue';
+    case 'queued': case 'in_progress': return 'sigue';
+    default: return 'silencio';
   }
 }
 

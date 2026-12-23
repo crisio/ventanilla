@@ -123,21 +123,25 @@ Los tipos (`HumanProject`, `HumanPack`, `StillId`) están en `packages/core/src/
 | `POST /api/humanos` `{persona}` | supervisor | 201 `HumanProject` |
 | `GET /api/humanos/:id` | supervisor | `HumanProject`. Antes le pregunta a Higgsfield por lo pedido, cada 4 segundos como mucho. |
 | `DELETE /api/humanos/:id` | supervisor | `{ok}` y se borra todo lo suyo; 409 `en_uso` si es el que se ve |
-| `POST /api/humanos/:id/retratos` `{cents}` | supervisor | Pide 4 retratos. **Gasta.** |
+| `POST /api/humanos/:id/retratos` `{cents, seen?}` | supervisor | Pide 4 retratos. **Gasta.** `seen` es el `at` de los que ya se veían; si cambió, 409 `ya_pedida`. |
 | `GET /api/humanos/:id/retratos/:n` | supervisor, o con firma | la imagen; `n` empieza en 1 y nunca cambia de imagen |
 | `POST /api/humanos/:id/retrato` `{n}` | supervisor | Escoge uno; 409 `ya_hay_fotos` si ya hay alguna que salió de otro |
 | `POST /api/humanos/:id/retrato/propio` (PNG, JPEG o WebP, hasta 1.5 MB) | supervisor | Agrega uno hecho afuera y lo deja escogido |
-| `POST /api/humanos/:id/fotos` `{photos, cents, again?}` | supervisor | Pide esas fotos. **Gasta.** La `base` va sola; las otras 12, cuando ya está `lista` (si no, 409 `sin_base`). Para repetir una ya `lista` va sola, y `again` es su `at`; si no, 409 `ya_lista`. |
+| `POST /api/humanos/:id/fotos` `{photos, cents, seen}` | supervisor | Pide esas fotos. **Gasta.** `seen` es el `at` de cada una que ya tenía: `{a: 1767225600000}`; si cambió, 409 `ya_pedida` o `ya_lista`. La `base` va sola; las otras 12, cuando ya está `lista` (si no, 409 `sin_base`). Para repetir una ya `lista`, también sola. |
 | `GET /api/humanos/:id/fotos/:foto` | supervisor | la imagen tal como la entregó Higgsfield, sin guardarla |
+| `POST /api/humanos/:id/fotos/:foto` (`multipart/form-data`, hasta 1 MB): `image` (WebP), `data` (JSON), `at`, `from`, `own?` | supervisor | `HumanProject`, con la foto `lista`. Sin `image` cambia solo sus datos. `at` es el de la foto que se vio; `from`, de dónde salió: el número del retrato escogido para la base, o el `at` de la base. Si algo cambió, 409 `cambio_la_foto` y no se toca nada. `own` va si la imagen no es la que entregó Higgsfield. |
 | `POST /api/humanos/:id/fotos/:foto/fallo` `{problem, at}` | supervisor | La consola la revisó y no sirve. `at` es el de la que revisó; si ya cambió, 409 `sin_foto`. |
 | `GET /api/humanos/:id/base?hasta=…&firma=…` | solo con firma | la base, para que Higgsfield saque de ella las demás |
-| `POST /api/humanos/:id/archivos/:nombre?foto=…` (hasta 1 MB) | supervisor | `{ok}`. `foto` va con el último archivo de esa foto y la deja `lista`. |
 | `POST /api/humanos/:id/publicar` `{pack}` | supervisor | 409 `faltan_archivos` si alguno no está completo |
 | `POST /api/humanos/:id/usar`, `POST /api/humanos/usar-3d` | supervisor | `{humanos}`; cambia lo que muestran los tótems |
 | `GET /api/humanos/activo` | tótem o asesor | `{version, pack}`; `pack: null` es la Lucía en 3D. Con `If-None-Match`, 304 si no cambió. |
 | `GET /api/humanos/:id/archivos/:nombre?v=<version>` | tótem o asesor: solo el que está en uso | el archivo, guardable para siempre; 409 `cambio_el_rostro` si esa versión ya no está |
 
-**Un pedido no se paga dos veces.** Se anota en la base antes de llamar a Higgsfield, y mientras esté pedido o sin revisar no se puede volver a pedir: ni con dos clics, ni desde otra consola. `cents` es el estimado que vio la persona; si no coincide con el del servidor, 409 `cambio_el_estimado` y no se pide nada. El servidor nunca reintenta: si Higgsfield no contestó, la foto queda en `fallo` y dice que se revise en su cuenta antes de repetirla. Una foto que ya está `lista` solo se repite a propósito, diciendo cuál se vio: una pantalla que quedó vieja no la vuelve a pagar. Descartarla sigue la misma regla, así una consola no daña lo que otra ya guardó.
+**Un pedido no se paga dos veces.** Se anota en la base antes de llamar a Higgsfield, y mientras esté pedido o sin revisar no se puede volver a pedir: ni con dos clics, ni desde otra consola. `cents` es el estimado que vio la persona; si no coincide con el del servidor, 409 `cambio_el_estimado` y no se pide nada. El servidor nunca reintenta: si Higgsfield no contestó, la foto queda en `fallo` y dice que se revise en su cuenta antes de repetirla. Para pedir hay que decir qué se estaba viendo (`seen`): una pantalla que quedó vieja, o que perdió la respuesta, no paga otra vez por lo que no ha visto. Guardar y descartar siguen la misma regla, así una consola no daña lo que otra ya guardó.
+
+**Repetir una foto no arriesga la que sirve.** Si la nueva no sale o no pasa la revisión, la foto vuelve a `lista` con la imagen anterior, y `problem` dice qué pasó.
+
+**Un pedido se da por perdido** a la hora si Higgsfield dice que todavía lo está haciendo. Si no contesta, se le sigue preguntando hasta 24 horas: la foto puede estar hecha y pagada.
 
 **Lo que se sube no se ve hasta publicarlo.** Cada publicación sube `version` y los tótems siguen con lo anterior hasta que vuelven a preguntar.
 

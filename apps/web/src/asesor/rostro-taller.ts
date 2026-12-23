@@ -2,8 +2,9 @@ import { batch, computed, signal } from '@preact/signals';
 import { stillCents, STILLS, type HumanPack, type HumanProject, type PackPhoto, type PhotoId, type StillId } from '@ventanilla/core';
 import type { Portrait, Studio } from '../humano/process.ts';
 import { ApiError } from '../lib/config.ts';
+import { savesWebp } from './rostro-imagen.ts';
 import { ABOUT_BROWSER, ESSENTIAL, locked, missing, stateOf, waitingOutside, whoseFault, type Work } from './rostro-words.ts';
-import { humans, words, type Humans } from './session.ts';
+import { humans, words, type Humans, type PhotoUpdate, type Seen } from './session.ts';
 
 /**
  * Trabaja un rostro mientras su pantalla está abierta: pregunta cómo va lo pedido, trae cada foto, la
@@ -14,7 +15,7 @@ import { humans, words, type Humans } from './session.ts';
 /** Lo que se guarda junto a cada foto, en `<foto>.json`: con esto se arma el rostro sin volver a buscarle la cara. */
 export interface Kept {
   v: 1;
-  /** De la imagen. Si no coincide, la subida quedó a medias. */
+  /** De la imagen. Si no coincide, alguien la cambió después de bajar esto. */
   sha: string;
   problems: string[];
   /** Solo en la base: dónde está la cara y de qué color es la piel. De aquí se miden todas las demás. */
@@ -36,12 +37,13 @@ const verdict = (e: unknown): Error => {
   return bad ? new Unusable(text) : new Incapable(text);
 };
 /** El servidor contestó que no, y volver a preguntar lo mismo no lo cambia. */
-const refused = (e: unknown): e is ApiError => e instanceof ApiError && e.status < 500 && e.status !== 429;
+export const refused = (e: unknown): e is ApiError => e instanceof ApiError && e.status < 500 && e.status !== 429;
 
 const POLL_MS = 6000;
 const AGAIN_MS = 20_000;
 const TRIES = 4;
-const EMPTY = 'Lo guardado de esta foto no está completo. Súbala o pídala otra vez.';
+/** Nunca invita a pedirla otra vez: casi siempre basta con volver a leerla. */
+const EMPTY = 'No se pudo leer lo guardado de esta foto. Recargue la página antes de cambiarla.';
 const LOCKED = 'Las otras fotos salieron de la base, así que ya no se cambia. Para usar otra, cree un rostro nuevo.';
 
 const fileOf = (id: StillId): string => (id === 'base' ? 'retrato.webp' : `${id}.webp`);
@@ -76,7 +78,9 @@ export class Taller {
   private timer = 0;
   private again = 0;
   private misses = 0;
+  /** El `at` de cada una que se bajó. */
   private readonly seen = new Map<StillId, number>();
+  private loading: Promise<unknown> = Promise.resolve();
 
   constructor(token: string, first: HumanProject) {
     this.api = humans(token);
@@ -109,16 +113,17 @@ export class Taller {
     this.version++;
     const p = await fn(this.api, this.id);
     this.version++;
-    if (!this.gone.signal.aborted) this.take(p);
+    this.take(p);
   }
+  private readonly one = () => this.api.one(this.id, this.gone.signal);
 
   async refresh(): Promise<void> {
     const mine = this.version;
     try {
-      const p = await this.api.one(this.id);
+      const p = await this.one();
       this.misses = 0;
       this.offline.value = false;
-      if (mine === this.version && !this.gone.signal.aborted) return this.take(p);
+      if (mine === this.version) return this.take(p);
     } catch (e) {
       if (refused(e)) {
         this.stuck.value = e.message;
@@ -143,6 +148,8 @@ export class Taller {
     clearTimeout(this.again);
     this.stuck.value = null;
     this.skipped.value = new Map();
+    // Si lo que falla es el navegador, se vuelve a decir antes de ofrecer que se pague.
+    this.warm();
     void this.refresh();
     void this.run();
   }
@@ -158,15 +165,17 @@ export class Taller {
   }
 
   private take(p: HumanProject): void {
+    // Cerrada la página ya no se pide ni se revisa nada más.
+    if (this.gone.signal.aborted) return;
     batch(() => {
       this.project.value = p;
       const trouble = { ...this.trouble.peek() };
       const kept = { ...this.kept.peek() };
       for (const id of STILLS) {
         const t = p.photos[id];
-        // Lo que ya va otra vez en camino deja de tener problema.
-        if (t?.state === 'pedida' || (t?.state === 'hecha' && !this.skips(id, p))) delete trouble[id];
         if (t?.state === 'lista' && (t.at ?? 0) === this.seen.get(id)) continue;
+        // La que va otra vez en camino, o que ya es otra, deja de tener problema.
+        if (this.seen.has(id) || t?.state === 'pedida' || (t?.state === 'hecha' && !this.skips(id, p))) delete trouble[id];
         delete kept[id];
         this.seen.delete(id);
       }
@@ -179,9 +188,10 @@ export class Taller {
     void this.orderRest();
   }
 
-  private async loadKept(): Promise<void> {
+  /** Termina cuando llegan todas, también las que ya venían en camino. */
+  private loadKept(): Promise<unknown> {
     const p = this.project.peek();
-    await Promise.all(STILLS.map(async (id) => {
+    const mine = STILLS.map(async (id) => {
       const { state, at = 0 } = p.photos[id] ?? {};
       if (state !== 'lista' || this.seen.has(id)) return;
       this.seen.set(id, at);
@@ -195,22 +205,28 @@ export class Taller {
         this.seen.delete(id);
         this.halt(e);
       }
-    }));
-    void this.run();
+    });
+    return (this.loading = Promise.all([this.loading, ...mine]).then(() => { void this.run(); }));
   }
 
   /* ───────── pedir a Higgsfield ───────── */
 
   /** La base va sola y primero. Lo demás que la persona confirmó se pide apenas la base quede guardada. */
-  async order(list: readonly StillId[], again?: number): Promise<void> {
+  async order(list: readonly StillId[]): Promise<void> {
     const now = list.includes('base') ? (['base'] as const) : list;
     this.rest.value = now === list ? [] : list.filter((id) => id !== 'base');
     try {
-      await this.change((api, me) => api.orderPhotos(me, now, stillCents(now.length), again));
+      await this.pay(now);
     } catch (e) {
       this.rest.value = [];
       throw e;
     }
+  }
+  /** Dice qué se estaba viendo de cada una: si esta pantalla quedó vieja, el servidor no pide nada. */
+  private pay(list: readonly StillId[]): Promise<void> {
+    const { photos } = this.project.peek();
+    const seen: Seen = Object.fromEntries(list.map((id) => [id, photos[id]?.at]));
+    return this.change((api, me) => api.orderPhotos(me, list, stillCents(list.length), seen));
   }
 
   private async orderRest(): Promise<void> {
@@ -222,7 +238,7 @@ export class Taller {
     this.rest.value = [];
     if (!now.length) return;
     try {
-      await this.change((api, me) => api.orderPhotos(me, now, stillCents(now.length)));
+      await this.pay(now);
     } catch (e) {
       this.halt(e);
       // Pudo quedar pedido aunque la respuesta no llegara.
@@ -244,9 +260,11 @@ export class Taller {
     return this.cached(`${id}:${k.sha}`, async () => {
       const blob = await (await this.api.file(this.id, fileOf(id), { v: k.sha.slice(0, 12), signal: this.gone.signal })).blob();
       if ((await shaOf(blob)) === k.sha) return blob;
+      // Otra persona la cambió después de bajar sus datos: hay que traer los nuevos.
       const { [id]: _, ...rest } = this.kept.peek();
       this.kept.value = rest;
       this.fail(id, EMPTY);
+      void this.refresh();
       throw new Error(EMPTY);
     });
   }
@@ -268,17 +286,23 @@ export class Taller {
     return made;
   }
 
-  private async put(name: string, body: Blob, photo?: StillId): Promise<void> {
+  /** Si se pierde la respuesta se manda otra vez: el servidor reconoce lo que ya guardó. */
+  private async save(id: StillId, data: Kept, u: Omit<PhotoUpdate, 'data'>): Promise<void> {
     for (let n = 1; ; n++) {
       try {
-        return void (await this.api.putFile(this.id, name, body, photo, this.gone.signal));
+        return await this.change(async (api, me) => {
+          const p = await api.savePhoto(me, id, { ...u, data }, this.gone.signal);
+          if (u.image) this.blobs.set(`${id}:${data.sha}`, Promise.resolve(u.image));
+          this.seen.set(id, p.photos[id]?.at ?? 0);
+          this.kept.value = { ...this.kept.peek(), [id]: data };
+          return p;
+        });
       } catch (e) {
         if (this.gone.signal.aborted || refused(e) || n === TRIES) throw e;
         await wait(800 * 2 ** n);
       }
     }
   }
-  private readonly putKept = (id: StillId, k: Kept, photo?: StillId) => this.put(`${id}.json`, new Blob([JSON.stringify(k)], { type: 'application/json' }), photo);
 
   /* ───────── revisar ───────── */
 
@@ -288,7 +312,10 @@ export class Taller {
   }
 
   private openStudio(): Promise<Studio> {
-    this.studio ??= import('../humano/process.ts').then((m) => m.Studio.open()).catch((e: unknown) => {
+    this.studio ??= (async () => {
+      if (!(await savesWebp())) throw new Error('Este navegador no puede guardar las fotos. Abra esta página en una computadora, con Chrome o Edge.');
+      return (await import('../humano/process.ts')).Studio.open();
+    })().catch((e: unknown) => {
       this.studio = null;
       console.warn('[rostro] no abrió el revisor', e);
       throw new Incapable(e instanceof Error && ABOUT_BROWSER.test(e.message) ? e.message : 'No se pudo abrir el revisor de fotos. Revise su internet e intente otra vez.');
@@ -306,6 +333,8 @@ export class Taller {
     if (!image.type.startsWith('image/')) return this.fail(id, 'Ese archivo no es una imagen. Use PNG, JPG o WebP.');
     if (id === 'base' && locked(this.project.peek())) return this.fail(id, LOCKED);
     this.clear(id);
+    // La que trae la persona ya no hay que pagarla.
+    this.rest.value = this.rest.peek().filter((x) => x !== id);
     this.local.value = new Map(this.local.peek()).set(id, image);
     void this.run();
   }
@@ -328,10 +357,10 @@ export class Taller {
     }
   }
 
-  /** Sin la base no hay con qué comparar las demás. */
+  /** Sin la base no hay con qué comparar las demás. Una traída de afuera espera si Higgsfield todavía está haciendo esa. */
   private next(): StillId | null {
     const p = this.project.peek();
-    const ready = [...this.local.peek().keys(), ...STILLS.filter((id) => stateOf(p, id) === 'hecha' && !this.skips(id, p))];
+    const ready = [...[...this.local.peek().keys()].filter((id) => stateOf(p, id) !== 'pedida'), ...STILLS.filter((id) => stateOf(p, id) === 'hecha' && !this.skips(id, p))];
     return ready.find((id) => id === 'base') ?? (this.kept.peek().base && ready[0]) ?? null;
   }
 
@@ -343,56 +372,40 @@ export class Taller {
     const mine = this.local.peek().get(id);
     const step = (phase: Work['phase']) => { this.work.value = { id, phase }; };
     step(mine ? 'revisando' : 'trayendo');
-    const base = this.project.peek().photos.base?.at;
-    let at = 0;
-    let delivered = false;
+    // De dónde sale, según lo que se está viendo: si cambia de aquí a guardarla, el servidor no la recibe.
+    const base = this.seen.get('base');
+    const from = id === 'base' ? this.project.peek().portraits.chosen : base;
     // Mientras esperaba su turno, otra persona pudo revisarla, pedirla otra vez o cambiar la base.
-    const turn = async (): Promise<boolean> => {
-      const p = await this.api.one(this.id);
-      const t = p.photos[id];
-      let still = !!mine || (t?.state === 'hecha' && (at === 0 || t.at === at));
-      if (id !== 'base') still &&= stateOf(p, 'base') === 'lista' && p.photos.base!.at === base;
-      else if (mine && locked(p)) {
-        still = false;
-        this.drop(id, mine);
-        this.fail(id, LOCKED);
-      }
-      at = t?.at ?? 0;
-      delivered = t?.state === 'hecha';
-      if (!still) this.take(p);
-      return still;
-    };
-    if (!(await turn())) return;
+    const p = await this.one();
+    const { state, at } = p.photos[id] ?? {};
+    if ((mine ? state === 'pedida' : state !== 'hecha') || (id !== 'base' && p.photos.base?.at !== base)) return this.take(p);
+    if (mine && id === 'base' && locked(p)) {
+      this.take(p);
+      this.drop(id, mine);
+      return this.fail(id, LOCKED);
+    }
     // Si falla el revisor o la base, la foto no tiene la culpa.
     const [studio, ref] = await Promise.all([this.openStudio(), id === 'base' ? null : this.reference()]);
     try {
       const image = mine ?? (await this.fetchStill(id));
       step('revisando');
       const { blob, ...made } = await review(studio, ref, id, image);
-      const kept: Kept = { v: 1, sha: await shaOf(blob), ...made };
-      // Otra consola pudo terminarla primero: guardar las dos mezclaría sus archivos.
-      if (!(await turn())) return;
       step('guardando');
-      // Con la de Higgsfield sin descartar, el servidor sacaría las demás de aquella y no de esta.
-      if (mine && id === 'base' && delivered) await this.api.unusable(this.id, id, at, 'Se usó otra imagen.');
-      await this.put(fileOf(id), blob);
-      await this.putKept(id, kept, id);
-      this.version++;
-      const p = await this.api.one(this.id);
-      if (stateOf(p, id) !== 'lista') throw new ApiError(500, 'sin_guardar', 'La foto no quedó guardada en el servidor. Intente otra vez.');
-      this.blobs.set(`${id}:${kept.sha}`, Promise.resolve(blob));
-      this.seen.set(id, p.photos[id]!.at ?? 0);
-      this.kept.value = { ...this.kept.peek(), [id]: kept };
+      await this.save(id, { v: 1, sha: await shaOf(blob), ...made }, { image: blob, at, from, own: !!mine });
       if (mine) this.drop(id, mine);
       this.clear(id);
-      this.take(p);
     } catch (e) {
       // Lo que el servidor no quiso recibir de una traída de afuera es cosa de esa foto, y las demás siguen.
-      const hisOwn = e instanceof Unusable || e instanceof Incapable || (mine && refused(e) && e.status !== 401);
-      if (!hisOwn) throw e;
-      if (mine) this.drop(id, mine);
-      else if (e instanceof Unusable) return this.discard(id, at, e.message);
-      else this.skipped.value = new Map(this.skipped.peek()).set(id, at);
+      const changed = e instanceof ApiError && e.status === 409;
+      if (!(e instanceof Unusable || e instanceof Incapable || changed || (mine && refused(e) && e.status !== 401))) throw e;
+      if (changed) this.take(await this.one());
+      if (mine) {
+        // La pidieron mientras se revisaba: se usa la de la persona apenas termine aquella.
+        if (stateOf(this.project.peek(), id) === 'pedida') return;
+        this.drop(id, mine);
+      } else if (e instanceof Unusable) return this.discard(id, at ?? 0, e.message);
+      else if (e instanceof Incapable) this.skipped.value = new Map(this.skipped.peek()).set(id, at ?? 0);
+      else return;
       this.fail(id, e.message);
     }
   }
@@ -403,7 +416,7 @@ export class Taller {
       await this.change((api, me) => api.unusable(me, id, at, why));
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) throw e;
-      this.take(await this.api.one(this.id));
+      this.take(await this.one());
     }
   }
 
@@ -420,10 +433,7 @@ export class Taller {
   /** Quitar o devolver una expresión: sin ella se queda con la de siempre. */
   async setOff(id: PhotoId, off: boolean): Promise<void> {
     const k = this.kept.peek()[id];
-    if (!k) return;
-    const next = { ...k, off };
-    await this.putKept(id, next);
-    this.kept.value = { ...this.kept.peek(), [id]: next };
+    if (k) await this.save(id, { ...k, off }, { at: this.seen.get(id), from: this.seen.get('base') });
   }
 
   private fail(id: StillId, text: string): void {
@@ -444,8 +454,12 @@ export class Taller {
   /* ───────── armarlo ───────── */
 
   async pack(): Promise<HumanPack> {
-    const [{ assemble }, ref] = await Promise.all([import('../humano/process.ts'), this.reference()]);
+    await this.loadKept();
     const p = this.project.peek();
+    // Armado con lo que haya, saldría a los tótems alguien que nunca sonríe.
+    const late = STILLS.find((id) => stateOf(p, id) === 'lista' && !this.kept.peek()[id]);
+    if (late) throw new Error(this.trouble.peek()[late] ?? 'Todavía se están trayendo sus fotos. Intente otra vez en un momento.');
+    const [{ assemble }, ref] = await Promise.all([import('../humano/process.ts'), this.reference()]);
     const photos: Partial<Record<PhotoId, PackPhoto>> = {};
     for (const [id, k] of Object.entries(this.kept.peek()) as [PhotoId, Kept][]) if (k.photo && !k.off) photos[id] = k.photo;
     return assemble(p.id, p.name, ref, photos);
@@ -458,13 +472,15 @@ export class Taller {
   }
 
   async publish(pack: HumanPack): Promise<void> {
-    // El servidor publica el último archivo de cada foto: si otra persona cambió una, iría con las medidas de la anterior.
-    const { photos } = await this.api.one(this.id);
+    // El servidor publica el último archivo de cada foto: si una cambió, iría con las medidas de la anterior. Y si llegó otra, faltaría.
+    const { photos } = await this.one();
     const kept = this.kept.peek();
-    const same = (id: StillId) => photos[id]?.state === 'lista' && (photos[id].at ?? 0) === this.seen.get(id);
-    if (!same('base') || !Object.entries(pack.photos).every(([id, f]) => same(id as PhotoId) && f === kept[id as PhotoId]?.photo)) {
-      throw new ApiError(409, 'cambio_una_foto', 'Alguien más cambió una foto. Véala en el paso Fotos y vuelva a conversar antes de usarlo.');
-    }
+    const same = (id: StillId): boolean => {
+      const [k, t, used] = [kept[id], photos[id], id === 'base' ? undefined : pack.photos[id]];
+      if (t?.state !== 'lista') return id !== 'base' && !used;
+      return !!k && t.at === this.seen.get(id) && used === (k.off ? undefined : k.photo);
+    };
+    if (!STILLS.every(same)) throw new ApiError(409, 'cambio_una_foto', 'Una foto cambió mientras conversaba. Véala en el paso Fotos y vuelva a conversar antes de usarlo.');
     await this.change((api, id) => api.publish(id, pack));
   }
 }

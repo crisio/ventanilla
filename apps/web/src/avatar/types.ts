@@ -59,5 +59,10 @@ export interface AvatarStage {
   /** Pausa el render cuando el avatar no está en pantalla (videollamada). */
   setActive(on: boolean): void;
   resize(): void;
+  /**
+   * Lo pone quien lo monta. `false`: la tarjeta gráfica se cayó y ya no se mueve; `true`: volvió.
+   * El navegador no siempre la devuelve: si tarda, hay que montar otro.
+   */
+  onLive?: (live: boolean) => void;
   dispose(): void;
 }

@@ -62,6 +62,7 @@ export class LuciaStage implements AvatarStage {
   private readonly viewEyes = new Spring(FRAMINGS.medium.eyes, 5);
   private readonly cameraPoint = new Vector3();
 
+  onLive?: (live: boolean) => void;
   private active = true;
   private lost = false;
   private disposed = false;
@@ -99,6 +100,8 @@ export class LuciaStage implements AvatarStage {
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = AgXToneMapping;
     renderer.setClearColor(0x000000, 0);
+    canvas.addEventListener('webglcontextlost', this.onLost);
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
     try {
       this.lighting = new Lighting(renderer, this.scene, this.shared);
       this.lighting.setHour(this.hour, true);
@@ -124,8 +127,6 @@ export class LuciaStage implements AvatarStage {
       this.dispose();
       throw e;
     }
-    canvas.addEventListener('webglcontextlost', this.onLost);
-    canvas.addEventListener('webglcontextrestored', this.onRestored);
     document.addEventListener('visibilitychange', this.schedule);
     this.schedule();
   }
@@ -215,12 +216,14 @@ export class LuciaStage implements AvatarStage {
     e.preventDefault();
     this.lost = true;
     this.schedule();
+    this.onLive?.(false);
   };
 
   private readonly onRestored = () => {
     this.lost = false;
     this.lighting?.buildEnvironment();
     this.schedule();
+    this.onLive?.(true);
   };
 
   private readonly schedule = () => {

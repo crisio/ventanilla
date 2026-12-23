@@ -77,6 +77,8 @@ export function lookOf(t: TakeStatus | undefined, o: { work?: Work['phase'] | un
   if (o.queued) return { tone: 'cerca', text: 'En turno' };
   // Una pagada que este navegador no pudo revisar no es una mala.
   if (o.trouble && t?.state === 'hecha') return { tone: 'duda', text: 'Falta revisarla' };
+  // Está guardada: no hay que hacerla de nuevo.
+  if (o.trouble && t?.state === 'lista') return { tone: 'duda', text: 'No se pudo leer' };
   if (o.trouble) return { tone: 'mal', text: 'No sirvió' };
   switch (t?.state) {
     case 'pedida': return { tone: 'espera', text: 'Haciéndose' };

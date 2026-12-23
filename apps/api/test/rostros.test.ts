@@ -22,6 +22,8 @@ const hf = {
   status: new Map<string, unknown>(),
   files: new Map<string, Answer>(),
   door: (() => new Response('{"detail":"no"}', { status: 404 })) as Answer,
+  /** Lo que contesta cuando se le pregunta por un pedido y no puede decir cómo va. */
+  silent: null as Answer | null,
 };
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
 const text = (t: string): Uint8Array => new TextEncoder().encode(t);
@@ -79,14 +81,38 @@ async function ready(name?: string): Promise<string> {
   return id;
 }
 const own = (id: string) => call(`/api/humanos/${id}/retrato/propio`, { raw: PNG });
-const order = (id: string, photos: StillId[], again?: number, e?: Env) => call(`/api/humanos/${id}/fotos`, { body: { photos, cents: stillCents(photos.length), again } }, e);
+/** El `at` de cada foto y el retrato escogido, sin preguntarle nada a Higgsfield. */
+async function now(id: string): Promise<{ chosen: number | null; at: Partial<Record<StillId, number>>; listas: string[] }> {
+  const { results } = await env.DB.prepare('SELECT photo, state, at FROM human_photos WHERE human_id = ?1').bind(id).all<{ photo: StillId; state: string; at: number }>();
+  const chosen = await env.DB.prepare('SELECT chosen FROM humans WHERE id = ?1').bind(id).first<number>('chosen');
+  return { chosen, at: Object.fromEntries(results.map((p) => [p.photo, p.at])), listas: results.filter((p) => p.state === 'lista').map((p) => p.photo) };
+}
+/** Una pantalla al día. Repetir una que ya está lista se dice aparte, con su `at`. */
+async function order(id: string, photos: StillId[], again?: number, e?: Env) {
+  const { at, listas } = await now(id);
+  for (const p of listas) delete at[p as StillId];
+  return call(`/api/humanos/${id}/fotos`, { body: { photos, cents: stillCents(photos.length), seen: { ...at, ...(again === undefined ? {} : { [photos[0]!]: again }) } } }, e);
+}
+/** Otra tanda de retratos, con la pantalla al día. */
+const portraits = async (id: string) => post(`/api/humanos/${id}/retratos`, { cents: PORTRAIT_CENTS, seen: (await now(id)).at['retratos' as StillId] });
 /** Lo que manda la consola cuando revisó una foto y no sirve. */
 const reject = (id: string, photo: StillId, at: unknown, problem: unknown = 'Movió la cabeza.') => post(`/api/humanos/${id}/fotos/${photo}/fallo`, { problem, at });
-/** Lo que manda cuando sí sirve: la imagen y después sus datos. */
-async function save(id: string, photo: StillId, image = WEBP): Promise<void> {
-  expect((await put(id, photo === 'base' ? 'retrato.webp' : `${photo}.webp`, image)).status).toBe(200);
-  expect((await put(id, `${photo}.json`, DATA, `?foto=${photo}`)).status).toBe(200);
+/** Lo que manda cuando sí sirve: la imagen, sus datos y lo que vio. Con `null`, ese campo no va. */
+type Sent = Partial<Record<'image' | 'data' | 'own' | 'at' | 'from', Uint8Array | string | number | null | undefined>>;
+async function put(id: string, photo: string, sent: Sent = {}, e?: Env) {
+  const { at, chosen } = await now(id);
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ image: WEBP, data: DATA, at: at[photo as StillId], from: photo === 'base' ? chosen : at.base, ...sent })) {
+    if (v !== null && v !== undefined) f.append(k, v instanceof Uint8Array ? new Blob([v]) : String(v));
+  }
+  return call(`/api/humanos/${id}/fotos/${photo}`, { raw: f }, e);
 }
+async function save(id: string, photo: StillId, image = WEBP): Promise<HumanProject> {
+  const r = await put(id, photo, { image });
+  expect([r.status, r.data.photos?.[photo]?.state]).toEqual([200, 'lista']);
+  return r.data;
+}
+const saved = async (id: string, name: string) => (await raw(`/api/humanos/${id}/archivos/${name}`)).bytes;
 /** Higgsfield terminó el último pedido con esta imagen. */
 function deliver(name: string, bytes: Uint8Array = PNG, request = lastRequest()): string {
   const url = `${CDN}${name}.png`;
@@ -99,7 +125,6 @@ const flaky = (words: string, times: number): Env => ({ ...open, DB: new Proxy(e
   if (name === 'prepare') return (sql: string) => { if (sql.includes(words) && times-- > 0) throw new Error('D1_ERROR'); return db.prepare(sql); };
   return (Reflect.get(db, name) as (...a: unknown[]) => unknown).bind(db);
 } }) });
-const put = (id: string, name: string, bytes: Uint8Array, query = '', o: Call = {}) => call<{ ok: true }>(`/api/humanos/${id}/archivos/${name}${query}`, { raw: bytes, ...o });
 const points = (n: number): number[] => Array.from({ length: FACE_POINTS * n }, (_, i) => i / 2);
 const ESSENTIAL = PHOTO_LIST.filter((p) => p.essential).map((p) => p.id);
 const packOf = (id: string, extra: PhotoId[] = []): HumanPack => ({
@@ -125,6 +150,7 @@ beforeEach(async () => {
   hf.status.clear();
   hf.files.clear();
   hf.door = () => new Response('{"detail":"no"}', { status: 404 });
+  hf.silent = null;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
     if (!url.startsWith(API)) return (hf.files.get(url) ?? (() => new Response('no', { status: 404 })))();
@@ -133,7 +159,7 @@ beforeEach(async () => {
     const asked = /^requests\/([\w-]+)\/status$/.exec(path)?.[1];
     if (asked) {
       hf.asked.push(asked);
-      return asked.startsWith('0000') ? hf.door() : Response.json(hf.status.get(asked) ?? { status: 'queued', request_id: asked });
+      return asked.startsWith('0000') ? hf.door() : hf.silent ? hf.silent() : Response.json(hf.status.get(asked) ?? { status: 'queued', request_id: asked });
     }
     hf.orders.push({ path, body: JSON.parse(init!.body as string) as Record<string, unknown>, once: new Headers(init!.headers).get('idempotency-key') });
     const answer = hf.next.shift();
@@ -217,7 +243,7 @@ describe('retratos', () => {
     for (const n of [0, 4, 1.5, '1', null]) expect((await post(`/api/humanos/${id}/retrato`, { n })).status).toBeGreaterThanOrEqual(400);
     expect((await post(`/api/humanos/${id}/retrato`, { n: 2 })).data.portraits.chosen).toBe(2);
     // Una segunda tanda se suma: la que ya se escogió no cambia de número.
-    await post(`/api/humanos/${id}/retratos`, { cents: 3 });
+    expect((await portraits(id)).status).toBe(200);
     hf.status.set('pedido-2', { status: 'completed', images: [{ url: `${CDN}2.png` }] });
     expect(await look(id)).toMatchObject({ spentCents: 6, portraits: { state: 'lista', count: 4, chosen: 2 } });
     for (const n of ['0', '5', 'x', '1.5']) expect((await raw(`/api/humanos/${id}/retratos/${n}`)).status).toBe(404);
@@ -321,8 +347,7 @@ describe('fotos', () => {
     await order(id, ['base']);
     deliver('base');
     const { at } = (await look(id)).photos.base!;
-    await reject(id, 'base', at);
-    await save(id, 'base');
+    await put(id, 'base', { at, own: '1' });
     await order(id, ['a']);
     expect(hf.orders[1]!.body.image_urls).toEqual([expect.stringContaining(`https://api.prueba/api/humanos/${id}/base?`)]);
   });
@@ -367,6 +392,66 @@ describe('fotos', () => {
     expect(hf.orders).toHaveLength(1);
   });
 
+  it('no se paga otra vez sin haber visto que la anterior quizás se cobró', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const id = await ready();
+    const blind = (photos: StillId[], seen: unknown = {}) => post(`/api/humanos/${id}/fotos`, { photos, cents: stillCents(photos.length), seen });
+    hf.next.push(() => new Response('', { status: 502 }));
+    // La consola perdió la respuesta y la persona vuelve a tocar «Sí, pedirlo».
+    expect((await blind(['a'])).data.photos.a!.problem).toContain('No supimos');
+    for (const seen of [{}, undefined, null, 'a', { a: 1 }]) expect((await blind(['a'], seen)).error?.code).toBe('ya_pedida');
+    expect((await blind(['a', 'e'])).error?.code).toBe('ya_pedida');
+    hf.next.push(() => new Response('', { status: 502 }));
+    expect((await post(`/api/humanos/${id}/retratos`, { cents: PORTRAIT_CENTS })).data.portraits.problem).toContain('No supimos');
+    expect((await post(`/api/humanos/${id}/retratos`, { cents: PORTRAIT_CENTS })).error?.code).toBe('ya_pedida');
+    expect(hf.orders).toHaveLength(2);
+    const { a } = (await order(id, ['a'])).data.photos;
+    expect(a!.state).toBe('pedida');
+    // Quien la vio pedida todavía no sabe que falló, aunque pase en el mismo instante.
+    vi.spyOn(Date, 'now').mockReturnValue(a!.at! + 1);
+    hf.status.set(lastRequest(), { status: 'failed' });
+    expect((await look(id)).photos.a!.state).toBe('fallo');
+    expect((await blind(['a'], { a: a!.at })).error?.code).toBe('ya_pedida');
+  });
+
+  it('repetir una que servía y que no salga deja en uso la anterior, con el aviso', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const id = await published();
+    const image = long(3000, 4);
+    await save(id, 'a', image);
+    let { at } = (await call(`/api/humanos/${id}`)).data.photos.a!;
+    const url = deliver('a');
+    const ways: [string, () => Promise<unknown>][] = [
+      ['créditos', async () => { hf.next.push(() => new Response('{}', { status: 403 })); await order(id, ['a'], at); }],
+      ['No supimos', async () => { hf.next.push(() => new Response('', { status: 502 })); await order(id, ['a'], at); }],
+      ['moderación', async () => { await order(id, ['a'], at); hf.status.set(lastRequest(), { status: 'nsfw' }); }],
+      ['Movió la cabeza', async () => { await order(id, ['a'], at); deliver('a'); await reject(id, 'a', (await look(id)).photos.a!.at); }],
+      ['ya no tiene esa imagen', async () => { await order(id, ['a'], at); deliver('a'); await look(id); hf.files.delete(url); await raw(`/api/humanos/${id}/fotos/a`); }],
+    ];
+    for (const [words, way] of ways) {
+      await way();
+      const { a } = (await look(id)).photos;
+      expect(a, words).toEqual({ state: 'lista', at: expect.any(Number), problem: expect.stringContaining(words) });
+      expect(await saved(id, 'a.webp')).toEqual(image);
+      expect((await publish(id)).status).toBe(200);
+      // Con lo que veía antes no se repite sin ver el aviso.
+      expect((await order(id, ['a'], at)).error?.code).toBe('ya_lista');
+      ({ at } = a!);
+    }
+    await save(id, 'a');
+    expect((await call(`/api/humanos/${id}`)).data.photos.a).toEqual({ state: 'lista', at: expect.any(Number) });
+  });
+
+  it('si la base se repite y la nueva no sirve, las demás salen de la que quedó y no de esa', async () => {
+    const id = await ready();
+    await order(id, ['base'], (await now(id)).at.base);
+    deliver('base');
+    const { at } = (await look(id)).photos.base!;
+    expect((await reject(id, 'base', at)).data.photos.base!.state).toBe('lista');
+    await order(id, ['a']);
+    expect(hf.orders.at(-1)!.body.image_urls).toEqual([expect.stringContaining(`https://api.prueba/api/humanos/${id}/base?`)]);
+  });
+
   it('con una foto pedida, hecha o lista ya no se cambia el retrato ni se repite la base; si falló, sí', async () => {
     const id = await ready();
     await own(id);
@@ -374,7 +459,7 @@ describe('fotos', () => {
     // Escoger el que ya está no cambia nada.
     const { at } = (await post(`/api/humanos/${id}/retrato`, { n: 2 })).data.photos.base!;
     const locked = async () => {
-      const tries = [await post(`/api/humanos/${id}/retrato`, { n: 1 }), await own(id), await post(`/api/humanos/${id}/retratos`, { cents: PORTRAIT_CENTS }), await order(id, ['base'], at), await put(id, 'retrato.webp', WEBP), await put(id, 'base.json', DATA, '?foto=base')];
+      const tries = [await post(`/api/humanos/${id}/retrato`, { n: 1 }), await own(id), await post(`/api/humanos/${id}/retratos`, { cents: PORTRAIT_CENTS }), await order(id, ['base'], at), await put(id, 'base', { data: '{"otra":1}' }), await put(id, 'base', { image: null, data: '{"otra":1}' })];
       for (const r of tries) expect(r).toMatchObject({ status: 409, error: { code: 'ya_hay_fotos' } });
       // Una pantalla sin recargar pide todo desde cero: lo que hay que decirle es que la base ya está.
       expect((await order(id, ['base'])).error?.code).toBe('ya_lista');
@@ -388,13 +473,14 @@ describe('fotos', () => {
     await save(id, 'a');
     await locked();
     expect((await post(`/api/humanos/${id}/retrato`, { n: 2 })).data.photos).toMatchObject({ base: { state: 'lista' }, a: { state: 'lista' } });
-    await env.DB.prepare("UPDATE human_photos SET state = 'hecha', at = ?1 WHERE photo = 'a'").bind(made.at).run();
-    await reject(id, 'a', made.at);
+    // Como si nunca se hubiera guardado.
+    await env.DB.batch([env.DB.prepare("DELETE FROM human_files WHERE name LIKE 'a.%'"), env.DB.prepare("UPDATE human_photos SET state = 'hecha', at = ?1 WHERE photo = 'a'").bind(made.at)]);
+    expect((await reject(id, 'a', made.at)).data.photos.a!.state).toBe('fallo');
     expect((await order(id, ['base'], at)).data.photos.base!.state).toBe('pedida');
     // Y con la base en camino, tampoco.
     for (const r of [await post(`/api/humanos/${id}/retrato`, { n: 1 }), await own(id), await post(`/api/humanos/${id}/retratos`, { cents: PORTRAIT_CENTS })]) expect(r).toMatchObject({ status: 409, error: { code: 'ya_pedida' } });
     hf.status.set(lastRequest(), { status: 'nsfw' });
-    await look(id);
+    expect((await look(id)).photos.base).toMatchObject({ state: 'lista', problem: expect.stringContaining('moderación') });
     expect((await post(`/api/humanos/${id}/retrato`, { n: 1 })).data).toMatchObject({ portraits: { chosen: 1 }, photos: { a: { state: 'fallo' } } });
   });
 
@@ -564,6 +650,30 @@ describe('fotos', () => {
     expect(spentCents).toBe(stillCents(3));
   });
 
+  it('que Higgsfield no conteste no da por perdida una foto pagada: se le sigue preguntando hasta un día', async () => {
+    const id = await ready();
+    await order(id, ['a']);
+    const t = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t + 61 * 60_000);
+    const mute: Answer[] = [() => Promise.reject(new Error('sin red')), () => new Response('', { status: 503 }), () => new Response('', { status: 429 }), () => new Response('{}', { status: 404 }), () => new Response('<html>'), () => Response.json({ status: 'algo nuevo' })];
+    for (const answer of mute) {
+      hf.silent = answer;
+      expect((await look(id)).photos.a).toEqual({ state: 'pedida', at: expect.any(Number) });
+    }
+    expect(hf.asked).toHaveLength(mute.length);
+    hf.silent = null;
+    deliver('a');
+    expect((await look(id)).photos.a!.state).toBe('hecha');
+
+    clock.mockRestore();
+    await order(id, ['e']);
+    hf.silent = mute[3]!;
+    await env.DB.prepare("UPDATE human_photos SET at = at - ?1 WHERE photo = 'e'").bind(24 * 60 * 60_000 + 1).run();
+    const { photos, spentCents } = await look(id);
+    expect(photos.e).toMatchObject({ state: 'fallo', problem: expect.stringContaining('más de un día') });
+    expect(spentCents).toBe(stillCents(2));
+  });
+
   it('pregunta cada pocos segundos, no en cada visita, y avisa si la llave dejó de servir', async () => {
     const id = await ready();
     await order(id, ['a']);
@@ -627,7 +737,7 @@ describe('fotos', () => {
       () => Response.redirect(url),
       () => new Response('', { status: 403 }),
     ]) {
-      await env.DB.prepare("UPDATE human_photos SET state = 'hecha' WHERE photo = 'a'").run();
+      await env.DB.prepare("UPDATE human_photos SET state = 'hecha', url = ?1 WHERE photo = 'a'").bind(url).run();
       hf.files.set(url, bad);
       expect((await get()).status).toBeGreaterThanOrEqual(404);
       expect((await call(`/api/humanos/${id}`)).data.photos.a!.state).toBe('fallo');
@@ -656,34 +766,77 @@ describe('fotos', () => {
   });
 });
 
-describe('archivos', () => {
+describe('guardar una foto revisada', () => {
   const MB = 1024 * 1024;
   const names = async (id: string) => (await env.DB.prepare("SELECT name FROM human_files WHERE human_id = ?1 AND name NOT LIKE 'retrato/%' ORDER BY name").bind(id).all<{ name: string }>()).results.map((f) => f.name);
+  const A = { image: long(3000, 11), data: '{"de":"A"}' };
+  const B = { image: long(3000, 22), data: '{"de":"B"}' };
+  const has = async (id: string, photo: StillId, x: typeof A) => expect([await saved(id, photo === 'base' ? 'retrato.webp' : `${photo}.webp`), new TextDecoder().decode(await saved(id, `${photo}.json`))]).toEqual([x.image, x.data]);
+  const isStale = { status: 409, error: { code: 'cambio_la_foto' } };
 
-  it('llega entero en una petición, y la foto queda lista con sus datos', async () => {
+  it('imagen y datos llegan juntos y la dejan lista; sin imagen, cambian solo los datos', async () => {
     const id = await ready();
     const image = long(MB, 1);
-    expect((await put(id, 'a.webp', image)).data).toEqual({ ok: true });
-    expect((await call(`/api/humanos/${id}`)).data.photos.a).toBeUndefined();
-    expect((await put(id, 'a.json', DATA, '?foto=a')).data).toEqual({ ok: true });
-    expect((await call(`/api/humanos/${id}`)).data.photos.a).toEqual({ state: 'lista', at: expect.any(Number) });
+    const { photos } = await save(id, 'a', image);
+    expect(photos.a).toEqual({ state: 'lista', at: expect.any(Number) });
     const r = await raw(`/api/humanos/${id}/archivos/a.webp`);
     expect([r.headers.get('content-type'), r.headers.get('content-length')]).toEqual(['image/webp', String(MB)]);
     expect(r.bytes).toEqual(image);
-    expect((await raw(`/api/humanos/${id}/archivos/a.json`)).bytes).toEqual(DATA);
+    expect(await saved(id, 'a.json')).toEqual(DATA);
+
+    // El `at` siempre cambia, aunque el reloj no: con eso se entera la consola que iba a publicar lo de antes.
+    vi.spyOn(Date, 'now').mockReturnValue(photos.a!.at!);
+    const off = await put(id, 'a', { image: null, data: '{"off":true}' });
+    expect(off.data.photos.a!.at).toBeGreaterThan(photos.a!.at!);
+    expect([await saved(id, 'a.webp'), new TextDecoder().decode(await saved(id, 'a.json'))]).toEqual([image, '{"off":true}']);
+    expect(await put(id, 'e', { image: null })).toMatchObject(isStale);
+    expect(await names(id)).toEqual(['a.json', 'a.webp', 'base.json', 'retrato.webp']);
+    expect([await count('human_files'), await count('human_parts')]).toEqual([5, 5]);
   });
 
-  it('repetirlo o subirlo desde dos consolas deja uno solo, completo', async () => {
+  it('dos consolas que guardan la misma: queda entera la de la primera, y la otra se entera', async () => {
+    const id = await chosen();
+    await order(id, ['base']);
+    deliver('base');
+    const { at } = (await look(id)).photos.base!;
+    const both = await Promise.all([put(id, 'base', { ...A, at }), put(id, 'base', { ...B, at })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.error!.code).toBe('cambio_la_foto');
+    await has(id, 'base', both[0]!.status === 200 ? A : B);
+    // Con las demás ya pedidas, la que llega tarde tampoco la toca.
+    await order(id, [...PHOTOS]);
+    expect((await put(id, 'base', { ...B, data: '{"de":"C"}', at })).error?.code).toBe('ya_hay_fotos');
+    await has(id, 'base', both[0]!.status === 200 ? A : B);
+  });
+
+  it('si la respuesta se perdió, mandarla otra vez no es un error ni la cambia', async () => {
     const id = await ready();
-    const images = [1, 2, 3, 4].map((n) => long(MB - n, n));
-    const results = await Promise.all(images.map((x) => put(id, 'a.webp', x)));
-    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
-    expect(await names(id)).toEqual(['a.webp', 'base.json', 'retrato.webp']);
-    expect(images).toContainEqual((await raw(`/api/humanos/${id}/archivos/a.webp`)).bytes);
-    await put(id, 'a.webp', WEBP);
-    expect((await raw(`/api/humanos/${id}/archivos/a.webp`)).bytes).toEqual(WEBP);
-    // Del retrato propio, la base y esta: ni una parte suelta.
-    expect([await count('human_files'), await count('human_parts')]).toEqual([4, 4]);
+    const first = await put(id, 'a', A);
+    expect(await put(id, 'a', { ...A, at: null })).toEqual(first);
+    // Pero si mientras tanto se pidió otra, sí.
+    await order(id, ['a'], first.data.photos.a!.at);
+    expect((await put(id, 'a', { ...A, at: null })).error?.code).toBe('foto_en_camino');
+  });
+
+  it('con otro retrato, con otra base o con otra foto de las que se vieron, no cambia nada', async () => {
+    const id = await chosen();
+    await order(id, ['base']);
+    deliver('base');
+    const { at } = (await look(id)).photos.base!;
+    await own(id);
+    expect(await put(id, 'base', { ...A, at, from: 1 })).toMatchObject(isStale);
+    expect(await put(id, 'base', { ...A, from: 1 })).toMatchObject(isStale);
+    expect([(await now(id)).at, await names(id)]).toEqual([{}, []]);
+
+    const before = (await save(id, 'base', B.image)).photos.base!.at;
+    await save(id, 'base', A.image);
+    expect(await put(id, 'a', { ...A, from: before })).toMatchObject(isStale);
+    expect((await now(id)).at.a).toBeUndefined();
+
+    const seen = (await put(id, 'a', A)).data.photos.a!.at!;
+    for (const old of [null, seen - 1, 'hoy']) for (const image of [B.image, null]) expect(await put(id, 'a', { ...B, image, at: old })).toMatchObject(isStale);
+    await has(id, 'a', A);
+    expect((await now(id)).at.a).toBe(seen);
   });
 
   it('si D1 falla a medio guardar, no queda nada a medias ni la foto lista', async () => {
@@ -693,38 +846,36 @@ describe('archivos', () => {
       if (name === 'batch') return (list: D1PreparedStatement[]) => db.batch([...list, db.prepare('INSERT INTO human_spend (day, cents) VALUES (NULL, NULL)')]);
       return (Reflect.get(db, name) as (...a: unknown[]) => unknown).bind(db);
     } }) };
-    expect((await call(`/api/humanos/${id}/archivos/a.json?foto=a`, { raw: DATA }, e)).status).toBe(500);
+    expect((await put(id, 'a', A, e)).status).toBe(500);
     expect((await call(`/api/humanos/${id}`)).data.photos.a).toBeUndefined();
     expect(await names(id)).toEqual(['base.json', 'retrato.webp']);
   });
 
-  it('no acepta nombres raros, archivos enormes ni otra cosa con ese nombre', async () => {
+  it('no acepta fotos que no existen, archivos enormes ni otra cosa en su lugar', async () => {
     const id = await ready();
-    const cases: [string, Uint8Array, string, number][] = [
-      ['a.html', WEBP, '', 400], ['..%2Fa.webp', WEBP, '', 400], ['retrato%2F1', PNG, '', 400], ['A.webp', WEBP, '', 400], ['otra.webp', WEBP, '', 400], ['humano.json', DATA, '', 400], ['a', WEBP, '', 400],
-      ['a.webp', WEBP, '?foto=otra', 400], ['a.webp', WEBP, '?foto=retratos', 400], ['a.webp', WEBP, '?foto=', 400], ['a.json', DATA, '?foto=e', 400], ['a.json', DATA, '?foto=base', 400],
-      ['a.webp', new Uint8Array(0), '', 400], ['a.webp', new Uint8Array(MB + 1), '', 413],
-      ['a.webp', text('<html><script>'), '', 415], ['a.webp', PNG, '', 415], ['a.webp', DATA, '', 415], ['a.json', WEBP, '', 415],
+    const cases: [string, Sent, number][] = [
+      ['otra', {}, 404], ['retratos', {}, 404], ['..%2Fa', {}, 404], ['A', {}, 404],
+      ['a', { image: new Uint8Array(0) }, 415], ['a', { image: PNG }, 415], ['a', { image: text('<html><script>') }, 415], ['a', { image: 'RIFF' }, 415], ['a', { data: null }, 415], ['a', { data: WEBP }, 415], ['a', { data: '' }, 415],
+      ['a', { image: long(MB + 1, 1) }, 413], ['a', { image: long(2 * MB, 1) }, 413],
     ];
-    for (const [name, bytes, query, status] of cases) expect([name + query, (await put(id, name, bytes, query)).status]).toEqual([name + query, status]);
+    for (const [photo, sent, status] of cases) expect([photo, (await put(id, photo, sent)).status]).toEqual([photo, status]);
+    expect((await post(`/api/humanos/${id}/fotos/a`, { image: 'x' })).status).toBe(400);
     expect(await names(id)).toEqual(['base.json', 'retrato.webp']);
-    expect((await put('no-existe', 'retrato.webp', WEBP)).status).toBe(404);
-    expect((await put('no-existe', 'a.webp', WEBP)).status).toBe(404);
+    for (const photo of ['base', 'a']) expect((await put('no-existe', photo)).status).toBe(404);
     await env.DB.prepare("UPDATE human_files SET size = ?1 WHERE name = 'base.json'").bind(FACE.storedBytes - WEBP.length).run();
-    expect(await put(id, 'a.webp', WEBP)).toMatchObject({ status: 413, error: { code: 'muy_grande' } });
+    expect(await put(id, 'a')).toMatchObject({ status: 413, error: { code: 'muy_grande' } });
   });
 
   it('no pisa una foto que Higgsfield está haciendo, ni acepta una sin base', async () => {
     const id = await chosen();
-    expect(await put(id, 'a.webp', WEBP)).toMatchObject({ status: 409, error: { code: 'sin_base' } });
+    expect(await put(id, 'a')).toMatchObject({ status: 409, error: { code: 'sin_base' } });
     await order(id, ['base']);
-    for (const [name, bytes] of [['retrato.webp', WEBP], ['base.json', DATA]] as const) expect(await put(id, name, bytes, '?foto=base')).toMatchObject({ status: 409, error: { code: 'foto_en_camino' } });
+    expect(await put(id, 'base')).toMatchObject({ status: 409, error: { code: 'foto_en_camino' } });
     deliver('base');
     await look(id);
     await save(id, 'base');
     await order(id, ['a']);
-    expect(await put(id, 'a.webp', WEBP)).toMatchObject({ status: 409, error: { code: 'foto_en_camino' } });
-    expect(await put(id, 'a.json', DATA, '?foto=a')).toMatchObject({ status: 409, error: { code: 'foto_en_camino' } });
+    for (const image of [WEBP, null]) expect(await put(id, 'a', { image })).toMatchObject({ status: 409, error: { code: 'foto_en_camino' } });
     expect((await call(`/api/humanos/${id}`)).data.photos.a!.state).toBe('pedida');
   });
 });
@@ -791,7 +942,7 @@ describe('publicar y usar', () => {
     const id = await published();
     await post(`/api/humanos/${id}/usar`);
     const next = long(5000, 9);
-    await put(id, 'a.webp', next);
+    await put(id, 'a', { image: next });
     expect((await download(id, 'a.webp', '?v=1')).bytes).toEqual(WEBP);
     const draft = await raw(`/api/humanos/${id}/archivos/a.webp?v=a1b2c3`);
     expect(draft.bytes).toEqual(next);
@@ -838,7 +989,7 @@ describe('permisos y limpieza', () => {
       ...([
         ['', {}], ['', { method: 'DELETE' }], ['/retratos', { body: { cents: 3 } }], ['/retratos/1', {}], ['/retratos/1?hasta=99999999999999&firma=abc', {}], ['/retrato', { body: { n: 1 } }], ['/retrato/propio', { raw: PNG }],
         ['/fotos', { body: { photos: ['base'], cents: stillCents(1) } }], ['/fotos/a', {}], ['/fotos/a/fallo', { body: { problem: 'no' } }],
-        ['/archivos/a.webp', { raw: WEBP }], ['/publicar', { body: { pack: packOf(id) } }], ['/usar', { method: 'POST' }],
+        ['/fotos/a', { raw: new FormData() }], ['/publicar', { body: { pack: packOf(id) } }], ['/usar', { method: 'POST' }],
       ] as [string, Call][]).map(([p, o]): [string, Call] => [`/api/humanos/${id}${p}`, o]),
     ];
     const before = await call(`/api/humanos/${id}`);

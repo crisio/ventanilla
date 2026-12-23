@@ -118,7 +118,7 @@ Las fotos se convierten en paquete en el navegador del supervisor (`process.ts`)
 | El asesor manda facturas, nunca un monto | Nadie puede cobrar de más, ni por error ni a propósito. |
 | Reglas primero, modelo de lenguaje después | "Quiero pagar" no necesita IA: es inmediato, gratis y siempre igual. El modelo solo clasifica lo que las reglas no entienden, nunca mueve dinero, y si no contesta en 4 segundos Lucía sigue sin él. |
 | Lucía se dibuja en el equipo | Sin costo por minuto y sin depender de otro servicio. |
-| Su rostro son 13 fotos, no un video | Un video se repite y no puede decir un nombre ni un monto. Mezcladas en vivo dicen cualquier frase, siguen con la mirada a quien está enfrente y pesan menos de 1 MB. Ver [abajo](#el-rostro). |
+| Su rostro son 13 fotos, no un video | Un video se repite y no puede decir un nombre ni un monto. Mezcladas en vivo dicen cualquier frase, siguen con la mirada a quien está enfrente y pesan menos de 1 MB. Ver [El rostro](#el-rostro). |
 | El tótem ofrece la llamada y el asesor contesta | Un solo lado prepara el video; que lo hicieran los dos fallaba en Chrome. |
 | Escribir en disco del hub si D1 falla | El banco no repite una aprobación. Lo pendiente se reintenta hasta que entra. |
 | La clave se deriva en el navegador | PBKDF2 con 600,000 vueltas: el Worker no puede pasar de 100,000. El servidor guarda solo una huella. |
@@ -136,6 +136,7 @@ Las fotos se convierten en paquete en el navegador del supervisor (`process.ts`)
 | No hay TURN | La llamada conecta en la mayoría de las redes; en las muy cerradas, no. |
 | No carga el rostro realista | Atiende la Lucía en 3D. Si solo falta la foto de una expresión, sigue sin ella. |
 | No carga el 3D | Un retrato fijo. La atención funciona igual. |
+| Se cae la tarjeta gráfica | Queda su retrato quieto y la atención sigue. Si el navegador no la devuelve en 5 segundos, el tótem vuelve a montar el rostro en cuanto queda libre, y si no puede lo intenta cada 2 minutos. |
 | Se abre el mismo tótem dos veces | Gana el más nuevo; el anterior lo dice en pantalla. |
 
 Esos 15 segundos corren desde que el servidor nota el corte. Si alguien cierra o recarga la página, lo nota enseguida. Si se cae el internet o el asesor cierra la laptop, nadie avisa y se nota por el silencio. En una llamada, el tótem reclama a los 20 segundos sin imagen ni sonido y el cliente vuelve al frente de la fila; si es el tótem el que se quedó sin red, el servidor lo nota en 35 segundos. Mientras tanto el cliente ve "Conectando…" y puede terminar la llamada. Sin llamada se espera más.

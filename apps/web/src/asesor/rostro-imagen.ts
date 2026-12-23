@@ -15,6 +15,9 @@ function draw(img: ImageBitmap, width: number, height: number): HTMLCanvasElemen
 }
 const encode = (c: HTMLCanvasElement, type: string, quality?: number) => new Promise<Blob | null>((r) => c.toBlob(r, type, quality));
 
+/** Safari contesta con un PNG cuando se le pide WebP. */
+export const savesWebp = async (): Promise<boolean> => (await encode(Object.assign(document.createElement('canvas'), { width: 1, height: 1 }), 'image/webp'))?.type === 'image/webp';
+
 /** Deja un retrato traído de afuera en 9:16 y por debajo del límite del servidor. */
 export async function readPortrait(file: Blob): Promise<Blob> {
   const img = await createImageBitmap(file).catch(() => { throw new Error('Ese archivo no es una imagen que se pueda abrir. Use PNG, JPG o WebP.'); });

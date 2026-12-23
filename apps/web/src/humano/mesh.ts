@@ -166,7 +166,7 @@ export function buildMesh(pack: HumanPack): Mesh {
   for (const [id, photo] of Object.entries(pack.photos)) {
     const there: Point3[] = Array.from({ length: FACE_POINTS }, (_, i) => [photo.points[i * 2]!, photo.points[i * 2 + 1]!, base[i]![2]]);
     // La foto editada nunca queda exactamente en el mismo lugar: ese corrimiento no es parte de la expresión.
-    const head = fitHead(base, there)?.affine ?? IDENTITY;
+    const head = fitHead(base, there) ?? IDENTITY;
     const undo = invert(head);
     fits.set(id, [head[0], head[2], head[4], head[1], head[3], head[5]]);
     const row = new Float32Array(count * 4);

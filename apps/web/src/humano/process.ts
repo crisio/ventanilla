@@ -125,12 +125,12 @@ export class Studio {
       if (faces.length > 1) throw new Error('Hay más de una cara.');
       const points = faces[0]!;
       const size = ref.face[2];
-      const fit = fitHead(ref.points, points);
-      if (!fit || distance(fit.affine, IDENTITY, ref.face) > size * 0.2) throw new Error('La cabeza está en otro lugar o de otro tamaño que en el retrato.');
+      const head = fitHead(ref.points, points);
+      if (!head || distance(head, IDENTITY, ref.face) > size * 0.2) throw new Error('La cabeza está en otro lugar o de otro tamaño que en el retrato.');
 
       const problems: string[] = [];
-      if (distance(fit.affine, IDENTITY, ref.face) > size * 0.09) problems.push('La cabeza se movió respecto al retrato.');
-      const [calm, lips] = [measureLips(ref.points, IDENTITY), measureLips(points, fit.affine)];
+      if (distance(head, IDENTITY, ref.face) > size * 0.09) problems.push('La cabeza se movió respecto al retrato.');
+      const [calm, lips] = [measureLips(ref.points, IDENTITY), measureLips(points, head)];
       const open = lips.gap / calm.width;
       const { part } = photoOf(id);
       // Con estos sonidos los labios se separan; con la «u» y la «s», apenas.
@@ -145,7 +145,7 @@ export class Studio {
       const page = canvas(Math.round(W * scale), Math.round(H * scale));
       cover(page.ctx, image, scale);
       const pixels = page.ctx.getImageData(0, 0, page.el.width, page.el.height);
-      const gain = toneGain(tones(pixels, spots(ref.points, fit.affine), scale), ref.skin);
+      const gain = toneGain(tones(pixels, spots(ref.points, head), scale), ref.skin);
       if (gain.some((g) => g < 0.8 || g > 1.25)) problems.push('Cambió la luz o el color de la piel.');
       paint(pixels, gain);
       page.ctx.putImageData(pixels, 0, 0);

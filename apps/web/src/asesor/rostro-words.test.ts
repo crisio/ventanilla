@@ -62,6 +62,8 @@ describe('letrero de cada foto', () => {
     expect(lookOf({ state: 'lista' }, { queued: true }).text).toBe('En turno');
     expect(lookOf(undefined, { trouble: 'No se ve ninguna cara.' }).tone).toBe('mal');
     expect(lookOf({ state: 'hecha' }, { trouble: 'Este navegador no pudo.' })).toEqual({ tone: 'duda', text: 'Falta revisarla' });
+    // Está guardada: no se dice que no sirvió, porque eso invita a pagarla otra vez.
+    expect(lookOf({ state: 'lista' }, { trouble: 'No se pudo leer.' })).toEqual({ tone: 'duda', text: 'No se pudo leer' });
   });
   it('una dudosa no se ve igual que una buena', () => {
     expect(lookOf({ state: 'lista' }).tone).toBe('bien');
