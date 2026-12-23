@@ -10,9 +10,10 @@ import { ApiError, bad, clientIp, line, tooMany, type Fields } from './http.ts';
 export type Role = 'asesor' | 'supervisor';
 export type Caller =
   | { kind: 'totem'; kiosk: KioskInfo }
-  | { kind: 'asesor'; operator: OperatorInfo; role: Role; sid: string; expiresAt: number };
+  | { kind: 'asesor'; operator: OperatorInfo; role: Role; sid: string; expiresAt: number; remembered: boolean };
 
-export interface Login { token: string; operator: OperatorInfo; role: Role; expiresAt: number }
+/** `remembered`: el equipo queda recordado y no vuelve a pedir nada mientras se use. */
+export interface Login { token: string; operator: OperatorInfo; role: Role; expiresAt: number; remembered: boolean }
 
 export const hubOf = (env: Env): DurableObjectStub<HubDO> =>
   // Miami y Ashburn son lo más cercano a Honduras; sin la pista nace donde caiga la primera visita.
@@ -33,11 +34,28 @@ export async function identify(env: Env, req: Request): Promise<Caller | null> {
     const kiosk = await env.DB.prepare('SELECT id, name, place FROM kiosks WHERE token_hash = ?1 AND disabled_at IS NULL').bind(hash).first<KioskInfo>();
     return kiosk && { kind: 'totem', kiosk };
   }
+  const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT o.id, o.name, o.title, o.role, s.expires_at FROM operator_sessions s JOIN operators o ON o.id = s.operator_id
+    `SELECT o.id, o.name, o.title, o.role, s.expires_at, s.remembered FROM operator_sessions s JOIN operators o ON o.id = s.operator_id
      WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND o.disabled_at IS NULL`,
-  ).bind(hash, Date.now()).first<OperatorInfo & { role: Role; expires_at: number }>();
-  return row && { kind: 'asesor', operator: { id: row.id, name: row.name, title: row.title }, role: row.role, sid: hash, expiresAt: row.expires_at };
+  ).bind(hash, now).first<OperatorInfo & { role: Role; expires_at: number; remembered: number }>();
+  if (!row) return null;
+  const remembered = row.remembered === 1;
+  const expiresAt = remembered ? await renew(env, hash, row.expires_at, now) : row.expires_at;
+  return { kind: 'asesor', operator: { id: row.id, name: row.name, title: row.title }, role: row.role, sid: hash, expiresAt, remembered };
+}
+
+/** Alarga la sesión de un equipo recordado. La condición se repite en la escritura: veinte pedidos a la vez escriben una. */
+async function renew(env: Env, sid: string, expiresAt: number, now: number): Promise<number> {
+  const next = now + LIFE.rememberedSession;
+  if (expiresAt >= next - LIFE.renewEvery) return expiresAt;
+  try {
+    await env.DB.prepare('UPDATE operator_sessions SET expires_at = ?2 WHERE token_hash = ?1 AND expires_at < ?3').bind(sid, next, next - LIFE.renewEvery).run();
+    return next;
+  } catch {
+    // La sesión sigue siendo buena: se alarga en el próximo pedido.
+    return expiresAt;
+  }
 }
 
 /* ───────── usuarios y claves ───────── */
@@ -47,12 +65,14 @@ const KEY = /^[0-9a-f]{64}$/;
 const cleanUser = (v: unknown): string => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 const keyHash = (pepper: string, user: string, key: string): Promise<string> => hmac(pepper, `${user}:${key}`);
 
+/** `key` vacía: sin contraseña, solo entra con enlace. */
 export interface NewOperator { user: string; name: string; title: string; key: string }
-export function readOperator(f: Fields): NewOperator {
+export function readOperator(f: Fields, keyless = false): NewOperator {
   const user = cleanUser(f.user);
   if (!USER.test(user)) throw bad('El usuario lleva de 3 a 60 letras o números, sin espacios ni tildes.');
-  if (typeof f.key !== 'string' || !KEY.test(f.key)) throw bad('La clave no llegó bien. Recargue la página y pruebe de nuevo.');
-  return { user, name: line(f.name, 'el nombre', 60), title: line(f.title, 'el puesto', 40), key: f.key };
+  const key = keyless && f.key === undefined ? '' : typeof f.key === 'string' && KEY.test(f.key) ? f.key : null;
+  if (key === null) throw bad('La clave no llegó bien. Recargue la página y pruebe de nuevo.');
+  return { user, name: line(f.name, 'el nombre', 60), title: line(f.title, 'el puesto', 40), key };
 }
 
 /**
@@ -102,21 +122,21 @@ export async function login(env: Env, req: Request, f: Fields): Promise<Login> {
     await auditStatement(env.DB, { at: now, actor: row?.id ?? 'desconocido', action: 'sesion.fallida' }).run();
     throw new ApiError(401, 'credenciales', 'El usuario o la clave no son correctos.');
   }
-  return startSession(env, { id: row.id, name: row.name, title: row.title }, row.role, [
+  return startSession(env, { id: row.id, name: row.name, title: row.title }, row.role, f.remember === true, [
     env.DB.prepare('DELETE FROM login_attempts WHERE key IN (?1, ?2)').bind(placeKey, userKey),
   ]);
 }
 
-async function startSession(env: Env, operator: OperatorInfo, role: Role, also: D1PreparedStatement[] = []): Promise<Login> {
+async function startSession(env: Env, operator: OperatorInfo, role: Role, remembered: boolean, also: D1PreparedStatement[]): Promise<Login> {
   const now = Date.now();
   const token = randomToken('va_');
-  const expiresAt = now + LIFE.operatorSession;
+  const expiresAt = now + (remembered ? LIFE.rememberedSession : LIFE.operatorSession);
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO operator_sessions (token_hash, operator_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)').bind(await sha256(token), operator.id, now, expiresAt),
+    env.DB.prepare('INSERT INTO operator_sessions (token_hash, operator_id, created_at, expires_at, remembered) VALUES (?1, ?2, ?3, ?4, ?5)').bind(await sha256(token), operator.id, now, expiresAt, remembered ? 1 : 0),
     auditStatement(env.DB, { at: now, actor: operator.id, action: 'sesion.abrir' }),
     ...also,
   ]);
-  return { token, operator, role, expiresAt };
+  return { token, operator, role, expiresAt, remembered };
 }
 
 export async function logout(env: Env, c: Extract<Caller, { kind: 'asesor' }>): Promise<void> {
@@ -145,19 +165,26 @@ export async function install(env: Env, f: Fields): Promise<Login> {
      SELECT ?1, ?2, ?3, ?4, 'supervisor', ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM operators)`,
   ).bind(id, o.user, o.name, o.title, await keyHash(pepper, o.user, o.key), Date.now()).run();
   if (r.meta.changes !== 1) throw installed();
-  return startSession(env, { id, name: o.name, title: o.title }, 'supervisor', [auditStatement(env.DB, { at: Date.now(), actor: id, action: 'instalacion.crear', subject: id })]);
+  return startSession(env, { id, name: o.name, title: o.title }, 'supervisor', f.remember === true, [auditStatement(env.DB, { at: Date.now(), actor: id, action: 'instalacion.crear', subject: id })]);
 }
 const installed = (): ApiError => new ApiError(409, 'ya_instalado', 'El sistema ya está instalado. Entre con su usuario y su clave.');
 
 /** Un usuario dado de baja se puede volver a crear: así también se cambia una clave olvidada. */
 export async function createOperator(env: Env, by: string, o: NewOperator, role: Role): Promise<OperatorInfo & { user: string; role: Role }> {
   const now = Date.now();
-  const row = await env.DB.prepare(
-    `INSERT INTO operators (id, user, name, title, role, key_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-     ON CONFLICT (user) DO UPDATE SET name = excluded.name, title = excluded.title, role = excluded.role, key_hash = excluded.key_hash, disabled_at = NULL
-       WHERE operators.disabled_at IS NOT NULL
-     RETURNING id`,
-  ).bind(crypto.randomUUID(), o.user, o.name, o.title, role, await keyHash(pepperOf(env), o.user, o.key), now).first<{ id: string }>();
+  const old = 'operator_id IN (SELECT id FROM operators WHERE user = ?1 AND disabled_at IS NOT NULL)';
+  const done = await env.DB.batch<{ id: string }>([
+    // La baja ya los borró; esto es por una entrada que venía en camino justo entonces.
+    env.DB.prepare(`DELETE FROM operator_sessions WHERE ${old}`).bind(o.user),
+    env.DB.prepare(`DELETE FROM operator_links WHERE ${old}`).bind(o.user),
+    env.DB.prepare(
+      `INSERT INTO operators (id, user, name, title, role, key_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+       ON CONFLICT (user) DO UPDATE SET name = excluded.name, title = excluded.title, role = excluded.role, key_hash = excluded.key_hash, disabled_at = NULL
+         WHERE operators.disabled_at IS NOT NULL
+       RETURNING id`,
+    ).bind(crypto.randomUUID(), o.user, o.name, o.title, role, o.key && (await keyHash(pepperOf(env), o.user, o.key)), now),
+  ]);
+  const row = done[2]?.results[0];
   if (!row) throw new ApiError(409, 'usuario_ocupado', 'Ya hay alguien con ese usuario. Escoja otro, o dé de baja al anterior primero.');
   await auditStatement(env.DB, { at: now, actor: by, action: 'asesor.crear', subject: row.id, detail: role }).run();
   return { id: row.id, user: o.user, name: o.name, title: o.title, role };
@@ -167,12 +194,82 @@ export async function removeOperator(env: Env, by: string, id: string): Promise<
   const [gone] = await env.DB.batch([
     env.DB.prepare('UPDATE operators SET disabled_at = ?2 WHERE id = ?1 AND disabled_at IS NULL').bind(id, Date.now()),
     env.DB.prepare('DELETE FROM operator_sessions WHERE operator_id = ?1').bind(id),
+    env.DB.prepare('DELETE FROM operator_links WHERE operator_id = ?1').bind(id),
   ]);
   // Antes que nada y también al repetir: si el intento anterior se cortó aquí, seguiría conectado.
   await hubOf(env).revoke(`asesor:${id}`);
   if (gone?.meta.changes !== 1) return false;
   await auditStatement(env.DB, { at: Date.now(), actor: by, action: 'asesor.baja', subject: id }).run();
   return true;
+}
+
+/* ───────── enlaces y equipos recordados ───────── */
+
+/** El enlace `l` le sirve hoy a la persona `o`: es de siempre y ella es asesora, o de una vez sin usar ni vencer. `?1` es la hora. */
+export const LIVE_LINK = "((l.expires_at IS NULL AND o.role = 'asesor') OR (l.used_at IS NULL AND l.expires_at > ?1))";
+const LINK = /^ve_[\w-]{43}$/;
+
+/**
+ * Entra con un enlace y deja el equipo recordado. Todo va en una transacción que empieza por la
+ * sesión: si dos usan a la vez el mismo enlace de una vez, entra uno; y si la base falla, no se gasta.
+ */
+export async function loginByLink(env: Env, f: Fields): Promise<Login> {
+  const now = Date.now();
+  const token = randomToken('va_');
+  const expiresAt = now + LIFE.rememberedSession;
+  const [link, sid] = await Promise.all([sha256(typeof f.token === 'string' && LINK.test(f.token) ? f.token : ''), sha256(token)]);
+  const done = await env.DB.batch<OperatorInfo & { role: Role }>([
+    env.DB.prepare(
+      `INSERT INTO operator_sessions (token_hash, operator_id, created_at, expires_at, remembered)
+       SELECT ?3, o.id, ?1, ?4, 1 FROM operator_links l JOIN operators o ON o.id = l.operator_id
+       WHERE l.token_hash = ?2 AND o.disabled_at IS NULL AND ${LIVE_LINK}`,
+    ).bind(now, link, sid, expiresAt),
+    env.DB.prepare('UPDATE operator_links SET used_at = ?1 WHERE token_hash = ?2 AND expires_at IS NOT NULL AND EXISTS (SELECT 1 FROM operator_sessions WHERE token_hash = ?3)').bind(now, link, sid),
+    env.DB.prepare("INSERT INTO audit (at, actor, action) SELECT ?1, operator_id, 'sesion.enlace' FROM operator_sessions WHERE token_hash = ?2").bind(now, sid),
+    env.DB.prepare('SELECT o.id, o.name, o.title, o.role FROM operator_sessions s JOIN operators o ON o.id = s.operator_id WHERE s.token_hash = ?1').bind(sid),
+  ]);
+  const who = done[3]?.results[0];
+  if (!who) {
+    await auditStatement(env.DB, { at: now, actor: 'desconocido', action: 'sesion.enlace_fallido' }).run();
+    throw new ApiError(401, 'enlace_invalido', 'Este enlace ya se usó o venció. Pídale otro a su supervisor.');
+  }
+  return { token, operator: { id: who.id, name: who.name, title: who.title }, role: who.role, expiresAt, remembered: true };
+}
+
+/** Enlace nuevo; los anteriores de esa persona dejan de servir. Se muestra una sola vez. `null` si la persona ya no está. */
+export async function newLink(env: Env, by: string, id: string, always: boolean): Promise<{ token: string; expiresAt: number | null } | null> {
+  const role = await env.DB.prepare('SELECT role FROM operators WHERE id = ?1 AND disabled_at IS NULL').bind(id).first<Role>('role');
+  if (!role) return null;
+  if (always && role === 'supervisor') throw new ApiError(400, 'enlace_de_supervisor', 'Un enlace que sirve siempre es solo para asesores. A un supervisor hágale uno de una sola vez.');
+  const now = Date.now();
+  const token = randomToken('ve_');
+  const expiresAt = always ? null : now + LIFE.link;
+  const [, made] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM operator_links WHERE operator_id = ?1').bind(id),
+    // Si le dieron de baja hace un instante, no le queda un enlace esperando.
+    env.DB.prepare('INSERT INTO operator_links (token_hash, operator_id, created_at, expires_at) SELECT ?1, id, ?3, ?4 FROM operators WHERE id = ?2 AND disabled_at IS NULL').bind(await sha256(token), id, now, expiresAt),
+  ]);
+  if (made?.meta.changes !== 1) return null;
+  await auditStatement(env.DB, { at: now, actor: by, action: 'asesor.enlace', subject: id, detail: always ? 'siempre' : 'una_vez' }).run();
+  return { token, expiresAt };
+}
+
+/** Saca a una persona de todos sus equipos y anula sus enlaces. Quien lo pide sobre sí mismo conserva el que está usando. */
+export async function closeDevices(env: Env, by: Extract<Caller, { kind: 'asesor' }>, id: string): Promise<number | null> {
+  const now = Date.now();
+  const [person, gone] = await env.DB.batch<unknown>([
+    env.DB.prepare('SELECT 1 FROM operators WHERE id = ?1 AND disabled_at IS NULL').bind(id),
+    env.DB.prepare('DELETE FROM operator_sessions WHERE operator_id = ?1 AND token_hash <> ?2 RETURNING token_hash AS sid, expires_at AS expiresAt').bind(id, by.sid),
+    env.DB.prepare('DELETE FROM operator_links WHERE operator_id = ?1').bind(id),
+  ]);
+  if (!person?.results.length) return null;
+  const closed = (gone?.results ?? []) as { sid: string; expiresAt: number }[];
+  const hub = hubOf(env);
+  await Promise.all(closed.map((s) => hub.endLogin(s.sid)));
+  // Y también al repetir: si el intento anterior se cortó arriba, su pantalla seguiría conectada.
+  if (id !== by.operator.id) await hub.release(`asesor:${id}`);
+  await auditStatement(env.DB, { at: now, actor: by.operator.id, action: 'asesor.cerrar_equipos', subject: id }).run();
+  return closed.filter((s) => s.expiresAt > now).length;
 }
 
 /* ───────── vinculación de tótems ───────── */

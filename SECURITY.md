@@ -23,9 +23,10 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 | Abrir la terminal o poner un lector falso | Nada en el software. | Inspección con bitácora, sellos y personal entrenado (PCI 9.5.1). |
 | Salirse del quiosco y usar la computadora | Políticas de Chrome y usuario sin permisos: [docs/quiosco.md](docs/quiosco.md#políticas-de-chrome). | Un teclado USB en un puerto descubierto. |
 | Otra página del mismo equipo usa el lector | El puente solo oye en 127.0.0.1, revisa de qué sitio viene la conexión y pide una clave. | Un programa instalado en ese equipo puede leer la clave. |
-| Adivinar contraseñas | Se derivan con PBKDF2 (600,000 vueltas) en el navegador. 5 intentos por usuario y lugar cada 15 minutos, 25 por usuario en total. Un solo lugar no puede bloquear a nadie en los demás. No se delata si el usuario existe. | No hay segundo factor. Desde seis conexiones distintas sí se puede dejar fuera a un usuario por 15 minutos. |
-| Robar la base de datos | Contraseñas, sesiones, vinculaciones y recibos están como huellas; el secreto del puente y las llaves de la bóveda, cifrados. La clave que los protege (`AUTH_PEPPER`) no está en la base. | Nombres, teléfonos y facturas están en claro. |
-| Robar la sesión de un asesor | Vence en 12 horas, vive en la pestaña y se puede cerrar. | Mientras dure, sirve: si alguien inyecta código en la página, la obtiene. La CSP solo permite código del propio sitio. |
+| Adivinar contraseñas | Se derivan con PBKDF2 (600,000 vueltas) en el navegador. 5 intentos por usuario y lugar cada 15 minutos, 25 por usuario en total. Un solo lugar no puede bloquear a nadie en los demás. No se delata si el usuario existe. | No hay segundo factor. A quien se crea sin contraseña no hay qué adivinarle: solo entra con enlace. Desde seis conexiones distintas sí se puede dejar fuera a un usuario por 15 minutos. |
+| Robar la base de datos | Contraseñas, sesiones, enlaces, vinculaciones y recibos están como huellas; el secreto del puente y las llaves de la bóveda, cifrados. La clave que los protege (`AUTH_PEPPER`) no está en la base. | Nombres, teléfonos y facturas están en claro. |
+| Robar la sesión de un asesor | Un supervisor la corta en el acto: *Administrar → Asesores → Cerrar en todos sus equipos*. Sin recordar el equipo, vence en 12 horas y vive en la pestaña. La CSP solo permite código del propio sitio. | **En un equipo recordado no vence mientras se use.** Quien se lleve la computadora, se siente en ella o logre meter código en la página, entra hasta que alguien lo corte. [Qué se gana y qué se pierde](#enlaces-y-equipos-recordados). |
+| Quedarse con un enlace para entrar | Es al azar (256 bits), sirve una vez y vence a los 7 días. Va después de `#`, así que no llega a servidores, registros ni otras páginas, y no se gasta con la vista previa de un chat. Hacer otro anula el anterior. | **Quien lo abra primero entra como esa persona.** Si a ella le sale que ya se usó, cierre sus equipos y hágale otro. El que sirve siempre no da ese aviso. |
 | Un asesor curioso o deshonesto | Solo cobra en una llamada, solo la cuenta que abrió, sin escribir montos. Cada búsqueda, cuenta y cobro queda en la bitácora. | **Ve** cualquier cuenta que busque. La bitácora la tiene que leer alguien. |
 | Escribir códigos al azar en el tótem | Muestra solo primer nombre, inicial, plan y deuda. 6 búsquedas por atención, y cada hora 60 por tótem o 15 que no existan. Al llegar al tope solo queda hablar con una persona. | Con paciencia se puede seguir: son 10,000 códigos posibles. |
 | Engañar a Lucía con palabras | El modelo solo elige de una lista cerrada; no puede cobrar ni reactivar. Si contesta con una cifra que la empresa no escribió, se descarta. | Puede contestar algo torpe. |
@@ -49,13 +50,44 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 
 | Secreto | Dónde vive | Si se filtra |
 |---|---|---|
-| `AUTH_PEPPER` | Worker | Cámbielo. Nadie podrá entrar: hay que [instalar de nuevo](README.md#si-nadie-puede-entrar) a los usuarios, cada tótem necesita un secreto de puente nuevo y las llaves de la bóveda se escriben otra vez. |
+| `AUTH_PEPPER` | Worker | Cámbielo. Las contraseñas dejan de servir: a cada quien hágale un enlace desde un equipo recordado o, si no queda ninguno, [instale de nuevo](README.md#si-nadie-puede-entrar). Los equipos recordados siguen entrando; ciérrelos si duda de alguno. Cada tótem necesita un secreto de puente nuevo y las llaves de la bóveda se escriben otra vez. |
 | `SETUP_TOKEN` | Worker | Nada, si ya existe la primera supervisora. Antes de eso, instale de una vez: quien lo tenga puede adelantarse. |
 | Llave de TURN | Bóveda (D1, cifrada). También puede venir del Worker, como `TURN_KEY_ID` y `TURN_KEY_API_TOKEN`. | Alguien gasta su TURN. Bórrela en el panel de Cloudflare, cree otra y escríbala en la consola. |
 | Llave de Higgsfield | Bóveda (D1, cifrada) | Alguien gasta sus créditos. Bórrela en su cuenta de Higgsfield, cree otra y escríbala en la consola. |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions | Alguien controla su Worker y su base. Revóquelo de inmediato. |
 | Secreto del puente | Puente y D1, cifrado | Alguien puede fabricar aprobados para ese tótem. Genere otro; el viejo deja de valer al instante. |
 | Clave del puente | Puente y tótem | Solo sirve desde ese mismo equipo. |
+
+### Enlaces y equipos recordados
+
+Se entra una sola vez, con un enlace que hace un supervisor o con contraseña, y el equipo queda recordado. Es una decisión a favor de la comodidad, y tiene un costo.
+
+**Se gana:** quien entra con enlace no tiene contraseña que adivinar, repetir en otros sitios ni dictar por teléfono. Un enlace de una vez que ya se usó no le sirve a nadie.
+
+**Se pierde:**
+
+- **La sesión ya no vence sola.** Antes, una sesión robada servía 12 horas como mucho. Ahora dura 400 días desde el último uso, y cada uso los renueva: sirve hasta que alguien la corte.
+- **Queda guardada en el navegador.** Cerrar la ventana o apagar no la cierra. Quien se siente en esa computadora, con ese usuario, entra sin que se le pregunte nada.
+- **La bitácora dice qué cuenta fue, no quién estaba sentado.**
+- **No se ve cuál equipo es cuál.** La consola dice cuántos tiene cada persona, no dónde están.
+
+**Cómo se corta**, siempre en *Administrar → Asesores*:
+
+| Qué pasó | Qué hacer |
+|---|---|
+| Se perdió o robaron una computadora | *Cerrar en todos sus equipos*. Corta al instante, aunque esté en una llamada, y anula sus enlaces. Después, un enlace nuevo. |
+| La persona ya no trabaja ahí | *Quitar*. Se borran sus sesiones y enlaces; volver a crearla no revive ninguno. |
+| Se perdió una computadora suya | Desde otra, cierre los demás. Se conserva la que está usando. |
+| Alguien tiene más equipos de los que debería | *Cerrar en todos sus equipos* y un enlace nuevo. |
+
+**Qué conviene hacer:**
+
+- En cada equipo recordado, bloqueo de pantalla con clave y disco cifrado. Más todavía en el de un supervisor: desde ahí se crean usuarios, se cambian llaves y se gasta.
+- En una computadora compartida, entre con contraseña y quite *Recordar este equipo*. Entrar con enlace siempre lo recuerda.
+- Tenga siempre dos supervisores, y usted dos equipos recordados. Si pierde el único equipo y no hay nadie más que lo cierre, solo queda [borrar a los usuarios en la base](README.md#si-nadie-puede-entrar).
+- **El enlace que sirve siempre es una llave sin dueño:** quien lo tenga, o a quien se lo reenvíen, entra desde donde sea y ve lo mismo que cualquier asesor. Úselo solo para enseñar el sistema con clientes inventados. No se le puede hacer a un supervisor.
+
+Un supervisor puede hacer el enlace de otra persona y entrar como ella. Queda en la bitácora: quién lo hizo (`asesor.enlace`) y cuándo se usó (`sesion.enlace`).
 
 ### La bóveda
 

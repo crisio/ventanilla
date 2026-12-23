@@ -156,9 +156,9 @@ try {
   await desk.getByLabel('Nombre y apellido').fill('Beto Mejía');
   await desk.getByLabel('Usuario').fill('beto');
   await desk.getByLabel('Puede').selectOption('supervisor');
-  await desk.getByLabel('Contraseña').fill('otra frase bien larga');
-  await button('Crear el usuario').click();
-  await button('Ya la anoté').click();
+  await button('Agregar y ver su enlace').click();
+  const invite = await desk.locator('.enlace-texto').innerText();
+  await button('Listo').click();
 
   // El tótem ya está encendido, en reposo y con Lucía en 3D, antes de que exista el rostro.
   const kioskContext = await context({ width: 540, height: 960 });
@@ -208,10 +208,8 @@ try {
 
   // Otro supervisor con la misma pantalla, que no se entera de lo que sigue.
   const stale = watch(await (await context({ width: 1200, height: 900 })).newPage(), 'consola vieja');
-  await stale.goto(`${site}/asesor/`);
-  await stale.getByLabel('Usuario').fill('beto');
-  await stale.getByLabel('Contraseña').fill('otra frase bien larga');
-  await stale.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await stale.goto(invite);
+  await stale.getByRole('button', { name: 'Entrar en este equipo' }).click();
   await stale.getByRole('button', { name: /Administrar/ }).click();
   await stale.getByRole('tab', { name: 'Rostro' }).click();
   await stale.getByRole('button', { name: 'Seguir', exact: true }).click();

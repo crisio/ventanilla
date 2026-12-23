@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { IS_LOCAL } from '../lib/config.ts';
-import { Exit, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
+import { Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
 import { Logo, Wordmark } from '../ui/logo.tsx';
 import { Access } from './access.tsx';
 import { Admin, pendingCount, refreshPending } from './admin.tsx';
@@ -9,9 +9,10 @@ import { chime, ringOn } from './audio.ts';
 import { Spinner } from './bits.tsx';
 import { CallScreen } from './call.tsx';
 import type { Desk } from './desk.ts';
+import { Leave } from './enlace.tsx';
 import { Floor, useAnswerKey } from './floor.tsx';
 import { Mirror } from './mirror.tsx';
-import { leave, session, start, takeBack, type Session } from './session.ts';
+import { invite, leave, session, start, takeBack, takeInvite, type Session } from './session.ts';
 
 export function App() {
   const boot = useSignal<string>('cargando');
@@ -22,9 +23,17 @@ export function App() {
       () => { boot.value = 'Puede ser su internet o que el servidor se esté reiniciando.'; },
     );
   };
-  useEffect(go, []);
+  useEffect(() => {
+    takeInvite();
+    go();
+    // Pegaron un enlace con la página ya abierta.
+    const pasted = () => { if (takeInvite() && !session.value) go(); };
+    addEventListener('hashchange', pasted);
+    return () => removeEventListener('hashchange', pasted);
+  }, []);
   const s = session.value;
-  if (!s) return <Access boot={boot.value} retry={go} />;
+  // Con un enlace por delante, primero escoge; a media llamada no se le interrumpe.
+  if (!s || (invite.value && !s.desk.live.value)) return <Access boot={boot.value} retry={go} />;
   return <Console key={s.desk} s={s} />;
 }
 
@@ -94,7 +103,7 @@ function Bar({ s }: { s: Session }) {
           </button>
         )}
         <p class="barra-quien"><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
-        <button type="button" class="boton boton-texto" aria-label="Salir" title="Salir" onClick={() => leave()}><Exit /><span>Salir</span></button>
+        <Leave s={s} />
       </div>
       {admin.value && <Admin s={s} onClose={() => { admin.value = false; }} />}
     </header>

@@ -119,7 +119,7 @@ Lo que falte sale de la empresa de demostración, precios incluidos: ponga siemp
 
 ### 5. La primera supervisora
 
-Abra `/asesor/` en el sitio publicado. Mientras no exista nadie, pide el `SETUP_TOKEN`, su usuario y una contraseña. Hágalo de una vez: quien tenga ese valor y llegue primero se queda con el sistema. Los demás usuarios se crean desde *Administrar*.
+Abra `/asesor/` en el sitio publicado. Mientras no exista nadie, pide el `SETUP_TOKEN`, su usuario o correo y una contraseña. Hágalo de una vez: quien tenga ese valor y llegue primero se queda con el sistema. Los demás no llevan contraseña: [entran con un enlace](#cómo-entra-la-gente).
 
 ### 6. TURN, para redes cerradas
 
@@ -153,6 +153,32 @@ INSERT INTO invoices (id, customer_code, period, amount_cents, due_date) VALUES
   ('F-5001-202612', '5001', '2026-12', 89900, '2026-12-05');
 ```
 
+## Cómo entra la gente
+
+Se entra una sola vez, con un enlace, y el equipo queda recordado. No hay correo configurado: el supervisor copia el enlace y lo manda por donde quiera.
+
+1. En *Administrar → Asesores → Agregar un asesor*, ponga nombre, puesto, usuario o correo y qué puede hacer. Sale su enlace: cópielo ahí mismo, porque después ya no se ve.
+2. La persona lo abre en el navegador donde va a trabajar y toca *Entrar en este equipo*. Abrirlo no lo gasta; el botón sí.
+3. De ahí en adelante entra directo, aunque apague la computadora. Para terminar el día basta cerrar la ventana: *Salir* quita su cuenta de ese equipo.
+
+| Enlace | Cómo sirve |
+|---|---|
+| De una vez | El normal. Un solo equipo, y vence a los 7 días. |
+| Que sirve siempre | Para una cuenta de demostración: en cualquier equipo, las veces que sea, hasta que se cambie. Solo para asesores. |
+
+En la fila de cada persona:
+
+- **Enlace nuevo** anula el anterior. Los equipos recordados siguen entrando. En la suya se llama *Enlace para otro equipo*.
+- **Cerrar en todos sus equipos** la saca en el acto y anula su enlace. Úselo si se pierde una computadora.
+
+Lo que conviene saber:
+
+- Cada persona atiende desde una sola ventana. Si la misma cuenta se abre en dos equipos, manda el último y el otro ofrece seguir ahí. Por eso, dos personas a la vez con el mismo enlace que sirve siempre se quitan el puesto.
+- Lo recuerda el navegador, para esa dirección. Si se borran sus datos, en ventana privada o con otra dirección, hace falta otro enlace. Safari los borra por su cuenta si pasa una semana sin abrir la consola.
+- Contraseña tiene quien hizo la instalación. En una computadora compartida, entre con ella y quite *Recordar este equipo*: así dura 12 horas y solo en esa pestaña.
+
+Qué se gana y qué se arriesga: [SECURITY.md](SECURITY.md#enlaces-y-equipos-recordados).
+
 ## Un rostro que se vea humano
 
 Los tótems empiezan con Lucía en 3D. En *Administrar → Rostro* se crea una persona inventada que se ve real: se describe, se escoge su retrato y se filma una sola vez, en tomas cortas y sin sonido. Después dice cualquier frase, con los labios al paso de la voz.
@@ -168,7 +194,7 @@ Los tótems hablan siempre con voz de mujer y se presentan como «la asistente v
 
 ## Dominio propio
 
-Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `github.io` los comparten todos sus proyectos. Ejemplo con el DNS en Cloudflare.
+Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `github.io` los comparten todos sus proyectos. También lo que recuerda a cada equipo: otra página suya en `github.io` podría leerlo. Ejemplo con el DNS en Cloudflare.
 
 **Hágalo antes de vincular tótems (paso 7).** La vinculación y los ajustes del lector se guardan por dirección. Si ya tiene alguno, cambie la dirección con la oficina cerrada y en cada equipo:
 
@@ -176,6 +202,8 @@ Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `git
 - vuelva a poner el puerto y la clave del lector;
 - cambie `origenes` en `puente.json` y reinicie el puente;
 - actualice las políticas y el acceso directo de Chrome.
+
+Los equipos recordados de la consola también van por dirección: antes del cambio, hágale un enlace nuevo a cada persona y uno para usted.
 
 1. En GitHub, en la configuración **de su cuenta**: *Pages → Add a domain*, y verifíquelo. Impide que otra persona publique en él.
 2. En Cloudflare, *DNS*: `CNAME`, nombre `totem`, destino `<usuario>.github.io` (sin el repositorio), con la nube en **gris: DNS only**.
@@ -201,7 +229,7 @@ Dos recorridos en un navegador de verdad (necesitan Playwright):
 
 ```bash
 npm run e2e              # la demostración: de día con una persona, de noche con Lucía
-npm run e2e:servidor     # con Worker, base y puente: instala, vincula, cobra, recarga y se cae a medio pago
+npm run e2e:servidor     # con Worker, base y puente: instala, agrega a alguien con enlace, vincula, cobra, recarga y se cae a medio pago
 ```
 
 Y dos del rostro realista, que no se conectan a Higgsfield ni gastan. Las tomas de ensayo salen del modelo 3D: `tools/humano/README.md` dice cómo hacerlas.
@@ -232,10 +260,11 @@ Así funciona todo menos los modelos: Lucía usa la voz del navegador y se le co
 
 ## Si nadie puede entrar
 
-Si la única supervisora olvidó su contraseña, o cambió `AUTH_PEPPER`, hay que volver al paso 5. Si ya borró el secreto `SETUP_TOKEN`, ponga otro y vuelva a correr *API*. Esto borra a los usuarios, no a los clientes ni los pagos. En el panel de Cloudflare, *D1 → ventanilla → Console*:
+Si la única supervisora todavía tiene un equipo recordado, desde ahí puede hacerse un enlace para otro. Si no, y olvidó su contraseña o cambió `AUTH_PEPPER`, hay que volver al paso 5. Si ya borró el secreto `SETUP_TOKEN`, ponga otro y vuelva a correr *API*. Esto borra a los usuarios, no a los clientes ni los pagos. En el panel de Cloudflare, *D1 → ventanilla → Console*:
 
 ```sql
 DELETE FROM operator_sessions;
+DELETE FROM operator_links;
 DELETE FROM operators;
 ```
 
@@ -243,4 +272,4 @@ Las llaves de la bóveda se cierran con `AUTH_PEPPER`: si lo cambió, vuelva a e
 
 Todo el SQL de esta página se puede correr igual desde una terminal, con el repositorio descargado, Node 22.19, `npm install` en la raíz y `npx wrangler login`: desde `apps/api`, `npx wrangler d1 execute ventanilla --remote --file archivo.sql`.
 
-Para un asesor es más simple: *Administrar → Asesores*, darlo de baja y crearlo otra vez con el mismo usuario.
+Para un asesor es más simple: *Administrar → Asesores → Enlace nuevo*, y se lo manda.

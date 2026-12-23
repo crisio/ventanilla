@@ -46,7 +46,8 @@ export class HubDO extends DurableObject<Env> {
   /** Lo último que se escribió por fila, para no volver a escribir lo que no cambió. */
   private readonly saved = new Map<string, string>();
   private readonly budgets = new Map<string, Budget>();
-  private readonly revoked = new Map<PeerId, number>();
+  /** Accesos recién retirados: una persona o tótem de baja, o una sesión cerrada. */
+  private readonly revoked = new Map<string, number>();
   private readonly heard = new Map<string, number>();
   private sweptAt = 0;
   private sweepAt: number | null = null;
@@ -290,8 +291,8 @@ export class HubDO extends DurableObject<Env> {
   /** Boleto de un solo uso para abrir el WebSocket: así el token nunca viaja en una dirección. */
   async issueTicket(who: Who): Promise<string | null> {
     const peer: PeerId = `${who.role}:${who.info.id}`;
-    // Alguien dado de baja mientras su pedido venía en camino.
-    if ((this.revoked.get(peer) ?? 0) > Date.now() - 10_000) return null;
+    // A alguien le quitaron el acceso mientras su pedido venía en camino.
+    if ([peer, who.role === 'asesor' ? who.sid : peer].some((k) => (this.revoked.get(k) ?? 0) > Date.now() - 10_000)) return null;
     const ticket = randomToken();
     const hash = await sha256(ticket);
     this.ctx.storage.sql.exec('DELETE FROM tickets WHERE expires_at <= ?', Date.now());
@@ -321,6 +322,7 @@ export class HubDO extends DurableObject<Env> {
     }
   }
   async endLogin(sid: string): Promise<void> {
+    this.revoked.set(sid, Date.now());
     // Un boleto pedido antes de salir abriría la consola otra vez.
     this.ctx.storage.sql.exec("DELETE FROM tickets WHERE json_extract(who, '$.sid') = ?", sid);
     for (const ws of this.ctx.getWebSockets()) {

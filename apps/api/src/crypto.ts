@@ -6,7 +6,7 @@ export const randomBytes = (n: number): Uint8Array<ArrayBuffer> => crypto.getRan
 const b64url = (b: Uint8Array): string => b.toBase64({ alphabet: 'base64url', omitPadding: true });
 const fromB64url = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.fromBase64(s, { alphabet: 'base64url' });
 
-/** 256 bits al azar. El prefijo solo dice de quién es ("vt_" tótem, "va_" asesor). */
+/** 256 bits al azar. El prefijo solo dice de quién es ("vt_" tótem, "va_" asesor, "ve_" enlace para entrar). */
 export const randomToken = (prefix = ''): string => prefix + b64url(randomBytes(32));
 export const randomHex = (bytes: number): string => randomBytes(bytes).toHex();
 

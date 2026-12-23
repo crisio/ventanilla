@@ -17,6 +17,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 | Pedidos de llamada y fallas reportadas | D1: teléfono dictado, código, motivo. | Un año después de resolverse |
 | Bitácora | D1: quién buscó, abrió o cobró. Incluye lo que el asesor escribió al buscar, que puede ser un nombre. | Dos años |
 | Rostro realista de Lucía, si se usa | A Higgsfield, una sola vez al crearlo: la descripción escrita y el retrato de una persona inventada. Nada de los clientes, ni durante la atención. | En D1, hasta que un supervisor lo borre |
+| Nombre, puesto y usuario o correo de quien atiende | D1. En el navegador de un equipo recordado queda una ficha al azar que lo mantiene adentro. | Las sesiones y los enlaces, hasta que vencen o se cierran. El nombre y el usuario siguen después de la baja, para poder leer la bitácora. |
 | Registros técnicos | Cloudflare: ruta, hora y errores. Sin los parámetros de la dirección, donde van boletos y llaves. | Lo que retenga su plan |
 
 En la pantalla del tótem el cliente ve su primer nombre y una inicial, su plan y lo que debe. No su apellido completo, ni su teléfono, ni su dirección. Alcanza el código de 4 números para ver eso: es un compromiso consciente, y está en [SECURITY.md](../SECURITY.md).

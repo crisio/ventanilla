@@ -5,7 +5,7 @@
  *   npm run e2e:servidor
  *   CAPTURAS=carpeta       guarda una imagen de cada paso
  *
- * Instala desde cero, vincula un tótem, le conecta el lector y cobra: normal, recargando
+ * Instala desde cero, agrega a alguien que entra con enlace y queda recordado, vincula un tótem, le conecta el lector y cobra: normal, recargando
  * la pantalla con la tarjeta puesta, con el servidor caído y con el puente apagado.
  */
 import assert from 'node:assert/strict';
@@ -84,6 +84,8 @@ function watch(p, name) {
 const snap = (p, n) => (shots ? p.screenshot({ path: join(shots, `s-${n}.png`) }) : null);
 
 let browser;
+/** El navegador de una persona, con su carpeta: se puede cerrar y volver a abrir como en su computadora. */
+let own;
 let failed = false;
 try {
   console.log('Preparando el servidor');
@@ -96,10 +98,9 @@ try {
   await start('npx', ['vite', 'preview', '--outDir', dist, '--port', String(WEB), '--strictPort'], web, /Local/);
   step('servidor y sitio encendidos');
 
-  browser = await chromium.launch({
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
-      '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
-  });
+  const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+    '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+  browser = await chromium.launch({ args });
   const context = (viewport) => browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1, permissions: ['camera', 'microphone'] });
   const desk = watch(await (await context({ width: 1440, height: 900 })).newPage(), 'asesor');
   const kiosk = watch(await (await context({ width: 540, height: 960 })).newPage(), 'tótem');
@@ -113,6 +114,101 @@ try {
   await desk.getByRole('button', { name: 'Crear la cuenta y entrar' }).click();
   await desk.getByRole('button', { name: /Estoy disponible/ }).click();
   step('la supervisora creó su cuenta y entró');
+
+  // Agrega a alguien: no hay contraseña, hay un enlace.
+  await desk.context().grantPermissions(['camera', 'microphone', 'clipboard-read', 'clipboard-write']);
+  await desk.getByRole('button', { name: /Administrar/ }).click();
+  await desk.getByRole('tab', { name: 'Asesores' }).click();
+  await desk.getByRole('button', { name: 'Agregar un asesor' }).click();
+  await desk.getByLabel('Nombre y apellido').fill('Beto Mejía');
+  await desk.getByLabel('Usuario o correo').fill('beto@correo.prueba');
+  await snap(desk, '00a-agregar');
+  await desk.getByRole('button', { name: 'Agregar y ver su enlace' }).click();
+  await desk.getByRole('button', { name: 'Copiar enlace' }).click();
+  await desk.getByText('Copiado').waitFor();
+  const once = await desk.evaluate(() => navigator.clipboard.readText());
+  assert.match(once, new RegExp(`^${site}/asesor/#entrar=ve_[\\w-]{43}$`));
+  assert.equal(await desk.locator('.enlace-texto').innerText(), once, 'lo copiado es lo que se ve');
+  await snap(desk, '00b-enlace');
+  await desk.getByRole('button', { name: 'Listo', exact: true }).click();
+  const row = desk.locator('.grupo li', { hasText: 'Beto Mejía' });
+  await row.getByText('Ningún equipo recordado. Tiene un enlace sin usar').waitFor();
+
+  const inside = (p) => p.getByRole('heading', { name: 'Así lo van a ver' }).waitFor();
+  const accept = (p) => p.getByRole('button', { name: 'Entrar en este equipo' }).click();
+  const openOwn = async () => {
+    own = await chromium.launchPersistentContext(join(tmp, 'navegador-de-beto'), { args, viewport: { width: 1200, height: 860 }, permissions: ['camera', 'microphone'] });
+    return watch(own.pages()[0], 'beto');
+  };
+  let beto = await openOwn();
+  await beto.goto(once);
+  await beto.getByRole('button', { name: 'Entrar en este equipo' }).waitFor();
+  assert.equal(beto.url(), `${site}/asesor/`, 'el enlace no se queda en la dirección');
+  await snap(beto, '00c-llegada');
+  await accept(beto);
+  await inside(beto);
+  await beto.reload();
+  await inside(beto);
+  await own.close();
+  beto = await openOwn();
+  await beto.goto(`${site}/asesor/`);
+  await inside(beto);
+  await beto.getByRole('button', { name: 'Salir' }).click();
+  await beto.getByRole('button', { name: 'Quedarme' }).click();
+  await inside(beto);
+  step('entró con el enlace, y sigue dentro al recargar y al cerrar el navegador');
+
+  const second = watch(await (await context({ width: 1200, height: 860 })).newPage(), 'segundo equipo');
+  await second.goto(once);
+  expectNoise = true;
+  await accept(second);
+  await second.getByText('Este enlace ya se usó o venció').waitFor();
+  await second.getByLabel('Contraseña').waitFor();
+  expectNoise = false;
+  await snap(second, '00d-gastado');
+  step('el mismo enlace no sirve dos veces');
+
+  // Uno que sirve siempre: entra en los equipos que sean. El segundo lo pega con la página ya abierta.
+  await row.getByRole('button', { name: 'Enlace nuevo' }).click();
+  await desk.getByLabel('Que sirva siempre').check();
+  await snap(desk, '00e-siempre');
+  await desk.getByRole('button', { name: 'Crear el enlace' }).click();
+  const always = await desk.locator('.enlace-texto').innerText();
+  await desk.getByRole('button', { name: 'Listo', exact: true }).click();
+  await second.goto(always);
+  await accept(second);
+  await inside(second);
+  const third = watch(await (await context({ width: 1200, height: 860 })).newPage(), 'tercer equipo');
+  await third.goto(always);
+  await accept(third);
+  await inside(third);
+  await third.goto(always);
+  await third.getByText('Aquí ya está dentro Beto Mejía').waitFor();
+  await snap(third, '00f-ya-dentro');
+  await third.getByRole('button', { name: 'Seguir como Beto Mejía' }).click();
+  await inside(third);
+  step('el enlace que sirve siempre entró en dos equipos');
+
+  expectNoise = true;
+  await row.getByRole('button', { name: 'Cerrar en todos sus equipos' }).click();
+  await desk.getByRole('button', { name: 'Sí, cerrar en todos' }).click();
+  await desk.getByText('Se cerraron 3 sesiones de Beto Mejía').waitFor();
+  await row.getByText('Ningún equipo recordado.', { exact: true }).waitFor();
+  await snap(desk, '00g-cerrados');
+  await third.getByText('Su sesión terminó').waitFor();
+  for (const p of [beto, second]) {
+    await p.goto(`${site}/asesor/`);
+    await p.reload();
+    await p.getByLabel('Contraseña').waitFor();
+  }
+  await third.goto(always);
+  await accept(third);
+  await third.getByText('Este enlace ya se usó o venció').waitFor();
+  await own.close();
+  for (const p of [second, third]) await p.context().close();
+  expectNoise = false;
+  await desk.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  step('cerrar todos sus equipos lo sacó, y su enlace tampoco sirve ya');
 
   await desk.getByRole('button', { name: /Administrar/ }).click();
   await desk.getByRole('tab', { name: 'Tótems' }).click();
@@ -259,6 +355,7 @@ try {
   if (shots && browser) for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: join(shots, `fallo-${i}.png`) }).catch(() => undefined);
 } finally {
   await browser?.close();
+  await own?.close().catch(() => undefined);
   for (const p of [...alive]) await stop(p, 'SIGKILL').catch(() => undefined);
   rmSync(tmp, { recursive: true, force: true });
 }

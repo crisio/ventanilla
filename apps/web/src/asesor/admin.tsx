@@ -5,10 +5,10 @@ import { ApiError, api_, page } from '../lib/config.ts';
 import { Alert, Check, Refresh, Shield, X } from '../ui/icons.tsx';
 import { Field } from './access.tsx';
 import { Spinner, useNow } from './bits.tsx';
-import { deriveKey, passwordProblem } from './key.ts';
+import { accessWords, AgentActions, closedWords, InviteCard } from './enlace.tsx';
 import { Problem, Remove, Sure } from './preguntas.tsx';
 import { atelier, Atelier, Faces } from './rostro.tsx';
-import { admin, type AgentRow, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session, type VaultKey, words } from './session.ts';
+import { admin, type AgentRow, type Invite, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session, type VaultKey, words } from './session.ts';
 import { clock, goalWords, money, ofPlace, ZONE } from './words.ts';
 
 /** El servidor manda los 200 más viejos de cada lista y, aparte, cuántos hay. */
@@ -244,28 +244,19 @@ function PairingCode({ s, pairing, onClose }: { s: Session; pairing: Pairing & {
 
 /* ───────── asesores ───────── */
 
-/** Tres grupos de cuatro, sin letras que se confundan al dictarlas. */
-function newPassword(): string {
-  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const out: string[] = [];
-  while (out.length < 12) {
-    const n = crypto.getRandomValues(new Uint8Array(1))[0]!;
-    if (n < abc.length * 8) out.push(abc[n % abc.length]!);
-  }
-  return [0, 4, 8].map((i) => out.slice(i, i + 4).join('')).join('-');
-}
-
 function Agents({ s }: { s: Session }) {
   const list = useSignal<AgentRow[] | null>(null);
   const error = useSignal<string | null>(null);
   const adding = useSignal(false);
   const busy = useSignal(false);
-  const made = useSignal<{ name: string; user: string; password: string } | null>(null);
-  const blank = () => ({ name: '', title: 'Asesor', user: '', role: 'asesor' as Role, password: newPassword() });
-  const f = useSignal(blank());
+  const made = useSignal<{ id: string; name: string; invite: Invite } | null>(null);
+  const closed = useSignal<string | null>(null);
+  const blank = { name: '', title: 'Asesor', user: '', role: 'asesor' as Role };
+  const f = useSignal(blank);
   const api = admin(s.token);
   const attempt = async (fn: () => Promise<void>) => {
     error.value = null;
+    closed.value = null;
     try {
       await fn();
       list.value = await api.agents();
@@ -277,42 +268,38 @@ function Agents({ s }: { s: Session }) {
   const set = (p: Partial<typeof f.value>) => { f.value = { ...f.value, ...p }; };
   const add = (e: TargetedSubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const v = f.value;
-    const weak = passwordProblem(v.password, v.user);
-    if (weak) {
-      error.value = weak;
-      return;
-    }
     if (busy.value) return;
     busy.value = true;
     void attempt(async () => {
-      const user = v.user.trim().toLowerCase();
-      await api.addAgent({ user, name: v.name.trim(), title: v.title.trim(), role: v.role, key: await deriveKey(user, v.password) });
-      made.value = { name: v.name.trim(), user, password: v.password };
-      f.value = blank();
+      const v = f.value;
+      const agent = await api.addAgent({ user: v.user.trim().toLowerCase(), name: v.name.trim(), title: v.title.trim(), role: v.role });
+      // Ya existe: si el enlace falla, se le hace otro desde la lista.
+      f.value = blank;
       adding.value = false;
+      list.value = await api.agents();
+      await newInvite(agent, false);
     }).finally(() => { busy.value = false; });
+  };
+  /** El enlace que está a la vista deja de servir. */
+  const drop = (id: string) => { if (made.value?.id === id) made.value = null; };
+  const newInvite = async (a: { id: string; name: string }, always: boolean) => {
+    drop(a.id);
+    made.value = { id: a.id, name: a.name, invite: await api.invite(a.id, always) };
   };
   const v = f.value;
   return (
     <>
       <Problem text={error.value} />
-      {made.value && (
-        <section class="codigo" aria-label="Datos para entrar">
-          <h2>{made.value.name} ya puede entrar</h2>
-          <p>Usuario <b>{made.value.user}</b></p>
-          <p class="codigo-n codigo-clave">{made.value.password}</p>
-          <p>Entréguele la contraseña en persona. No la guardamos: al cerrar este aviso ya no se puede volver a ver.</p>
-          <button type="button" class="boton boton-claro" onClick={() => { made.value = null; }}>Ya la anoté</button>
-        </section>
-      )}
+      {made.value && <InviteCard key={made.value.invite.token} name={made.value.name} mine={made.value.id === s.desk.operator.id} invite={made.value.invite} onClose={() => { made.value = null; }} />}
+      <div role="status" class="enlace-aviso">{closed.value && <p class="boveda-bien"><Check /> {closed.value}</p>}</div>
       {!list.value && !error.value && <p class="hallazgos-nada"><Spinner /> Cargando los asesores</p>}
       <ul class="grupo">
         {list.value?.map((a) => (
           <li key={a.user}>
-            <div><b>{a.name}</b><p>{a.title}. Usuario {a.user}{a.role === 'supervisor' ? ', supervisa' : ''}.</p></div>
-            {a.id === s.desk.operator.id ? <p class="grupo-meta">Es usted</p>
-              : <Remove label="Quitar" ask={`¿Quitar a ${a.name}? Se cierra su sesión enseguida.`} yes="Sí, quitar" onYes={() => void attempt(async () => { await api.removeAgent(a.id); })} />}
+            <div><b>{a.name}</b>{a.id === s.desk.operator.id && ' (usted)'}<p>{a.title}. Usuario {a.user}{a.role === 'supervisor' ? ', supervisa' : ''}.</p><p class="grupo-meta">{accessWords(a)}</p></div>
+            <AgentActions a={a} mine={a.id === s.desk.operator.id} onInvite={(always) => void attempt(() => newInvite(a, always))}
+              onClose={() => void attempt(async () => { drop(a.id); closed.value = closedWords(a, await api.closeDevices(a.id)); })}
+              onRemove={() => void attempt(async () => { drop(a.id); await api.removeAgent(a.id); })} />
           </li>
         ))}
       </ul>
@@ -324,11 +311,11 @@ function Agents({ s }: { s: Session }) {
             <Field label="Puesto" value={v.title} onInput={(title) => set({ title })} maxLength={30} autocomplete="off" hint="Lo ve el cliente." />
           </div>
           <div class="campos-2">
-            <Field label="Usuario" value={v.user} onInput={(user) => set({ user })} maxLength={40} autocomplete="off" spellcheck={false} />
+            <Field label="Usuario o correo" value={v.user} onInput={(user) => set({ user })} maxLength={60} autocomplete="off" spellcheck={false} />
             <div class="campo"><label for="rol">Puede</label><select id="rol" value={v.role} onChange={(e) => set({ role: e.currentTarget.value as Role })}><option value="asesor">Atender clientes</option><option value="supervisor">Atender y administrar</option></select></div>
           </div>
-          <Field label="Contraseña" value={v.password} onInput={(password) => set({ password })} maxLength={128} autocomplete="off" spellcheck={false} hint="Le propusimos una segura. Puede cambiarla." />
-          <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value}>{busy.value ? <><Spinner /> Creando el usuario</> : 'Crear el usuario'}</button><button type="button" class="boton" onClick={() => { adding.value = false; }}>Cancelar</button></div>
+          <p class="campo-nota">Entra con un enlace, sin contraseña. Se lo damos enseguida para que usted se lo mande.</p>
+          <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value}>{busy.value ? <><Spinner /> Creando el enlace</> : 'Agregar y ver su enlace'}</button><button type="button" class="boton" onClick={() => { adding.value = false; }}>Cancelar</button></div>
         </form>
       ) : <button type="button" class="boton boton-principal" onClick={() => { adding.value = true; }}>Agregar un asesor</button>}
     </>
