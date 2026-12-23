@@ -3,7 +3,7 @@ html {
   scroll-behavior: smooth;
 }
 body {
-  background: var(--anil);
+  background: var(--azul);
   font-size: 18px;
   overflow-x: clip;
 }
@@ -15,7 +15,7 @@ body {
 }
 h2 {
   font-size: clamp(32px, 4.2vw, 60px);
-  font-weight: 760;
+  font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.022em;
 }
@@ -37,7 +37,7 @@ h2 {
   min-height: 60px;
   padding: 0 28px;
   border-radius: var(--r1);
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
   font-size: 20px;
   font-weight: 700;
@@ -109,7 +109,7 @@ nav li a {
   padding: 0 14px;
   border-radius: var(--r1);
   color: var(--tinta);
-  font-weight: 560;
+  font-weight: 500;
   font-size: 17px;
   text-decoration: none;
 }
@@ -126,7 +126,7 @@ nav li a:hover {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  background: linear-gradient(to top, var(--piedra) var(--acera), var(--teja) var(--acera) var(--zocalo), var(--anil) var(--zocalo));
+  background: linear-gradient(to top, var(--linea) var(--acera), var(--rojo) var(--acera) var(--zocalo), var(--azul) var(--zocalo));
 }
 .escena {
   align-self: end;
@@ -140,7 +140,7 @@ nav li a:hover {
 }
 h1 {
   font-size: clamp(46px, min(5.3vw, 8.3vh), 118px);
-  font-weight: 790;
+  font-weight: 800;
   line-height: 0.97;
   letter-spacing: -0.03em;
 }
@@ -202,7 +202,7 @@ h1 span {
   width: clamp(84px, 15vw, 250px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .visita {
   position: relative;
@@ -237,7 +237,7 @@ h1 span {
 .cuadra ol {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  background: var(--cal);
+  background: var(--fondo);
 }
 .cuadra li {
   scroll-snap-align: start;
@@ -245,7 +245,7 @@ h1 span {
 }
 .cuadra h3 {
   font-size: clamp(23px, 1.75vw, 32px);
-  font-weight: 740;
+  font-weight: 700;
 }
 .cuadra p {
   margin-top: 8px;
@@ -262,7 +262,7 @@ h1 span {
   display: flex;
   flex-direction: column;
   color: #fff;
-  background: linear-gradient(to top, var(--piedra) 44px, var(--teja) 44px 112px, var(--anil) 112px);
+  background: linear-gradient(to top, var(--linea) 44px, var(--rojo) 44px 112px, var(--azul) 112px);
 }
 .noche {
   background: linear-gradient(to top, #2b3a6e 44px, #4a1f33 44px 112px, #101f55 112px);
@@ -302,7 +302,7 @@ h1 span {
 /* ───────── costos ───────── */
 .costos {
   padding-top: clamp(64px, 8vw, 128px);
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .costos h2 {
   max-width: 14em;
@@ -319,7 +319,7 @@ h1 span {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 0;
-  font-weight: 560;
+  font-weight: 500;
 }
 .calc-datos .dato + .dato {
   border-top: 2px solid rgb(107 68 0 / 0.28);
@@ -337,7 +337,7 @@ h1 span {
 }
 .caja b {
   color: var(--tinta-2);
-  font-weight: 560;
+  font-weight: 500;
 }
 .caja input {
   width: 100%;
@@ -358,11 +358,11 @@ h1 span {
   outline: none;
 }
 .caja:focus-within {
-  outline: 3px solid var(--anil);
+  outline: 3px solid var(--azul);
   outline-offset: 2px;
 }
 .costos :focus-visible {
-  outline-color: var(--anil);
+  outline-color: var(--azul);
 }
 .camino {
   width: 100%;
@@ -379,7 +379,7 @@ h1 span {
   padding: 0 0 0 8px;
   border: 0;
   background: none;
-  font-weight: 680;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -419,13 +419,13 @@ h1 span {
   font-size: clamp(17px, 1.5vw, 22px);
 }
 .c-hotel {
-  background: var(--anil);
+  background: var(--azul);
 }
 .c-comida {
   background: var(--verde);
 }
 .c-transporte {
-  background: var(--teja);
+  background: var(--rojo);
 }
 .cotiza {
   margin-top: 26px;
@@ -455,7 +455,7 @@ h1 span {
 }
 .pintado {
   z-index: 1;
-  background: var(--anil);
+  background: var(--azul);
   color: #fff;
 }
 .gris {
@@ -497,7 +497,7 @@ h1 span {
   line-height: 1.45;
 }
 .avance b {
-  font-weight: 720;
+  font-weight: 700;
 }
 
 /* ───────── confianza ───────── */
@@ -525,7 +525,7 @@ dl {
 }
 dt {
   font-size: clamp(21px, 1.75vw, 27px);
-  font-weight: 720;
+  font-weight: 700;
   line-height: 1.15;
   text-wrap: balance;
 }

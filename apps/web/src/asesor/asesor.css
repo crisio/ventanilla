@@ -1,13 +1,13 @@
 /* Consola del asesor. Colores y letra vienen de base.css. */
 :root {
-  --rosado: color-mix(in oklab, var(--teja) 62%, var(--ocre-claro));
+  --rosado: color-mix(in oklab, var(--rojo) 62%, var(--amarillo-claro));
   --barra: 72px;
 }
 #app {
   min-height: 100dvh;
 }
 h1 {
-  font-weight: 720;
+  font-weight: 700;
   letter-spacing: -0.025em;
 }
 .bien {
@@ -22,18 +22,18 @@ h1 {
   gap: 10px;
   min-height: 48px;
   padding: 8px 20px;
-  border: 2px solid var(--piedra);
+  border: 2px solid var(--linea);
   border-radius: var(--r2);
   background: var(--blanco);
   color: var(--tinta);
-  font-weight: 620;
+  font-weight: 600;
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
   transition: background 0.16s, border-color 0.16s, transform 0.16s var(--suave);
 }
 .boton:hover {
-  border-color: var(--anil);
+  border-color: var(--azul);
 }
 .boton:active:not(:disabled) {
   transform: translateY(1px);
@@ -47,15 +47,15 @@ h1 {
 }
 .boton-principal {
   border-color: transparent;
-  background: var(--anil);
+  background: var(--azul);
   color: var(--blanco);
 }
 .boton-principal:hover {
   border-color: transparent;
-  background: var(--anil-hondo);
+  background: var(--marino);
 }
 .boton-principal:disabled {
-  background: var(--cal-2);
+  background: var(--fondo-2);
   color: var(--tinta-2);
   opacity: 1;
 }
@@ -69,12 +69,12 @@ h1 {
 }
 .boton-peligro {
   border-color: transparent;
-  background: var(--teja);
+  background: var(--rojo);
   color: var(--blanco);
 }
 .boton-peligro:hover {
   border-color: transparent;
-  background: color-mix(in oklab, var(--teja) 84%, black);
+  background: color-mix(in oklab, var(--rojo) 84%, black);
 }
 .boton-texto {
   padding-inline: 12px;
@@ -93,7 +93,7 @@ h1 {
 }
 .campo > label,
 .campo > span:first-child {
-  font-weight: 620;
+  font-weight: 600;
 }
 .campo input,
 .campo select {
@@ -101,7 +101,7 @@ h1 {
   min-width: 0;
   min-height: 54px;
   padding: 8px 16px;
-  border: 2px solid var(--piedra);
+  border: 2px solid var(--linea);
   border-radius: var(--r2);
   background: var(--blanco);
   font-size: 18px;
@@ -115,7 +115,7 @@ h1 {
 }
 .campo input:focus-visible,
 .campo select:focus-visible {
-  border-color: var(--anil);
+  border-color: var(--azul);
 }
 .campo-nota {
   color: var(--tinta-2);
@@ -133,9 +133,9 @@ h1 {
   align-items: flex-start;
   padding: 14px 16px;
   border-radius: var(--r2);
-  background: var(--teja-claro);
-  color: color-mix(in oklab, var(--teja) 72%, black);
-  font-weight: 540;
+  background: var(--rojo-claro);
+  color: color-mix(in oklab, var(--rojo) 72%, black);
+  font-weight: 500;
 }
 .problema svg {
   flex: none;
@@ -145,7 +145,7 @@ h1 {
   color: var(--tinta);
 }
 .problema-grande > svg {
-  color: var(--teja);
+  color: var(--rojo);
 }
 .problema-grande b {
   font-size: 18px;
@@ -174,7 +174,7 @@ h1 {
   position: relative;
   overflow: hidden;
   aspect-ratio: 9 / 16;
-  background: var(--anil-noche);
+  background: var(--noche);
   color: var(--blanco);
 }
 .espejo video {
@@ -210,7 +210,7 @@ h1 {
   stroke-linecap: round;
 }
 .guia-ojos {
-  stroke: var(--ocre);
+  stroke: var(--amarillo);
   stroke-width: 4;
 }
 
@@ -222,14 +222,14 @@ h1 {
 }
 .nivel i {
   border-radius: 3px;
-  background: var(--piedra);
+  background: var(--linea);
   transition: background 0.08s;
 }
 .nivel i[data-on] {
   background: var(--verde);
 }
 .nivel i:nth-child(n + 21)[data-on] {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 
 /* ───────── entrada ───────── */
@@ -243,7 +243,7 @@ h1 {
   top: 0;
   height: 100dvh;
   overflow: hidden;
-  background: var(--anil);
+  background: var(--azul);
 }
 .fachada {
   width: 100%;
@@ -322,7 +322,7 @@ h1 {
   gap: 8px 28px;
   min-height: var(--barra);
   padding: 10px 28px;
-  background: var(--cal);
+  background: var(--fondo);
 }
 .barra-fin {
   display: flex;
@@ -347,7 +347,7 @@ h1 {
   display: flex;
   padding: 4px;
   border-radius: 999px;
-  background: var(--cal-2);
+  background: var(--fondo-2);
 }
 .turno button {
   min-height: 44px;
@@ -356,7 +356,7 @@ h1 {
   border-radius: 999px;
   background: transparent;
   color: var(--tinta-2);
-  font-weight: 620;
+  font-weight: 600;
 }
 .turno button[aria-checked='true'] {
   background: var(--verde);
@@ -372,7 +372,7 @@ h1 {
   height: 26px;
   padding: 0 7px;
   border-radius: 13px;
-  background: var(--teja);
+  background: var(--rojo);
   color: var(--blanco);
   font-size: 15px;
 }
@@ -386,7 +386,7 @@ h1 {
   display: grid;
   place-content: center;
   padding: 28px;
-  background: var(--anil);
+  background: var(--azul);
   color: var(--blanco);
 }
 .revision-vista figure {
@@ -395,7 +395,7 @@ h1 {
 }
 .revision-vista .espejo {
   border-radius: var(--r3);
-  box-shadow: 0 0 0 8px var(--anil-noche);
+  box-shadow: 0 0 0 8px var(--noche);
 }
 .revision-vista figcaption {
   margin-top: 20px;
@@ -438,26 +438,26 @@ h1 {
 .espera-aviso {
   padding: 8px 14px;
   border-radius: var(--r1);
-  background: var(--ocre);
-  font-weight: 620;
+  background: var(--amarillo);
+  font-weight: 600;
 }
 
 /* ───────── sala: la calle ───────── */
 .sala {
-  --cielo: var(--anil-claro);
+  --cielo: var(--azul-claro);
   --letra-cielo: var(--tinta);
-  --cerro-1: color-mix(in oklab, var(--anil-claro) 82%, var(--anil));
-  --cerro-2: color-mix(in oklab, var(--anil-claro) 45%, var(--verde) 34%);
-  --suelo: var(--cal);
-  --casa-0: color-mix(in oklab, var(--piedra) 78%, var(--tinta-2));
-  --casa-0b: color-mix(in oklab, var(--piedra) 55%, var(--tinta-2));
+  --cerro-1: color-mix(in oklab, var(--azul-claro) 82%, var(--azul));
+  --cerro-2: color-mix(in oklab, var(--azul-claro) 45%, var(--verde) 34%);
+  --suelo: var(--fondo);
+  --casa-0: color-mix(in oklab, var(--linea) 78%, var(--tinta-2));
+  --casa-0b: color-mix(in oklab, var(--linea) 55%, var(--tinta-2));
   --casa-0c: color-mix(in oklab, var(--tinta-2) 80%, var(--tinta));
-  --casa-1: color-mix(in oklab, var(--anil) 84%, var(--anil-claro));
+  --casa-1: color-mix(in oklab, var(--azul) 84%, var(--azul-claro));
   --casa-2: var(--rosado);
   --casa-3: color-mix(in oklab, var(--verde) 62%, var(--verde-claro));
-  --casa-4: color-mix(in oklab, var(--ocre-claro) 62%, var(--teja) 22%);
-  --techo: var(--teja);
-  --techo-2: color-mix(in oklab, var(--teja) 80%, black);
+  --casa-4: color-mix(in oklab, var(--amarillo-claro) 62%, var(--rojo) 22%);
+  --techo: var(--rojo);
+  --techo-2: color-mix(in oklab, var(--rojo) 80%, black);
   display: grid;
   grid-template-rows: 1fr auto;
   background: var(--cielo);
@@ -465,21 +465,21 @@ h1 {
   transition: background 0.6s var(--suave);
 }
 .sala[data-cielo='tarde'] {
-  --cielo: color-mix(in oklab, var(--ocre-claro) 74%, var(--teja-claro));
-  --cerro-1: color-mix(in oklab, var(--ocre-claro) 62%, var(--teja) 30%);
-  --cerro-2: color-mix(in oklab, var(--anil-hondo) 42%, var(--rosado));
+  --cielo: color-mix(in oklab, var(--amarillo-claro) 74%, var(--rojo-claro));
+  --cerro-1: color-mix(in oklab, var(--amarillo-claro) 62%, var(--rojo) 30%);
+  --cerro-2: color-mix(in oklab, var(--marino) 42%, var(--rosado));
 }
 .sala[data-cielo='noche'] {
-  --cielo: var(--anil-noche);
+  --cielo: var(--noche);
   --letra-cielo: var(--blanco);
-  --cerro-1: color-mix(in oklab, var(--anil-noche) 72%, var(--anil));
-  --cerro-2: color-mix(in oklab, var(--anil-noche) 50%, var(--anil-hondo));
+  --cerro-1: color-mix(in oklab, var(--noche) 72%, var(--azul));
+  --cerro-2: color-mix(in oklab, var(--noche) 50%, var(--marino));
 }
 .sala[data-llaman] {
-  --cielo: var(--ocre);
+  --cielo: var(--amarillo);
   --letra-cielo: var(--tinta);
-  --cerro-1: color-mix(in oklab, var(--ocre) 82%, var(--teja));
-  --cerro-2: color-mix(in oklab, var(--ocre) 56%, var(--teja));
+  --cerro-1: color-mix(in oklab, var(--amarillo) 82%, var(--rojo));
+  --cerro-2: color-mix(in oklab, var(--amarillo) 56%, var(--rojo));
 }
 .cielo {
   position: relative;
@@ -548,7 +548,7 @@ h1 {
 }
 .llaman-motivo {
   font-size: clamp(22px, 1.9vw, 30px);
-  font-weight: 560;
+  font-weight: 500;
 }
 .llaman-dijo {
   display: flex;
@@ -574,13 +574,13 @@ h1 {
   padding: 10px 56px;
   border: 0;
   border-radius: var(--r3);
-  background: var(--anil-hondo);
+  background: var(--marino);
   color: var(--blanco);
   font-size: 34px;
   font-weight: 700;
 }
 .boton-atender:hover {
-  background: var(--anil-noche);
+  background: var(--noche);
 }
 .llaman-reloj {
   font-size: 22px;
@@ -625,7 +625,7 @@ h1 {
 .listo-mal {
   padding: 12px;
   border-radius: var(--r1);
-  background: var(--teja-claro);
+  background: var(--rojo-claro);
   color: var(--tinta);
 }
 
@@ -690,10 +690,10 @@ h1 {
 .calle li em {
   text-wrap: balance;
   font-style: normal;
-  font-weight: 620;
+  font-weight: 600;
 }
 .calle li strong {
-  color: color-mix(in oklab, var(--teja) 80%, black);
+  color: color-mix(in oklab, var(--rojo) 80%, black);
   font-size: 16px;
   text-wrap: balance;
 }
@@ -701,10 +701,10 @@ h1 {
   justify-self: center;
   padding: 2px 12px;
   border-radius: 999px;
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .calle li[data-estado='apagado'] em {
-  color: color-mix(in oklab, var(--teja) 80%, black);
+  color: color-mix(in oklab, var(--rojo) 80%, black);
 }
 .calle li[data-estado='llamada'] em {
   color: var(--verde);
@@ -757,12 +757,12 @@ h1 {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
-  background: var(--cal);
+  background: var(--fondo);
 }
 .ventana {
   display: grid;
   grid-template-rows: 1fr auto;
-  background: linear-gradient(var(--anil) 0 calc(100% - var(--controles)), var(--anil-hondo) 0);
+  background: linear-gradient(var(--azul) 0 calc(100% - var(--controles)), var(--marino) 0);
 }
 .arco {
   position: relative;
@@ -773,7 +773,7 @@ h1 {
   margin-inline: 34px;
   /* Medio punto: el ancho es 9/16 del alto, así que el radio es 9/32 del alto. */
   border-radius: 50% 50% 0 0 / 28.125% 28.125% 0 0;
-  background: var(--anil-noche);
+  background: var(--noche);
   color: var(--blanco);
 }
 .arco > video {
@@ -800,7 +800,7 @@ h1 {
   inset: -14px 12px auto;
   height: 14px;
   border-radius: 4px;
-  background: var(--cal);
+  background: var(--fondo);
 }
 .mando {
   display: inline-flex;
@@ -815,7 +815,7 @@ h1 {
   border-radius: var(--r2);
   background: rgb(255 255 255 / 0.14);
   color: var(--blanco);
-  font-weight: 620;
+  font-weight: 600;
   line-height: 1.15;
   transition: background 0.16s;
 }
@@ -826,14 +826,14 @@ h1 {
   background: rgb(255 255 255 / 0.24);
 }
 .mando[aria-pressed='true'] {
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
 }
 .mando-colgar {
-  background: var(--teja);
+  background: var(--rojo);
 }
 .mando-colgar:hover {
-  background: color-mix(in oklab, var(--teja) 84%, black);
+  background: color-mix(in oklab, var(--rojo) 84%, black);
 }
 .confirmar {
   display: flex;
@@ -860,7 +860,7 @@ h1 {
   align-content: center;
   justify-items: center;
   padding: 32px;
-  background: var(--anil-noche);
+  background: var(--noche);
   font-size: 18px;
   text-align: center;
 }
@@ -888,7 +888,7 @@ h1 {
   max-width: 90%;
   padding: 10px 16px;
   border-radius: 999px;
-  background: var(--anil-noche);
+  background: var(--noche);
   transform: translateX(-50%);
 }
 .arco-sonido {
@@ -912,21 +912,21 @@ h1 {
 .apuntador > .apuntador-frase {
   margin-inline: 0;
   padding: 24px 28px 28px max(28px, calc(100% - 588px));
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .apuntador h2 {
   margin-bottom: 10px;
   color: var(--tinta-2);
   font-size: 17px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: 0;
 }
 .apuntador-frase h2 {
-  color: var(--anil-hondo);
+  color: var(--marino);
 }
 .apuntador-frase p {
   font-size: clamp(20px, 1.75vw, 29px);
-  font-weight: 560;
+  font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.28;
   text-wrap: pretty;
@@ -959,7 +959,7 @@ h1 {
   border-radius: 18px 18px 5px 18px;
   background: var(--blanco);
   font-size: 18px;
-  font-weight: 560;
+  font-weight: 500;
 }
 .dijo-avatar {
   max-width: 88%;
@@ -971,8 +971,8 @@ h1 {
   align-items: center;
   padding: 10px 14px;
   border-radius: var(--r2);
-  background: var(--ocre);
-  font-weight: 560;
+  background: var(--amarillo);
+  font-weight: 500;
 }
 .apuntador-usted {
   display: grid;
@@ -1015,16 +1015,16 @@ h1 {
   height: 14px;
   margin-top: 5px;
   border-radius: 50%;
-  background: var(--piedra);
+  background: var(--linea);
 }
 .senal-bien i {
   background: var(--verde);
 }
 .senal-regular i {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .senal-mal i {
-  background: var(--teja);
+  background: var(--rojo);
 }
 .mudo {
   display: flex;
@@ -1032,7 +1032,7 @@ h1 {
   align-items: flex-start;
   padding: 10px 14px;
   border-radius: var(--r2);
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .mudo svg {
   flex: none;
@@ -1055,10 +1055,10 @@ h1 {
   margin-bottom: 18px;
   padding: 8px 14px;
   border-radius: var(--r1);
-  background: var(--ocre-claro);
-  color: var(--ocre-tinta);
+  background: var(--amarillo-claro);
+  color: var(--amarillo-tinta);
   font-size: 15px;
-  font-weight: 560;
+  font-weight: 500;
 }
 .cuenta-vacia {
   display: grid;
@@ -1076,9 +1076,9 @@ h1 {
 .cuenta-vacia kbd {
   padding: 1px 9px;
   border-radius: 6px;
-  background: var(--cal-2);
+  background: var(--fondo-2);
   color: var(--tinta);
-  font: 620 1em var(--letra);
+  font: 600 1em var(--letra);
 }
 .buscador form {
   position: relative;
@@ -1098,7 +1098,7 @@ h1 {
   padding: 0 58px 0 56px;
   border: 0;
   border-radius: var(--r2);
-  background: var(--cal-2);
+  background: var(--fondo-2);
   font-size: 21px;
 }
 .buscador input::placeholder {
@@ -1131,7 +1131,7 @@ h1 {
   cursor: pointer;
 }
 .hallazgos li[aria-selected='true'] {
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .hallazgos li b {
   font-size: 18px;
@@ -1146,11 +1146,11 @@ h1 {
   align-self: center;
   color: var(--verde);
   font-style: normal;
-  font-weight: 620;
+  font-weight: 600;
 }
 .hallazgos li em.debe,
 .hallazgos li em.debe span {
-  color: color-mix(in oklab, var(--teja) 84%, black);
+  color: color-mix(in oklab, var(--rojo) 84%, black);
 }
 .hallazgos-nada {
   display: flex;
@@ -1187,10 +1187,10 @@ h1 {
   padding: 12px 18px;
   border-radius: var(--r2);
   font-size: 20px;
-  font-weight: 660;
+  font-weight: 600;
 }
 .servicio-suspendido {
-  background: var(--teja);
+  background: var(--rojo);
   color: var(--blanco);
 }
 .servicio-activo {
@@ -1210,7 +1210,7 @@ h1 {
 .cobro legend {
   margin-bottom: 6px;
   padding: 0;
-  font-weight: 620;
+  font-weight: 600;
 }
 .factura {
   position: relative;
@@ -1236,12 +1236,12 @@ h1 {
   color: transparent;
 }
 .factura input:checked + .factura-caja {
-  border-color: var(--anil);
-  background: var(--anil);
+  border-color: var(--azul);
+  background: var(--azul);
   color: var(--blanco);
 }
 .factura input:focus-visible + .factura-caja {
-  outline: 3px solid var(--ocre);
+  outline: 3px solid var(--amarillo);
   outline-offset: 3px;
 }
 .factura-mes {
@@ -1254,7 +1254,7 @@ h1 {
   font-style: normal;
 }
 .factura-mes em.tarde {
-  color: color-mix(in oklab, var(--teja) 84%, black);
+  color: color-mix(in oklab, var(--rojo) 84%, black);
 }
 .cobro-total {
   display: flex;
@@ -1289,7 +1289,7 @@ h1 {
   margin-bottom: 6px;
   color: var(--tinta-2);
   font-size: 16px;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: 0;
 }
 .pagadas li {
@@ -1311,7 +1311,7 @@ h1 {
 }
 .cobro-monto b {
   font-size: clamp(48px, 4.6vw, 72px);
-  font-weight: 740;
+  font-weight: 700;
   letter-spacing: -0.035em;
 }
 .cobro-monto span {
@@ -1339,7 +1339,7 @@ h1 {
   z-index: 1;
   width: 38px;
   height: 38px;
-  border: 4px solid var(--piedra);
+  border: 4px solid var(--linea);
   border-radius: 50%;
   background: var(--blanco);
 }
@@ -1350,7 +1350,7 @@ h1 {
   bottom: 0;
   left: 17px;
   width: 4px;
-  background: var(--piedra);
+  background: var(--linea);
 }
 .pasos h3 {
   font-size: 24px;
@@ -1364,8 +1364,8 @@ h1 {
   color: var(--tinta);
 }
 .pasos li[data-paso='ahora']::before {
-  border-color: var(--ocre);
-  background: var(--ocre);
+  border-color: var(--amarillo);
+  background: var(--amarillo);
   animation: late 1.6s ease-in-out infinite;
 }
 @keyframes late {
@@ -1408,18 +1408,18 @@ h1 {
 }
 .resultado dd {
   font-size: 24px;
-  font-weight: 660;
+  font-weight: 600;
 }
 .resultado-servicio {
   font-size: 22px;
-  font-weight: 560;
+  font-weight: 500;
 }
 .resultado-revisar {
   display: flex;
   gap: 12px;
   padding: 14px 16px;
   border-radius: var(--r2);
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
 }
 .resultado-revisar svg {
@@ -1435,7 +1435,7 @@ h1 {
   font-size: 19px;
 }
 .cuenta[data-pago='rechazado'] {
-  background: var(--teja-claro);
+  background: var(--rojo-claro);
 }
 
 /* ───────── administrar ───────── */
@@ -1449,7 +1449,7 @@ h1 {
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--cal);
+  background: var(--fondo);
   color: var(--tinta);
   box-shadow: 0 0 60px rgb(11 24 64 / 0.4);
 }
@@ -1485,7 +1485,7 @@ h1 {
   margin-bottom: 24px;
   padding: 4px;
   border-radius: var(--r2);
-  background: var(--cal-2);
+  background: var(--fondo-2);
 }
 .pestanas button {
   display: flex;
@@ -1497,10 +1497,10 @@ h1 {
   border: 0;
   border-radius: 11px;
   background: transparent;
-  font-weight: 620;
+  font-weight: 600;
 }
 .pestanas button[aria-selected='true'] {
-  background: var(--anil);
+  background: var(--azul);
   color: var(--blanco);
 }
 .cajon-panel {
@@ -1536,8 +1536,8 @@ h1 {
   align-items: center;
   padding: 18px 20px;
   border-radius: var(--r2);
-  background: var(--anil-claro);
-  color: var(--anil-noche);
+  background: var(--azul-claro);
+  color: var(--noche);
 }
 .boveda-nota svg {
   flex: none;
@@ -1547,7 +1547,7 @@ h1 {
   gap: 8px;
   align-items: center;
   color: var(--verde);
-  font-weight: 620;
+  font-weight: 600;
 }
 .grupo h2 {
   margin-bottom: 4px;
@@ -1562,7 +1562,7 @@ h1 {
   padding-block: 14px;
 }
 .grupo li + li {
-  border-top: 2px solid var(--cal-2);
+  border-top: 2px solid var(--fondo-2);
 }
 .grupo li > div:first-child {
   flex: 1 1 240px;
@@ -1591,11 +1591,11 @@ h1 {
   width: 100%;
   padding: 14px;
   border-radius: var(--r2);
-  background: var(--teja-claro);
+  background: var(--rojo-claro);
 }
 .seguro p {
   flex: 1 1 100%;
-  font-weight: 560;
+  font-weight: 500;
 }
 .cajon-forma {
   display: grid;
@@ -1613,7 +1613,7 @@ h1 {
   justify-items: start;
   padding: 28px;
   border-radius: var(--r3);
-  background: var(--anil);
+  background: var(--azul);
   color: var(--blanco);
 }
 .codigo h2 {
@@ -1624,7 +1624,7 @@ h1 {
   flex-wrap: wrap;
   gap: 0 0.35em;
   font-size: 76px;
-  font-weight: 740;
+  font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.1;
 }
@@ -1669,10 +1669,10 @@ h1 {
   flex: none;
 }
 .mensaje-error {
-  background: var(--teja);
+  background: var(--rojo);
 }
 .mensaje-red {
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
 }
 .mensaje-cerrar {

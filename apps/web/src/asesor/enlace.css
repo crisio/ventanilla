@@ -23,7 +23,7 @@
   width: 100%;
   padding: 14px 16px;
   border-radius: var(--r2);
-  background: var(--anil-hondo);
+  background: var(--marino);
   font-size: 17px;
 }
 
@@ -49,13 +49,13 @@
   width: 24px;
   height: 24px;
   margin: 0;
-  accent-color: var(--anil);
+  accent-color: var(--azul);
 }
 .casilla > span {
   display: grid;
 }
 .casilla b {
-  font-weight: 620;
+  font-weight: 600;
 }
 .seguro .casilla {
   flex: 1 1 100%;

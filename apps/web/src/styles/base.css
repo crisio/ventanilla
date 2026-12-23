@@ -8,22 +8,22 @@
 :root {
   color-scheme: light;
 
-  --anil: #1f3fa8;
-  --anil-hondo: #142a72;
-  --anil-noche: #0b1840;
-  --anil-claro: #dfe6fa;
-  --cal: #f7f9f8;
-  --cal-2: #ebefee;
-  --piedra: #ccd5d8;
+  --azul: #1f3fa8;
+  --marino: #142a72;
+  --noche: #0b1840;
+  --azul-claro: #dfe6fa;
+  --fondo: #f7f9f8;
+  --fondo-2: #ebefee;
+  --linea: #ccd5d8;
   --tinta: #101b3b;
   --tinta-2: #46506e;
-  --ocre: #f4ad1f;
-  --ocre-claro: #fdeec9;
-  --ocre-tinta: #6b4400;
+  --amarillo: #f4ad1f;
+  --amarillo-claro: #fdeec9;
+  --amarillo-tinta: #6b4400;
   --verde: #0b6e54;
   --verde-claro: #d3efe5;
-  --teja: #b83a22;
-  --teja-claro: #fbe1da;
+  --rojo: #b83a22;
+  --rojo-claro: #fbe1da;
   --blanco: #ffffff;
 
   --letra: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
@@ -47,7 +47,7 @@ html {
 }
 body {
   margin: 0;
-  background: var(--cal);
+  background: var(--fondo);
   color: var(--tinta);
   font: 400 16px/1.5 var(--letra);
   -webkit-font-smoothing: antialiased;
@@ -90,7 +90,7 @@ button:disabled {
   cursor: not-allowed;
 }
 a {
-  color: var(--anil);
+  color: var(--azul);
 }
 img,
 svg,
@@ -100,7 +100,7 @@ canvas {
   max-width: 100%;
 }
 :focus-visible {
-  outline: 3px solid var(--ocre);
+  outline: 3px solid var(--amarillo);
   outline-offset: 3px;
 }
 .cifra {

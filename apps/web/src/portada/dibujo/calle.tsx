@@ -38,7 +38,7 @@ function Globo({ x, y, w, lineas, cola }: { x: number; y: number; w: number; lin
     <g>
       <path d={`M${abre - 13} ${y + h - 4} L${cola[0]} ${cola[1]} L${abre + 13} ${y + h - 4}z`} fill="#fff" />
       <rect x={x} y={y} width={w} height={h} rx="16" fill="#fff" />
-      {lineas.map((l, k) => <text x={x + w / 2} y={y + 29 + k * 25} text-anchor="middle" font-size="21" font-weight="560" fill="#101b3b">{l}</text>)}
+      {lineas.map((l, k) => <text x={x + w / 2} y={y + 29 + k * 25} text-anchor="middle" font-size="21" font-weight="500" fill="#101b3b">{l}</text>)}
     </g>
   );
 }
