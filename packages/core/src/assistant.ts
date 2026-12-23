@@ -31,6 +31,8 @@ export interface AssistantState {
   half?: string;
   /** Cuenta con la falla ya reportada en esta visita. */
   reported?: string;
+  /** El cobro en duda que ya se le pidió no volver a pagar. */
+  told?: string;
   last: Say | null;
 }
 
@@ -101,6 +103,8 @@ export interface Ctx {
   cardIn?: boolean;
   /** Hay un lector encendido en este tótem, lo haya encendido Lucía o el asesor: por cuánto. */
   charging?: number;
+  /** Un cobro de esta atención que nadie sabe si se hizo. */
+  doubt?: { id: string; code: string; cents: number };
 }
 
 export interface Step {
@@ -131,6 +135,14 @@ const NONE: View = { kind: 'ninguna' };
 
 export const inMinutes = (n: number): string => (n === 1 ? 'un minuto' : `${toWords(n)} minutos`);
 
+const doubted = (cents: number): string => `El banco todavía no confirma el cobro anterior, de ${formatMoney(cents)}: ese no lo vuelva a pagar.`;
+/** Va antes de la pregunta: lo último que oye es qué contestar. Pero no parte una frase en dos. */
+const remind = (text: string, cents: number): string => {
+  const at = text.includes('¿') ? text.lastIndexOf('¿') : text.length;
+  const before = text.slice(0, at).trimEnd();
+  return /[.!?…]$/.test(before) ? `${before} ${doubted(cents)} ${text.slice(at)}`.trimEnd() : `${doubted(cents)} ${text}`;
+};
+
 type SayInput = Omit<Partial<Say>, 'text'> & { text: string; asks?: Asked | null | undefined };
 const TAPS = ['persona', 'pagar', 'sin_servicio', 'que_me_llamen', 'si', 'no', 'adios', 'detener', 'otra_cuenta'] as const;
 
@@ -149,7 +161,12 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
 
   const done = (i: SayInput | null): Step => {
     if (!i) return { state: s, say: null, effects };
-    const say: Say = { text: i.text, speech: aloud(i.speech ?? i.text), mood: i.mood ?? 'neutral', choices: i.choices ?? [], view: i.view ?? NONE };
+    const view = i.view ?? NONE;
+    // La duda se dice una vez, con lo primero que no vaya junto a un teclado o una cuenta ni a medio cobro.
+    const owed = view.kind === 'ninguna' && s.step !== 'cobrando' && s.step !== 'buscando' && ctx.doubt?.id !== s.told ? ctx.doubt : undefined;
+    if (owed) s.told = owed.id;
+    const full = (t: string): string => (owed ? remind(t, owed.cents) : t);
+    const say: Say = { text: full(i.text), speech: aloud(full(i.speech ?? i.text)), mood: i.mood ?? 'neutral', choices: i.choices ?? [], view };
     if (i.gesture) say.gesture = i.gesture;
     if (i.personal || (s.account && i.text.includes(s.account.firstName))) say.personal = true;
     s.last = say;
@@ -230,7 +247,11 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
 
   const payChoices = (a: PublicAccount): Choice[] => [YES(`Pagar ${formatMoney(a.pendingCents)}`), NO('Ahora no'), ...help];
 
+  /** Una de sus facturas ya se pudo haber cobrado: mientras no se sepa, no se le ofrece pagar. */
+  const inDoubt = (a: PublicAccount): boolean => a.pendingCents > 0 && ctx.doubt?.code === a.code;
+
   const presentAccount = (a: PublicAccount): Step => {
+    if (inDoubt(a)) return unsure();
     const cut = a.status === 'suspendido';
     if (a.pendingCents > 0) {
       s.step = 'ofrecer_pago';
@@ -283,7 +304,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
   /** Dice que ya pagó o que no lo debe: aquí no se cobra, lo revisa una persona. */
   const dispute = (a: PublicAccount): Step => {
     s.claims = false;
-    if (a.pendingCents === 0) return presentAccount(a);
+    if (a.pendingCents === 0 || inDoubt(a)) return presentAccount(a);
     s.step = 'algo_mas';
     return done({
       text: `${a.firstName}, aquí todavía me aparece pendiente. Si ya pagó, no pague otra vez: un asesor lo puede revisar. ${offer}`,
@@ -348,6 +369,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
   /** Con dinero en duda no se ofrece pagar otra vez: se ofrece una persona. */
   const unsure = (): Step => {
     s.step = 'algo_mas';
+    if (ctx.doubt) s.told = ctx.doubt.id;
     return done({
       text: `El banco todavía no confirma ese cobro. Por favor no vuelva a pagar: lo vamos a revisar para que no se le cobre dos veces. ${offer}`,
       mood: 'concerned',
@@ -393,6 +415,8 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
 
     case 'pago': {
       const p = ev.payment;
+      const knew = s.told === p.id;
+      if (!knew) delete s.told; // Terminó otro cobro: con cómo salió, se le recuerda el que sigue en duda.
       const retry = [YES('Intentar de nuevo'), NO('Ahora no'), ...help];
       if (p.state === 'aprobado') {
         // Puede ser un cobro tardío de otra cuenta: solo se toca la que se pagó, y solo lo que se pagó.
@@ -414,6 +438,20 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
           view: { kind: 'recibo', paymentId: p.id },
           choices: s.account && s.account.pendingCents > 0 ? [{ ...PAY, label: 'Pagar lo que falta' }, ...help, DONE] : [DONE, OTHER, ...help],
         });
+      }
+      // Sin un cobro en curso, esto es de uno de antes. La cuenta en duda no se le deja a la vista para pagarla otra vez.
+      const view = s.last?.view.kind ?? 'ninguna';
+      if (s.step !== 'cobrando' && (view === 'teclado' || !(p.uncertain && s.account?.code === p.customerCode))) {
+        // Está marcando un número o viendo una cuenta: no se le quita de la pantalla.
+        if (view !== 'ninguna') {
+          if (p.uncertain || !knew) return done(null);
+          return aside({ text: 'Ya se aclaró el cobro anterior: no se le cobró nada.', mood: 'warm', asks: s.asked });
+        }
+        // Ya iba por otra cuenta: se le dice cuál es la duda, y sigue con lo que estaba.
+        if (p.uncertain && s.account) {
+          s.told = p.id;
+          return aside({ text: doubted(p.amountCents), mood: 'concerned', asks: s.asked });
+        }
       }
       // Nadie puso una tarjeta: no fue el banco.
       if (p.declineReason === READER_SILENT) return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', { mood: 'concerned' });

@@ -88,7 +88,7 @@ export class Kiosk {
   private carded: string | null = null;
   /** Respuesta que el hub todavía no confirma. */
   private answered: { id: string; outcome: PaymentOutcome } | null = null;
-  /** El cliente dijo que no y el hub quizá no se enteró: si repite ese cobro, se le contesta esto. */
+  /** El cliente dijo que no, o el lector no encendió, y el hub quizá no se enteró: se le repite al volver la conexión. */
   private refused: Refusal | null = null;
   private clearPay = 0;
   private again = 0;
@@ -385,8 +385,9 @@ export class Kiosk {
         this.usePinpad(m.simulated);
         this.tickClock();
         if (this.eyes?.present) this.o.link.send({ t: 'presencia', present: true });
-        // La tarjeta entró mientras no había conexión: el hub quizá ya dio el cobro por vencido.
+        // La tarjeta entró, o el cobro no se hizo, mientras no había conexión: el hub quizá ya lo dio por vencido.
         if (this.carded) this.o.link.send({ t: 'pago_avance', paymentId: this.carded });
+        if (this.refused) this.o.link.send(this.refused);
         return;
       case 'disponibilidad':
         this.availability.value = m.availability;
@@ -576,7 +577,7 @@ export class Kiosk {
    */
   private charge(p: KioskPayment): void {
     if (this.answered?.id === p.id) return this.answer();
-    // Dijo que no mientras no había conexión: el lector no se vuelve a encender.
+    // Mientras no había conexión se dijo en pantalla que no se cobró: el lector no se vuelve a encender.
     if (this.refused?.paymentId === p.id && p.state === 'esperando_tarjeta') return this.o.link.send(this.refused);
     if (this.charging === p.id) {
       if (this.carded === p.id && p.state === 'esperando_tarjeta') this.o.link.send({ t: 'pago_avance', paymentId: p.id });
@@ -616,7 +617,7 @@ export class Kiosk {
     // Si no es seguro que no se cobró, no se cancela: el hub lo deja por revisar.
     if (!(e instanceof PinpadError) || !e.safe || e.code === 'cerrado') return;
     const no: Refusal = e.code === 'cancelado' ? { t: 'pago_cancelar', paymentId: p.id } : { t: 'pago_cancelar', paymentId: p.id, reason: 'lector' };
-    if (this.refused?.paymentId === p.id) this.refused = no; // Si este aviso se pierde, al volver se repite con su motivo.
+    this.refused = no; // Si este aviso se pierde, al volver se repite con su motivo.
     this.o.link.send(no);
   }
 

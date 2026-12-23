@@ -288,6 +288,30 @@ describe('con el puente apagado, la orden de cobrar nunca sale', () => {
     await free(w, k, k2);
   });
 
+  it.each([
+    ['el cliente cancela en la pantalla', (k: any) => k.k.cancelPayment()],
+    ['nadie toca nada y la pantalla se cansa de esperar al lector', () => {}],
+  ])('si la red vuelve cuando ya quedó en Pendientes, el tótem lo aclara: %s', async (_how, end) => {
+    const { w, k, k2 } = await dead();
+    // Un equipo nuevo: con el cuaderno vacío, el puente no puede asegurar nada de ese cobro.
+    rmSync(k.file, { force: true });
+    k.cut();
+    await go(1000);
+    end(k);
+    await go(10_000);
+    expect(k.k.payment.value).toMatchObject({ state: 'cancelado' });
+    await go(5 * MIN);
+    expect(row(w).review).toBe(1);
+    await k.startBridge();
+    await go(30_000);
+    k.back();
+    await go(30_000);
+    expect(row(w).review).toBe(0);
+    await k2.payCode('1002');
+    expect(k2.pad.lit).not.toBeNull();
+    expect(k.pad.sales).toEqual([]);
+  });
+
   it('el asesor tampoco oye del banco', async () => {
     const [w, k] = await open('k1');
     const { desk, line } = consoleOf(w);
@@ -515,6 +539,29 @@ describe('el servidor falla', () => {
 });
 
 describe('una persona contesta en Pendientes', () => {
+  it('«No se cobró» con el lector todavía encendido: si entra una tarjeta, la factura se vuelve a bloquear', async () => {
+    const [w, k, k2] = await open('k1', 'k2');
+    await k.payCode('1002');
+    await go(3000);
+    k.pad.deaf = true;
+    k.k.cancelPayment();
+    await go(3 * MIN);
+    expect(row(w).review).toBe(1);
+    await w.review('id2', false);
+    expect(row(w).review).toBe(0);
+    k.pad.card();
+    await go(1000);
+    expect(row(w).review).toBe(1);
+    await k2.payCode('1002');
+    expect(k2.pad.lit).toBeNull();
+    expect(k2.says().at(-1)).toMatch(/no vuelva a pagar/);
+    k.pad.answer(true);
+    await go(3000);
+    expect(row(w)).toEqual({ state: 'aprobado', review: 1 });
+    expect(w.invoice(BILL)).toBe('pagada');
+    expect(k2.pad.sales).toEqual([]);
+  });
+
   it.each([true, false])('y Lucía dice lo que ya se sabe (se cobró: %s)', async (charged) => {
     const [w, k] = await open('k1');
     w.secrets.set('k1', 'nuevo'.padEnd(64, 'x')); // El banco contesta, pero la firma no se puede comprobar.
@@ -602,6 +649,78 @@ describe('lo que ve el asesor mientras el lector no confirma', () => {
     expect(desk.charging.value).toBe(false);
     expect(desk.notice.value).toMatchObject({ tone: 'error', text: expect.stringMatching(/otro tótem.*Espere dos minutos y pruebe de nuevo/) });
     expect(desk.notice.value!.text).not.toContain('Pendientes');
+  });
+});
+
+describe('la duda de un cobro anterior no tapa el que el asesor acaba de hacer', () => {
+  /** Con un puente viejo, el primero (4127) se cancela sin confirmar; el segundo (`code`) termina con el banco. */
+  const two = async (code: '1002' | '4127', ok: boolean) => {
+    const [w, k] = await open('k1');
+    const { desk } = consoleOf(w);
+    const { tell } = k.bridge;
+    k.bridge.tell = (m: any) => tell.call(k.bridge, m.phase === 'cancelado' ? { ...m, outcome: undefined } : m);
+    await call(w, k);
+    const start = async (c: string) => {
+      await w.op('a1', { t: 'abrir_cuenta', code: c });
+      await w.op('a1', { t: 'cobrar', code: c, invoiceIds: [`F-${c}-202612`] });
+      await go(3000);
+      return last(w);
+    };
+    const first = await start('4127');
+    desk.cancelCharge();
+    await go(1000);
+    const second = await start(code);
+    expect(desk.payment.value).toMatchObject({ id: second, state: 'esperando_tarjeta' });
+    await pays(k, ok);
+    const notices: string[] = [];
+    onTestFinished(desk.notice.subscribe((n) => void (n && notices.push(n.text))));
+    await go(2 * MIN);
+    expect(w.hub.state.payments[first]).toMatchObject({ uncertain: true });
+    return { w, k, desk, first, second, notices };
+  };
+  const NOTICE = [expect.stringMatching(/^El cobro de la cuenta 4127, de L.999\.99, quedó sin confirmar\. No lo cobre otra vez: está en Pendientes\.$/)];
+
+  it('si era de otra factura, sigue a la vista que el banco lo rechazó, y la duda se avisa aparte', async () => {
+    const { w, desk, first, second, notices } = await two('1002', false);
+    expect(desk.payment.value).toMatchObject({ id: second, state: 'rechazado' });
+    expect(notices).toEqual(NOTICE);
+    expect(desk.live.value).not.toBeNull();
+    // Que se aclare tampoco lo tapa; si resulta que sí se cobró, es dinero: eso sí.
+    await w.review(first, true);
+    await go(100);
+    expect(desk.payment.value).toMatchObject({ id: first, state: 'aprobado' });
+  });
+
+  it('si ya se pagó, sigue a la vista que se aprobó', async () => {
+    const { w, k, desk, first, second, notices } = await two('4127', true);
+    expect(desk.payment.value).toMatchObject({ id: second, state: 'aprobado' });
+    expect(k.k.payment.value).toMatchObject({ id: second, state: 'aprobado' });
+    expect(notices).toEqual(NOTICE);
+    await w.review(first, false);
+    await go(100);
+    expect(desk.payment.value).toMatchObject({ id: second, state: 'aprobado' });
+  });
+
+  it('al colgar, el cierre recuerda la duda aunque el último cobro haya sido otro', async () => {
+    const { w, desk, first } = await two('1002', false);
+    desk.hangUp();
+    await go(1000);
+    expect(desk.wrap.value!.inFlight).toMatchObject({ id: first, customerCode: '4127', uncertain: true });
+    expect(row(w, first).review).toBe(1);
+  });
+
+  it('y si se aclaró antes de colgar, no', async () => {
+    const { w, desk, first } = await two('1002', false);
+    await w.review(first, false);
+    await go(100);
+    desk.hangUp();
+    await go(1000);
+    expect(desk.wrap.value!.inFlight).toBeNull();
+  });
+
+  it('si era por la misma factura y no se pagó, lo que queda a la vista es la duda', async () => {
+    const { desk, first } = await two('4127', false);
+    expect(desk.payment.value).toMatchObject({ id: first, uncertain: true });
   });
 });
 

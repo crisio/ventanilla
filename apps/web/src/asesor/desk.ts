@@ -1,6 +1,7 @@
 import { batch, computed, effect, signal } from '@preact/signals';
-import type {
-  Availability, CustomerAccount, CustomerHit, FromOperator, KioskStatus, OperatorInfo, Payment, SessionBrief, ToOperator,
+import {
+  sameBill,
+  type Availability, type CustomerAccount, type CustomerHit, type FromOperator, type KioskStatus, type OperatorInfo, type Payment, type SessionBrief, type ToOperator,
 } from '@ventanilla/core';
 import type { OperatorLink } from '../lib/link.ts';
 import { openMedia, stopMedia, type LocalMedia } from '../lib/media.ts';
@@ -8,7 +9,7 @@ import { Call } from '../lib/rtc.ts';
 import { keep, recall } from '../lib/store.ts';
 import { closeNotice, notify, setBadge } from './alerts.ts';
 import { startRing, stopRing } from './audio.ts';
-import { clock, goalWords, settleFromAccount, type Outcome, thePlace } from './words.ts';
+import { clock, doubtNotice, goalWords, settleFromAccount, type Outcome, thePlace } from './words.ts';
 
 /** El escritorio del asesor: lo que se sabe del hub, la llamada y la cámara. Las pantallas solo lo leen. */
 
@@ -96,7 +97,7 @@ export class Desk {
   private closed: string | null = null;
   /** Id del cobro que empezó con el servicio suspendido. */
   private readonly wasCut = signal<string | null>(null);
-  private done: { payments: Payment[]; reactivated: boolean } = { payments: [], reactivated: false };
+  private done: { payments: Payment[]; doubts: Payment[]; reactivated: boolean } = { payments: [], doubts: [], reactivated: false };
   private timers = new Set<number>();
   private readonly stops: (() => void)[] = [];
 
@@ -255,7 +256,7 @@ export class Desk {
       this.account.value = null;
       this.hits.value = null;
       this.notFound.value = null;
-      this.done = { payments: [], reactivated: false };
+      this.done = { payments: [], doubts: [], reactivated: false };
     }
     this.answering.value = null;
     this.wrap.value = null;
@@ -304,8 +305,16 @@ export class Desk {
 
   private setPayment(p: Payment): void {
     const prev = this.payment.peek();
-    // Un resultado tardío de otro cobro no tapa el que está en pantalla.
-    if (prev && prev.id !== p.id && live(prev) && !live(p)) return;
+    const known = this.done.doubts.some((x) => x.id === p.id);
+    this.done.doubts = [...this.done.doubts.filter((x) => x.id !== p.id), ...(p.uncertain ? [p] : [])];
+    if (prev && prev.id !== p.id && !live(p)) {
+      // Lo que se sepa de un cobro anterior no tapa el que está en pantalla, salvo que se haya cobrado o esté en duda la misma factura.
+      const matters = p.state === 'aprobado' || (p.uncertain && prev.state !== 'aprobado' && sameBill(prev, p.invoiceIds));
+      if (live(prev) || (p.createdAt <= prev.createdAt && !matters)) {
+        if (p.uncertain && !known) this.say(doubtNotice(p), 'error');
+        return;
+      }
+    }
     // Ya cerró ese aviso: que el lector confirme que no cobró no lo vuelve a abrir.
     if (this.closed === p.id && p.needsReview === false && !p.byHand && (p.state === 'cancelado' || p.state === 'vencido')) return;
     this.charging.value = false;
@@ -327,7 +336,7 @@ export class Desk {
       this.wrap.value = {
         sessionId: c.brief.sessionId, reason, who: a?.name ?? null, code: a?.code ?? null, place: c.brief.kiosk.place, kiosk: c.brief.kiosk.name,
         ms: this.now() - c.since, payments: this.done.payments, reactivated: this.done.reactivated,
-        inFlight: p?.state === 'procesando' || p?.uncertain ? p : null,
+        inFlight: p?.state === 'procesando' || p?.uncertain ? p : this.done.doubts.at(-1) ?? null,
       };
       this.live.value = null;
       this.payment.value = null;

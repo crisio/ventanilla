@@ -10,7 +10,7 @@ import { Problem, Remove, Sure } from './preguntas.tsx';
 import { atelier, Atelier, Faces } from './rostro.tsx';
 import { Dot, Fibers, Kiosk, kioskState } from './scene.tsx';
 import { admin, type AgentRow, type Invite, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session, type VaultKey, words } from './session.ts';
-import { clock, goalWords, money, ofPlace, unbroken, ZONE } from './words.ts';
+import { clock, goalWords, money, NOT_CHARGED, ofPlace, unbroken, UNCONFIRMED, ZONE } from './words.ts';
 
 /** El servidor manda los 200 más viejos de cada lista y, aparte, cuántos hay. */
 type Counted = Pending & { total?: Record<PendingKind, number> };
@@ -144,11 +144,11 @@ function PendingList({ s }: { s: Session }) {
             {p.cobros.map((c) => (
               <li key={c.id} class="renglon">
                 <i class="renglon-marca"><Card /></i>
-                <div><b class="cifra">{money(c.amountCents)}</b><p>{c.state === 'aprobado' ? 'El banco cobró, pero la factura ya no estaba pendiente o la respuesta llegó tarde.' : 'El cliente puso la tarjeta y el banco nunca confirmó. Búsquelo en el reporte del banco: mientras tanto esa factura no se puede cobrar.'} Código {c.customerCode}{c.authCode ? `, autorización ${c.authCode}` : ''}.</p><p class="grupo-meta">{c.kiosk ? `${c.kiosk.place || c.kiosk.name}, ` : ''}{when(c.decidedAt ?? c.createdAt)}{c.simulated ? ' Simulado.' : ''}</p></div>
+                <div><b class="cifra">{money(c.amountCents)}</b><p>{c.state === 'aprobado' ? 'El banco cobró, pero la factura ya no estaba pendiente o la respuesta llegó tarde.' : UNCONFIRMED} Código {c.customerCode}{c.authCode ? `, autorización ${c.authCode}` : ''}.</p><p class="grupo-meta">{c.kiosk ? `${c.kiosk.place || c.kiosk.name}, ` : ''}{when(c.decidedAt ?? c.createdAt)}{c.simulated ? ' Simulado.' : ''}</p></div>
                 {c.state === 'aprobado' ? <button type="button" class="boton" onClick={() => void done('cobros', c.id)}>Ya lo revisé</button> : (
                   <div class="grupo-botones">
                     {s.role === 'supervisor' && <Remove label="Sí se cobró" ask="¿El reporte del banco dice que sí se cobró? La factura queda pagada y el servicio se reactiva." yes="Sí, marcarla pagada" calmo onYes={() => void done('cobros', c.id, true)} />}
-                    <Remove label="No se cobró" ask="¿Está seguro de que el banco no lo cobró? La factura se podrá cobrar otra vez." yes="No se cobró" onYes={() => void done('cobros', c.id)} />
+                    <Remove label="No se cobró" ask={NOT_CHARGED} yes="No se cobró" onYes={() => void done('cobros', c.id)} />
                   </div>
                 )}
               </li>

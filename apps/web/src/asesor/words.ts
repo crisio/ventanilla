@@ -126,6 +126,13 @@ export function paymentLine(p: Payment, customer: string | undefined, reactivate
 }
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Con otro cobro en pantalla, la duda del anterior se avisa aparte. */
+export const doubtNotice = (p: Payment): string => `El cobro de la cuenta ${p.customerCode}, de ${money(p.amountCents)}, quedó sin confirmar. No lo cobre otra vez: está en Pendientes.`;
+
+/** Un cobro sin confirmar, en Pendientes. Haya habido tarjeta o no, ese lector puede seguir encendido. */
+export const UNCONFIRMED = 'El lector no confirmó cómo terminó este cobro. Compruebe primero que esté apagado y después búsquelo en el reporte del banco: mientras tanto esa factura no se puede cobrar.';
+export const NOT_CHARGED = '¿Ya comprobó que el lector de ese tótem está apagado y que el banco no lo cobró? La factura se podrá cobrar otra vez.';
+
 /** "Sin cámara ni lector": lo que ese tótem no puede hacer ahora mismo. */
 export function troubleWords(t: readonly KioskTrouble[]): string {
   const names = t.map((x) => ({ camara: 'cámara', microfono: 'micrófono', lector: 'lector de tarjetas' })[x]);

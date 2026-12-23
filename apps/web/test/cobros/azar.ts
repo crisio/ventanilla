@@ -31,7 +31,7 @@ export const CFG: Cfg = {
   deaf: true,
 };
 const NOTHING = /no se le cobró nada/i;
-const DOUBT = /todavía no confirma ese cobro/i;
+const DOUBT = /todavía no confirma (ese cobro|el cobro anterior)/i;
 /** Devuelve las violaciones encontradas y la bitácora. */
 export async function run(seed: number, over: Partial<Cfg> = {}): Promise<{ bad: string[]; log: string[]; w: any }> {
   const c = { ...CFG, ...over };

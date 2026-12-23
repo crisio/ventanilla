@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_CUSTOMERS, LIMITS, READER_SILENT, type Payment } from '@ventanilla/core';
-import { accountLine, clock, dueWords, goalWords, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords } from './words.ts';
+import { accountLine, clock, dueWords, goalWords, NOT_CHARGED, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords, UNCONFIRMED } from './words.ts';
 
 /** martes 22 dic 2026, 12:30 en Tegucigalpa */
 const NOON = Date.UTC(2026, 11, 22, 18, 30);
@@ -64,6 +64,11 @@ describe('lo que se dice', () => {
       expect(paymentLine(pay({ simulated: false, state, needsReview: false, declineReason: READER_SILENT }), ramon.name, false)).toMatch(/^El lector no encendió\. No se le cobró nada/);
     }
     expect(paymentLine(pay({ simulated: false, state: 'rechazado', needsReview: false, declineReason: 'Fondos insuficientes' }), ramon.name, false)).toMatch(/^El banco no aprobó la tarjeta/);
+  });
+  it('en Pendientes no se afirma que hubo tarjeta, y antes de soltar la factura se comprueba el lector', () => {
+    expect(UNCONFIRMED).not.toMatch(/puso la tarjeta/);
+    expect(UNCONFIRMED).toMatch(/que esté apagado.*reporte del banco/);
+    expect(NOT_CHARGED).toMatch(/lector de ese tótem está apagado.*banco no lo cobró/);
   });
   it('nombres y motivos', () => {
     expect(shortName('Ramón Antonio Mejía Rivera')).toBe('Ramón Mejía');

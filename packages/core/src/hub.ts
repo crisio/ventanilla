@@ -160,6 +160,8 @@ const live = (p: Payment): boolean => p.state === 'esperando_tarjeta' || p.state
  */
 export const unconfirmed = (p: Payment): boolean =>
   !p.simulated && (p.state === 'cancelado' || p.state === 'vencido') && p.needsReview === undefined;
+/** ¿Cobra alguna de estas facturas? */
+export const sameBill = (p: Payment, invoiceIds: string[]): boolean => p.invoiceIds.some((i) => invoiceIds.includes(i));
 /** Hasta cuándo se le espera. */
 const confirmBy = (p: Payment): number => (p.decidedAt ?? 0) + LIMITS.recentMs;
 
@@ -397,6 +399,11 @@ export class Hub {
       case 'pago_avance': {
         const p = this.ownPayment(kioskId, m.paymentId);
         if (!p) return;
+        if (p.byHand && !p.carded) {
+          // Contestaron que no se cobró, pero ese lector seguía encendido: acaba de entrar una tarjeta.
+          delete p.byHand;
+          delete p.needsReview;
+        }
         p.carded = true;
         if (!live(p)) return this.doubt(p); // Metió la tarjeta cuando aquí ya se había apagado.
         if (p.state === 'esperando_tarjeta') {
@@ -604,6 +611,7 @@ export class Hub {
   private async assistant(s: Session, ev: AssistantEvent): Promise<void> {
     const now = this.d.now();
     const reader = this.livePayment(s.kioskId);
+    const doubt = Object.values(this.state.payments).findLast((x) => x.uncertain && x.sessionId === s.id && !this.paidAfter(x));
     const ctx: Ctx = {
       company: this.d.company,
       availability: this.availability(),
@@ -611,6 +619,7 @@ export class Hub {
       waiting: s.mode === 'espera',
       cardIn: reader?.state === 'procesando',
       ...(reader ? { charging: reader.amountCents } : {}),
+      ...(doubt ? { doubt: { id: doubt.id, code: doubt.customerCode, cents: doubt.amountCents } } : {}),
     };
     const had = s.assistant.account;
     const r = advance(s.assistant, ev, ctx);
@@ -694,7 +703,9 @@ export class Hub {
     this.toOperator(o.id, { t: 'llamada', callId, brief: this.brief(s), ice, account });
     this.toKiosk(s.kioskId, { t: 'llamada', callId, operator: { id: o.id, name: o.name, title: o.title }, ice });
     const p = this.livePayment(s.kioskId) ?? this.recentPayment(s, o.id);
-    if (p) this.toOperator(o.id, { t: 'cobro', payment: { ...p } });
+    // Primero lo que siga en duda, lo haya encendido quien sea: así lo último que queda a la vista es lo más reciente.
+    const doubts = Object.values(this.state.payments).filter((x) => x.uncertain && x.sessionId === s.id && x !== p);
+    for (const x of p ? [...doubts, p] : doubts) this.toOperator(o.id, { t: 'cobro', payment: { ...x } });
   }
 
   private async hangUp(s: Session, reason: 'colgo_asesor' | 'colgo_cliente'): Promise<void> {
@@ -746,7 +757,7 @@ export class Hub {
     const chosen = a.invoices.filter((i) => i.status === 'pendiente' && invoiceIds.includes(i.id));
     if (chosen.length === 0 || chosen.length !== invoiceIds.length) return 'factura_no_pendiente';
     // Si el banco pudo haber cobrado ya una de estas facturas, o está por hacerlo, ningún tótem la cobra otra vez.
-    if (Object.values(this.state.payments).some((x) => x.uncertain && x.invoiceIds.some((i) => invoiceIds.includes(i)))) return 'cobro_por_confirmar';
+    if (Object.values(this.state.payments).some((x) => x.uncertain && sameBill(x, invoiceIds))) return 'cobro_por_confirmar';
     if (this.elsewhere(s.kioskId, invoiceIds).length) return 'cobro_en_otro_totem';
     const now = this.d.now();
     const p: Payment = {
@@ -765,7 +776,7 @@ export class Hub {
 
   /** Cobros de estas facturas en otro tótem que todavía no terminan. No están en Pendientes: solo hay que esperar. */
   private elsewhere(kioskId: string, invoiceIds: string[]): Payment[] {
-    return Object.values(this.state.payments).filter((x) => x.kioskId !== kioskId && (live(x) || unconfirmed(x)) && x.invoiceIds.some((i) => invoiceIds.includes(i)));
+    return Object.values(this.state.payments).filter((x) => x.kioskId !== kioskId && (live(x) || unconfirmed(x)) && sameBill(x, invoiceIds));
   }
   /** En cuántos minutos ya no hay que esperarlos: se sabe cómo terminaron, o quedaron en Pendientes. */
   private minutesLeft(kioskId: string, invoiceIds: string[]): number {
@@ -886,6 +897,7 @@ export class Hub {
   private confirmOff(p: Payment): void {
     if (p.needsReview !== undefined) return;
     p.needsReview = false;
+    p.decidedAt = this.d.now(); // La noticia es de ahora: si a la consola le toca un corte, se repite.
     if (!live(p) && !this.doubtBehind(p)) this.tellOperator(p);
   }
 
@@ -897,9 +909,9 @@ export class Hub {
       p.needsReview = false;
       if (p.uncertain) {
         let account: CustomerAccount | null = null;
+        p.decidedAt = this.d.now();
         if (charged) {
           p.state = 'aprobado';
-          p.decidedAt = this.d.now();
           p.receiptKey = this.d.id();
           ({ account } = await this.d.data.settlePayment(p));
           if (account) p.serviceActive = account.status === 'activo';
@@ -913,13 +925,20 @@ export class Hub {
     });
   }
 
-  /** Con otro cobro ya encendido en ese tótem, la pantalla y Lucía son de ese. Si termina sin cobrar, la duda sale entonces. */
+  /**
+   * Con otro cobro ya encendido en ese tótem, la pantalla y Lucía son de ese; y si después ya pagó, de su
+   * recibo. El asesor sí se entera. Cuando el otro termina sin cobrar, Lucía recuerda la duda.
+   */
   private async announceLate(p: Payment): Promise<void> {
-    if (this.livePayment(p.kioskId)) return this.tellOperator(p);
+    if (this.livePayment(p.kioskId) || (p.state !== 'aprobado' && this.paidAfter(p))) return this.tellOperator(p);
     await this.announceEnd(p);
   }
+  private paidAfter(p: Payment): boolean {
+    // Están en el orden en que se pidieron.
+    return Object.values(this.state.payments).findLast((x) => x === p || (x.sessionId === p.sessionId && x.state === 'aprobado')) !== p;
+  }
 
-  /** Si no cobró y en la misma atención hay otro en duda, lo último que se ve y se oye es la duda. */
+  /** Si no cobró pero hay otro en duda por la misma factura, lo último que se ve y se oye es la duda. */
   private async announceEnd(p: Payment): Promise<void> {
     const doubt = this.doubtBehind(p);
     this.announcePayment(p);
@@ -927,10 +946,10 @@ export class Hub {
     await this.tellAssistant(doubt ?? p);
   }
 
-  /** Otro cobro de esa atención que nadie sabe si se hizo. Con un aprobado manda el recibo. */
+  /** Otro cobro de esa atención y de la misma factura que nadie sabe si se hizo. Con un aprobado manda el recibo. */
   private doubtBehind(p: Payment): Payment | undefined {
     if (p.uncertain || p.state === 'aprobado') return undefined;
-    return Object.values(this.state.payments).findLast((x) => x.uncertain && x.sessionId === p.sessionId);
+    return Object.values(this.state.payments).findLast((x) => x.uncertain && x.sessionId === p.sessionId && sameBill(x, p.invoiceIds));
   }
 
   /** El avatar solo comenta el cobro si es él quien atiende. */
@@ -979,10 +998,10 @@ export class Hub {
   private livePayment(kioskId: string): Payment | undefined {
     return Object.values(this.state.payments).find((p) => p.kioskId === kioskId && live(p));
   }
-  /** El último cobro de esta atención, si se decidió hace poco. Si no cobró y hay otro en duda, ese. */
+  /** El último cobro de esta atención del que se supo algo hace poco. Si no cobró y su factura está en duda, la duda. */
   private recentPayment(s: Session, by?: string): Payment | undefined {
     const since = this.d.now() - LIMITS.recentMs;
-    const p = Object.values(this.state.payments).filter((p) => p.sessionId === s.id && (p.decidedAt ?? 0) >= since && (!by || p.requestedBy === by)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const p = Object.values(this.state.payments).filter((p) => p.sessionId === s.id && (p.decidedAt ?? 0) >= since && (!by || p.requestedBy === by) && !this.paidAfter(p)).sort((a, b) => b.createdAt - a.createdAt)[0];
     return (p && this.doubtBehind(p)) ?? p;
   }
   private ownPayment(kioskId: string, id: string): Payment | undefined {

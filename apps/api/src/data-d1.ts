@@ -95,7 +95,9 @@ export class D1DataPort implements DataPort {
          WHERE id = ?1 AND ?2 <> 'aprobado'
            AND (state IN ('esperando_tarjeta', 'procesando') OR (state IN ('vencido', 'cancelado') AND ?2 = 'rechazado'))`,
       ).bind(p.id, p.state, p.expiresAt, p.decidedAt ?? null, p.last4 ?? null, p.brand ?? null, p.declineReason ?? null),
-      this.db.prepare('UPDATE payments SET needs_review = 1 WHERE id = ?1 AND ?2 = 1 AND reviewed_at IS NULL').bind(p.id, p.needsReview ? 1 : 0),
+      // Lo ya revisado solo vuelve a la lista si se dudó después: su lector seguía encendido y entró una tarjeta.
+      this.db.prepare('UPDATE payments SET needs_review = 1, reviewed_at = NULL, reviewed_by = NULL WHERE id = ?1 AND ?2 = 1 AND (reviewed_at IS NULL OR reviewed_at < ?3)')
+        .bind(p.id, p.needsReview ? 1 : 0, p.decidedAt ?? 0),
     ]);
   }
 
