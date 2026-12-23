@@ -1,5 +1,5 @@
 Lucía no existe. Es un rostro inventado: un retrato hecho con Soul 2.0 a partir de una descripción
-escrita, y doce ediciones de ese mismo retrato hechas con Muse Image 2.0, las dos en Higgsfield.
+escrita, limpiado y editado doce veces con Muse Image 2.0. Los dos modelos son de Higgsfield.
 No se usó la foto ni el nombre de ninguna persona.
 
-La receta está en packages/core/src/fotos.ts.
+La receta está en packages/core/src/humano.ts. Cómo se arma, en tools/humano/README.md.

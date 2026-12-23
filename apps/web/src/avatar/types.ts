@@ -1,7 +1,6 @@
 /**
- * Contrato del avatar. La pantalla del tótem solo conoce esta interfaz, así que
- * el avatar 3D local se puede cambiar por uno fotorrealista por streaming
- * (HeyGen, Tavus, Simli…) escribiendo otro `AvatarStage`.
+ * Contrato del avatar. La pantalla del tótem solo conoce esta interfaz: la cumplen
+ * la Lucía en 3D de esta carpeta y el rostro de fotos de `humano/`.
  */
 
 export type AvatarMood =

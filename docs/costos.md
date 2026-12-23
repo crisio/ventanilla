@@ -1,8 +1,8 @@
-# Costos en Cloudflare
+# Costos
 
 Cómo estimar la cuenta mensual. Precios en dólares, tomados el **22 de diciembre de 2026** de la documentación de Cloudflare; confírmelos en las páginas de abajo antes de presupuestar. No incluye el equipo, el internet de la oficina, la comisión del banco ni a los asesores.
 
-**En corto:** unos **$12 al mes por un tótem** con 40 visitas diarias. Casi todo es la voz de Lucía. Un [rostro realista](#un-rostro-realista) cuesta unos $6 una sola vez, y nada por visita.
+**En corto:** unos **$12 al mes por un tótem** con 40 visitas diarias. Casi todo es la voz de Lucía. Un [rostro realista](#un-rostro-realista) cuesta unos $0.29 una sola vez, y nada por visita.
 
 ## Precios
 
@@ -53,20 +53,20 @@ Peticiones, base de datos y conexiones quedan, con estos volúmenes, muy por deb
 
 ## Un rostro realista
 
-Es opcional: la Lucía en 3D no cuesta nada. El realista se filma **una vez** con Higgsfield y queda guardado; los tótems lo bajan y lo reproducen. **Nada de esto se paga por visita**, y la voz cuesta lo mismo que en la tabla de arriba.
+El que trae la demostración ya está hecho: usarlo no cuesta nada, y la Lucía en 3D tampoco. Crear otro se paga **una vez** a Higgsfield y queda guardado; los tótems lo bajan y lo dibujan ellos. **Nada de esto se paga por visita**, y la voz cuesta lo mismo que en la tabla de arriba.
 
-| | Cuenta | Costo |
-|---|---|---:|
-| 4 retratos para escoger | 4 × $0.0057 | $0.03 |
-| Las 4 tomas indispensables | 25 s × $0.0714 | $1.79 |
-| Las otras 13 | 60 s × $0.0714 | $4.28 |
-| **Completo** | 85 s de video | **$6.10** |
+| | Con la llave de la API | A mano, con suscripción |
+|---|---:|---:|
+| 4 retratos para escoger | 4 × $0.0057 = $0.03 | 4 × 0.12 = 0.48 créditos |
+| La foto base | 1 × $0.02 = $0.02 | 1 × 0.25 = 0.25 créditos |
+| Las 12 fotos | 12 × $0.02 = $0.24 | 12 × 0.25 = 3.00 créditos |
+| **Completo** | **$0.29** | **3.73 créditos** |
 
-Con las cuatro indispensables ya atiende; las demás le dan gestos y evitan que se note la repetición. Cuente con repetir algunas: si la mitad se filma dos veces, son unos $9. Las que Higgsfield rechaza o no logra hacer no se cobran; una que salió pero no sirve, sí.
+Cada pedido se redondea hacia arriba, al centavo. Con la base y las siete indispensables ya atiende, por $0.19; las otras cinco le dan expresiones. Repetir una foto son $0.02 más. Las que Higgsfield rechaza o no logra hacer no se cobran; una que salió pero no sirve, sí.
 
-- Los precios son los que usa la consola para el estimado (`FILMING`, en `packages/core/src/humano.ts`), anotados en diciembre de 2026. Manda lo que cobre Higgsfield, y **la API se paga aparte de la suscripción**.
-- El servidor deja de pedir a los $30 por rostro y a los $40 por día (`FACE`, en `apps/api/src/config.ts`). Son estimados nuestros: no recargue allá más créditos de los que piensa usar.
-- Los archivos viven en D1. Uno publicado puede pesar hasta 60 MB y en la base ocupa un tercio más. Las tomas de ensayo pesan cerca de medio megabyte cada una, así que un rostro completo rondaría los 10 MB; las de Higgsfield pueden pesar más. No se calculó cuánto suma eso a la cuenta de Cloudflare; el tope son 140 MB por rostro y 8 rostros. **Cuide el espacio con el plan gratuito, que da menos: si la base se llena, tampoco se guardan los cobros.** Borre los que no use.
+- Los precios son los que usa la consola para el estimado (`MODELS` y `BY_HAND`, en `packages/core/src/humano.ts`), anotados en diciembre de 2026. El de las fotos va redondeado hacia arriba. Manda lo que cobre Higgsfield, y **la API se paga aparte de la suscripción**.
+- El servidor deja de pedir a los $5 por rostro y a los $10 por día entre todos (`FACE`, en `apps/api/src/config.ts`). Son estimados nuestros: no recargue allá más saldo del que piensa usar.
+- Los archivos viven en D1, donde ocupan un tercio más. El paquete que bajan los tótems pesa unos 0.6 MB. Lo que más ocupa son los retratos para escoger, de unos 3 MB cada uno: un rostro con cuatro son unos 16 MB en la base. **Cuide el espacio con el plan gratuito: si la base se llena, tampoco se guardan los cobros.** Borre los rostros que no use.
 
 ## Cómo gastar menos
 

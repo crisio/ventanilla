@@ -1,16 +1,17 @@
 import { useSignal, type Signal } from '@preact/signals';
 import { useEffect, useId } from 'preact/hooks';
 import type { RefObject, TargetedSubmitEvent } from 'preact';
-import { filmingCents, readPersona, type HumanProject, type Persona, type ShotId } from '@ventanilla/core';
-import { Alert, Check } from '../ui/icons.tsx';
+import { BY_HAND, FRAME, MODELS, PORTRAIT_CENTS, portraitPrompt, readPersona, type HumanProject, type Persona } from '@ventanilla/core';
+import { Check } from '../ui/icons.tsx';
 import { Field } from './access.tsx';
 import { Spinner } from './bits.tsx';
 import { type Ctx, Problem, Sure } from './preguntas.tsx';
 import { Drawing } from './rostro-dibujo.tsx';
-import { readPortrait, type Taller } from './rostro-taller.ts';
-import { Copy, Pick, Spend, TakeWindow } from './rostro-toma.tsx';
-import { Photo, useBlob } from './rostro-totem.tsx';
-import { ESSENTIAL, EXTRA, filmingCost, fullRecipe, locked, missing, portraitCents, portraitRecipe, progressWords, SUGGESTIONS, usd, wrongWords } from './rostro-words.ts';
+import { Copy, NoKey, Pick, Spend, useDrop } from './rostro-fotos.tsx';
+import { readPortrait } from './rostro-imagen.ts';
+import type { Taller } from './rostro-taller.ts';
+import { Photo } from './rostro-totem.tsx';
+import { credits, stateOf, SUGGESTIONS, usd, wrongWords } from './rostro-words.ts';
 
 type TitleRef = RefObject<HTMLHeadingElement | null>;
 
@@ -86,12 +87,12 @@ function Long({ label, value, onInput, hint, max }: { label: string; value: stri
   return <div class="campo"><label for={id}>{label}</label><textarea id={id} rows={3} required maxLength={max} value={value} aria-describedby={`${id}-h`} onInput={(e) => onInput(e.currentTarget.value)} /><p class="campo-nota" id={`${id}-h`}>{hint}</p></div>;
 }
 
-/** Ya creado, la descripción no cambia: el retrato y las tomas salieron de ella. */
+/** Ya creado, la descripción no cambia: el retrato y las fotos salieron de ella. */
 export function Described({ titleRef, p, onAgain, onNext }: { titleRef: TitleRef; p: HumanProject; onAgain(): void; onNext(): void }) {
   const f = p.persona;
   return (
     <>
-      <div class="paso-titulo"><h2 ref={titleRef} tabIndex={-1}>Así lo describió</h2><p>De aquí salieron el retrato y las tomas, así que ya no cambia. Puede copiarla a un rostro nuevo y ajustarla.</p></div>
+      <div class="paso-titulo"><h2 ref={titleRef} tabIndex={-1}>Así lo describió</h2><p>De aquí salen el retrato y las fotos, así que ya no cambia. Puede copiarla a un rostro nuevo y ajustarla.</p></div>
       <dl class="descrito">
         <dt>Es</dt><dd>{f.gender === 'mujer' ? 'Mujer' : 'Hombre'} de {f.age} años</dd>
         <dt>Cómo se ve</dt><dd>{f.look}</dd>
@@ -125,7 +126,8 @@ export function Portrait({ titleRef, t, p, look, own, ctx }: { titleRef: TitleRe
     if (count > last.value) look.value = last.value + 1;
     last.value = count;
   }, [count]);
-  const bring = async (f: File) => {
+  const bring = async ([f]: File[]) => {
+    if (!f || fixed || doing) return;
     error.value = null;
     try {
       const blob = await readPortrait(f);
@@ -135,23 +137,25 @@ export function Portrait({ titleRef, t, p, look, own, ctx }: { titleRef: TitleRe
       error.value = e instanceof Error ? e.message : 'No se pudo abrir esa imagen.';
     }
   };
+  useDrop((files) => void bring(files));
   const order = Array.from({ length: count }, (_, i) => count - i);
+  const n = MODELS.portrait.batch;
   return (
     <>
       <div class="paso-titulo">
         <h2 ref={titleRef} tabIndex={-1}>{count ? 'Escoja su retrato' : 'Ahora, su retrato'}</h2>
-        <p>{fixed ? 'Ya hay tomas hechas con este retrato, así que no se cambia. Para usar otro, cree un rostro nuevo.' : 'Todas las tomas empiezan y terminan en él. Escoja uno que mire de frente, con los labios juntos y el cabello lejos de la boca.'}</p>
+        <p>{fixed ? 'Ya hay fotos hechas con este retrato, así que no se cambia. Para usar otro, cree un rostro nuevo.' : 'Todas las fotos salen de él. Escoja uno que mire de frente, con los hombros a la vista y el cabello lejos de la boca.'}</p>
       </div>
-      {doing && <p class="paso-nota" role="status"><Spinner /> <span>{problem ?? 'Higgsfield está haciendo los cuatro retratos. Puede cerrar esto y volver: no se pierden.'}</span></p>}
+      {doing && <p class="paso-nota" role="status"><Spinner /> <span>{problem ?? `Higgsfield está haciendo los ${n} retratos. Puede cerrar esto y volver: no se pierden.`}</span></p>}
       {state === 'fallo' && <Problem text={problem ?? 'No se pudieron hacer los retratos.'} />}
-      <Problem text={error.value ?? (chosen !== null ? t.portraitProblem.value : null)} />
+      <Problem text={error.value} />
       {own.value ? (
         <Sure calmo ask="¿Es una persona inventada, hecha con esta receta?" yes={ctx.busy ? 'Subiéndolo' : 'Sí, usar este retrato'} no="No, quitarlo" onNo={drop}
           onYes={() => void ctx.act(async () => {
             await t.change((api, id) => api.ownPortrait(id, own.value!.blob));
             drop();
             look.value = null;
-            ctx.go('filmar');
+            ctx.go('fotos');
           })}>
           <p class="seguro-nota">No use la foto de una persona real, aunque le haya dado permiso: en los tótems diría cosas que ella nunca dijo.</p>
         </Sure>
@@ -167,85 +171,25 @@ export function Portrait({ titleRef, t, p, look, own, ctx }: { titleRef: TitleRe
               ))}
             </div>
           )}
-          {seen !== null && seen === chosen && !fixed && !t.portraitProblem.value && <button type="button" class="boton boton-principal boton-grande" onClick={() => ctx.go('filmar')}>Seguir a filmar</button>}
-          {seen !== null && seen !== chosen && !fixed && <button type="button" class="boton boton-principal boton-grande" aria-disabled={ctx.busy} onClick={() => void ctx.act(async () => { await t.change((api, id) => api.choose(id, seen)); look.value = null; ctx.go('filmar'); })}>{ctx.busy ? <><Spinner /> Guardando</> : 'Quedarme con este'}</button>}
+          {seen !== null && seen === chosen && !fixed && <button type="button" class="boton boton-principal boton-grande" onClick={() => ctx.go('fotos')}>Seguir a las fotos</button>}
+          {seen !== null && seen !== chosen && !fixed && (
+            <div class="paso-fin">
+              <button type="button" class="boton boton-principal boton-grande" aria-disabled={ctx.busy} onClick={() => void ctx.act(async () => { await t.change((api, id) => api.choose(id, seen)); look.value = null; ctx.go('fotos'); })}>{ctx.busy ? <><Spinner /> Guardando</> : 'Quedarme con este'}</button>
+              {stateOf(p, 'base') !== 'nada' && <p>La base hecha con el otro retrato se descarta.</p>}
+            </div>
+          )}
           {!fixed && !doing && (
             <section class="caminos">
               {ctx.hasKey ? (
-                <div><h3>{count ? 'Ninguno convence' : 'Hacerlo aquí'}</h3><p>{count ? 'Pida otros cuatro con la misma descripción. Los de ahora se quedan.' : 'Higgsfield hace cuatro a partir de su descripción y usted escoge.'}</p>
-                  <Spend label={count ? 'Hacer otros 4' : 'Hacer 4 retratos'} principal={!count} cents={portraitCents} what={`Cuatro retratos: unos ${usd(portraitCents)}.`} ctx={ctx} onYes={() => t.change((api, id) => api.orderPortraits(id, portraitCents))} /></div>
+                <div><h3>{count ? 'Ninguno convence' : 'Hacerlo aquí'}</h3><p>{count ? `Pida otros ${n} con la misma descripción. Los de ahora se quedan.` : `Higgsfield hace ${n} a partir de su descripción y usted escoge.`}</p>
+                  <Spend label={count ? `Hacer otros ${n}` : `Hacer ${n} retratos`} class={count ? '' : 'boton-principal'} cents={PORTRAIT_CENTS} what={`${n} retratos: unos ${usd(PORTRAIT_CENTS)}.`} ctx={ctx} onYes={() => t.change((api, id) => api.orderPortraits(id, PORTRAIT_CENTS))} /></div>
               ) : ctx.hasKey === false && <NoKey ctx={ctx} text="Para hacer los retratos desde aquí falta la llave de Higgsfield." />}
-              <div><h3>Traer uno hecho por fuera</h3><p>Copie la receta, hágalo con su propia cuenta de Higgsfield y súbalo. Tiene que ser vertical, de 9:16.</p>
-                <div class="grupo-botones"><Copy label="Copiar la receta" text={() => portraitRecipe(p.persona)} /><Pick label="Subir el retrato" accept="image/png,image/jpeg,image/webp" onFile={(f) => void bring(f)} /></div></div>
+              <div><h3>Hacerlo a mano</h3><p>Copie la receta y péguela en higgsfield.ai con <b>{BY_HAND.portrait.name}</b>, vertical {FRAME.aspect}. Son unos {credits(BY_HAND.portrait.credits)} por retrato. Suba el que más le guste, o arrástrelo aquí.</p>
+                <div class="grupo-botones"><Copy label="Copiar la receta" text={() => portraitPrompt(p.persona)} /><Pick label="Subir el retrato" onFiles={(f) => void bring(f)} /></div></div>
             </section>
           )}
         </>
       )}
-    </>
-  );
-}
-
-const NoKey = ({ ctx, text }: { ctx: Ctx; text: string }) => (
-  <div class="sin-llave"><p>{text}</p><button type="button" class="boton" onClick={ctx.onKeys}>Ir a Llaves</button></div>
-);
-
-/* ───────── 3. filmar ───────── */
-
-export function Film({ titleRef, t, p, take, ctx }: { titleRef: TitleRef; t: Taller; p: HumanProject; take: Signal<ShotId | null>; ctx: Ctx }) {
-  const { chosen } = p.portraits;
-  const photo = useBlob(chosen === null ? null : () => t.portrait(chosen), chosen);
-  const bad = t.portraitProblem.value;
-  const inHand = (id: ShotId): boolean => t.local.value.has(id) || t.work.value?.shot === id;
-  // La que acaba de quedar lista se muestra sola, salvo que la persona ya esté viendo otra.
-  const before = useSignal<ReadonlySet<string>>(new Set(Object.keys(t.kept.value)));
-  const touched = useSignal(false);
-  useEffect(() => {
-    const now = Object.keys(t.kept.value) as ShotId[];
-    const fresh = now.find((id) => !before.value.has(id));
-    before.value = new Set(now);
-    if (!touched.value && (fresh || !take.value)) take.value = fresh ?? now[0] ?? 'reposo';
-  }, [t.kept.value]);
-
-  const group = (ids: readonly ShotId[], cls: string) => (
-    <div class={`tomas ${cls}`}>
-      {ids.map((id) => <TakeWindow key={id} t={t} id={id} photo={photo || null} on={take.value === id} onPick={() => { touched.value = true; take.value = id; }} />)}
-    </div>
-  );
-  const film = (ids: readonly ShotId[], all: string, principal: boolean) => {
-    const left = missing(p, ids).filter((id) => !inHand(id));
-    if (!left.length || !t.portraitOk.value) return null;
-    const label = left.length === ids.length ? all : left.length === 1 ? 'Filmar la que falta' : `Filmar las ${left.length} que faltan`;
-    return <Spend label={label} principal={principal} cents={filmingCents(left)} what={filmingCost(left)} ctx={ctx} onYes={() => t.change((api, id) => api.film(id, left, filmingCents(left)))} />;
-  };
-  const working = !!t.work.value || (!t.stuck.value && (Object.keys(p.shots) as ShotId[]).some((id) => p.shots[id]!.state === 'filmada' && !t.skipped.value.has(id)));
-  return (
-    <>
-      <div class="paso-titulo">
-        <h2 ref={titleRef} tabIndex={-1}>Se filma una sola vez</h2>
-        <p>Cada ventana es una toma corta y sin sonido. Se abre cuando está lista.</p>
-        <p role="status">{progressWords(p)}</p>
-      </div>
-      {t.checking.value && <p class="paso-nota" role="status"><Spinner /> <span>Revisando que el retrato sirva</span></p>}
-      {bad && <div class="problema"><Alert /><span>{bad}</span>{!locked(p) && <button type="button" class="boton" onClick={() => ctx.go('retrato')}>Escoger otro retrato</button>}</div>}
-      {working && <p class="paso-nota" role="status"><Spinner /> <span>Revisando las tomas en este equipo. Deje esta página abierta; si se va, sigue cuando vuelva.</span></p>}
-      {ctx.hasKey === false && <NoKey ctx={ctx} text="Sin la llave de Higgsfield no se filma desde aquí. Puede copiar la receta, filmar con su propia cuenta y subir cada video en su ventana." />}
-      <section class="tramo">
-        <h3>Con estas cuatro ya puede atender</h3>
-        {group(ESSENTIAL, 'tomas-4')}
-        <div class="tramo-fin">
-          {t.essentials.value && <button type="button" class="boton boton-principal" onClick={() => ctx.go('conversar')}>Conversar con {p.name}</button>}
-          {ctx.hasKey && film(ESSENTIAL, 'Filmar estas cuatro', true)}
-        </div>
-      </section>
-      <section class="tramo">
-        <h3>Para que se vea más vivo</h3>
-        <p class="cajon-nota">Lo que falte usa la toma más parecida.</p>
-        {group(EXTRA, 'tomas-13')}
-        <div class="tramo-fin">
-          {ctx.hasKey && film(EXTRA, `Filmar estas ${EXTRA.length}`, t.essentials.value)}
-          <Copy label="Copiar todas las recetas" text={() => fullRecipe(p.persona)} />
-        </div>
-      </section>
     </>
   );
 }

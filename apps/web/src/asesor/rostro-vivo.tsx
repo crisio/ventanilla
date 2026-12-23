@@ -116,7 +116,7 @@ export function Talk({ titleRef, t, p, pack, stage, voice, assistant, ctx, api }
     <>
       <div class="paso-titulo">
         <h2 ref={titleRef} tabIndex={-1}>Converse con {p.name}</h2>
-        <p>Así se va a ver frente a los clientes, con las tomas que hay hasta ahora. {silent.value ? 'Este navegador no tiene una voz en español: verá los labios, pero sin sonido.' : 'La voz de los tótems suena mejor que la de este navegador.'}</p>
+        <p>Así se va a ver frente a los clientes, con las fotos que hay hasta ahora. {silent.value ? 'Este navegador no tiene una voz en español: verá los labios, pero sin sonido.' : 'La voz de los tótems suena mejor que la de este navegador.'}</p>
       </div>
       <section class="frases" aria-label="Frases para probar">
         {lines.map((l) => <button key={l.text} type="button" disabled={!ready} aria-pressed={voice.said.value === l.text && voice.talking.value} onClick={() => speak(l)}>{l.text}</button>)}

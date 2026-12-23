@@ -2,19 +2,19 @@ import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { AvatarStage } from '../avatar/types.ts';
-import { DEFAULT_PERSONA, type HumanPack, type HumanSummary, type Persona, type ShotId } from '@ventanilla/core';
+import { DEFAULT_PERSONA, type HumanPack, type HumanSummary, type Persona, type StillId } from '@ventanilla/core';
 import { ApiError } from '../lib/config.ts';
 import { Alero } from '../portada/dibujo/fachada.tsx';
 import { Check, Refresh, X } from '../ui/icons.tsx';
 import { Spinner } from './bits.tsx';
 import { type Ctx, Problem, Remove, Use } from './preguntas.tsx';
 import { Drawing } from './rostro-dibujo.tsx';
-import { Describe, Described, Film, Portrait, type Own } from './rostro-pasos.tsx';
+import { Photos, StillDetail } from './rostro-fotos.tsx';
+import { Describe, Described, Portrait, type Own } from './rostro-pasos.tsx';
 import { Taller } from './rostro-taller.ts';
-import { TakeDetail } from './rostro-toma.tsx';
-import { LiveView, Monitor, Photo, Shutters, TakeView, useBlob } from './rostro-totem.tsx';
+import { LiveView, Monitor, Photo, Shutters, StillView, useBlob } from './rostro-totem.tsx';
 import { Talk, Voice } from './rostro-vivo.tsx';
-import { canGo, nextStep, type Step } from './rostro-words.ts';
+import { canGo, FACE_CENTS, nextStep, type Step, usd } from './rostro-words.ts';
 import { admin, humans, type Session, words } from './session.ts';
 import { ofPlace } from './words.ts';
 import './rostro.css';
@@ -31,7 +31,7 @@ const LUCIA = `${import.meta.env.BASE_URL}avatar/lucia-poster.webp`;
 /* ───────── la lista ───────── */
 
 function Window({ s, h }: { s: Session; h: HumanSummary | null }) {
-  // El retrato queda guardado desde que se escoge, aunque falten las tomas. Antes de eso, la ventana está cerrada.
+  // Su cara queda guardada desde que hay base, aunque falten las otras fotos. Antes de eso, la ventana está cerrada.
   const url = useBlob(h && (() => humans(s.token).file(h.id, 'retrato.webp').then((r) => r.blob())), h ? `${h.id}${h.ready}` : 'lucia');
   return (
     <div class="ventana-rostro" aria-hidden="true">
@@ -78,7 +78,7 @@ export function Faces({ s }: { s: Session }) {
         <div class="hoy-texto">
           <p>Hoy atiende en los tótems</p>
           <h2>{now ? now.name : 'Lucía 3D'}</h2>
-          <p>{now ? 'Una persona inventada y filmada una sola vez.' : 'El personaje animado de siempre.'}</p>
+          <p>{now ? 'Una persona inventada, hecha solo con fotos.' : 'El personaje animado de siempre.'}</p>
         </div>
       </section>
       <div role="status">{changed.value && <p class="boveda-bien"><Check /> Listo. Cada tótem cambia cuando esté libre, en unos 10 minutos. No interrumpe a nadie.</p>}</div>
@@ -93,7 +93,7 @@ export function Faces({ s }: { s: Session }) {
               <div class="grupo-botones">
                 <button type="button" class="boton" onClick={() => { atelier.value = h.id; }}>{h.ready ? 'Abrir' : 'Seguir'}</button>
                 {h.ready && !h.active && <Use label="Usar en los tótems" name={h.name} onYes={() => use(h)} />}
-                {!h.active && <Remove label="Borrar" ask={`¿Borrar a ${h.name}? Se pierden su retrato y sus tomas, y volver a filmarlas cuesta otra vez.`} yes="Sí, borrarlo" onYes={() => void attempt(h.id, async () => { await api.remove(h.id); return api.list(); })} />}
+                {!h.active && <Remove label="Borrar" ask={`¿Borrar a ${h.name}? Se pierden su retrato y sus fotos, y hacerlas otra vez cuesta de nuevo.`} yes="Sí, borrarlo" onYes={() => void attempt(h.id, async () => { await api.remove(h.id); return api.list(); })} />}
               </div>
             </li>
           ))}
@@ -106,7 +106,7 @@ export function Faces({ s }: { s: Session }) {
       </section>
       <section class="invita">
         <h2>Un rostro que se vea humano</h2>
-        <p>Describa a una persona inventada, escoja su retrato y fílmela una sola vez. Después dice cualquier cosa, con los labios al paso de la voz.</p>
+        <p>Describa a una persona inventada, escoja su retrato y pida sus fotos. Después dice cualquier cosa, con los labios al paso de la voz. Cuesta unos {usd(FACE_CENTS)}, una sola vez.</p>
         <button type="button" class="boton boton-principal" onClick={() => { atelier.value = NEW; }}>Crear un rostro</button>
       </section>
     </>
@@ -115,7 +115,7 @@ export function Faces({ s }: { s: Session }) {
 
 /* ───────── el taller: toda la pantalla para un rostro ───────── */
 
-const STEPS: [Step, string][] = [['describir', 'Describir'], ['retrato', 'Retrato'], ['filmar', 'Filmar'], ['conversar', 'Conversar']];
+const STEPS: [Step, string][] = [['describir', 'Describir'], ['retrato', 'Retrato'], ['fotos', 'Fotos'], ['conversar', 'Conversar']];
 
 export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; onKeys(): void }) {
   const id = atelier.value;
@@ -128,7 +128,7 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
   /** Lo que se está viendo en el tótem. */
   const look = useSignal<number | null>(null);
   const own = useSignal<Own | null>(null);
-  const take = useSignal<ShotId | null>(null);
+  const still = useSignal<StillId | null>(null);
   const stage = useSignal<AvatarStage | null>(null);
   const pack = useSignal<HumanPack | null>(null);
   const voice = useRef<Voice | null>(null);
@@ -177,7 +177,8 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
       await fn();
     } catch (e) {
       error.value = words(e);
-      if (e instanceof ApiError && (e.status === 404 || e.status === 409)) await shop.value?.refresh();
+      // Pudo cambiar en otra consola, o quedar hecho aunque la respuesta no llegara.
+      await shop.value?.refresh();
     } finally {
       busy.value = false;
     }
@@ -191,9 +192,9 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
   const waiting = s.desk.wantAvailable.value ? s.desk.queue.value[0] : undefined;
 
   const face = (n: number) => <Photo key={n} get={() => t!.portrait(n)} id={n} alt={`Retrato de ${p!.name}`} />;
-  const shot = at === 'filmar' && take.value && t?.kept.value[take.value] ? take.value : null;
+  const seen: StillId | null = at !== 'fotos' || !t?.kept.value.base ? null : still.value && t.kept.value[still.value] ? still.value : 'base';
   const screen: ComponentChildren = at === 'conversar' && t ? <LiveView t={t} pack={pack} stage={stage} />
-    : shot && t ? <TakeView key={shot} t={t} id={shot} />
+    : seen ? <StillView t={t!} id={seen} />
     : at === 'retrato' && own.value ? <img class="pantalla-todo" src={own.value.url} alt="El retrato que trajo" />
     : at === 'retrato' && look.value !== null && t ? face(look.value)
     : chosen !== null && t ? face(chosen)
@@ -214,7 +215,7 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
         <nav aria-label="Pasos">
           <ol class="etapas">
             {STEPS.map(([to, label], i) => {
-              const done = p && (to === 'describir' || (to === 'retrato' && chosen !== null) || (to === 'filmar' && canGo(p, 'conversar')));
+              const done = p && (to === 'describir' || (to === 'retrato' && chosen !== null) || (to === 'fotos' && canGo(p, 'conversar')));
               return <li key={to}><button type="button" aria-current={at === to ? 'step' : undefined} disabled={!canGo(p, to)} onClick={() => go(to)}><i aria-hidden="true">{done ? <Check size={18} /> : i + 1}</i>{label}</button></li>;
             })}
           </ol>
@@ -226,7 +227,7 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
         <div class="taller-pie">
           {at === 'describir' && <p>{p ? 'Así lo describió.' : 'Un dibujo para darse una idea. El retrato se ve como una foto.'}</p>}
           {at === 'retrato' && <p>{own.value ? 'Este es el que trajo.' : look.value !== null && look.value !== chosen ? `Opción ${p!.portraits.count - look.value + 1}` : chosen !== null ? `Este es ${p!.name}.` : 'Aquí aparecerá su retrato.'}</p>}
-          {at === 'filmar' && t && <TakeDetail key={take.value} t={t} id={take.value} ctx={ctx} />}
+          {at === 'fotos' && t && <StillDetail key={still.value} t={t} id={still.value ?? 'base'} ctx={ctx} />}
           {at === 'conversar' && <voice.current.Caption />}
         </div>
       </section>
@@ -242,7 +243,7 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
             })} />
             : at === 'describir' ? <Described titleRef={title} p={p} onAgain={() => { draft.value = p.persona; atelier.value = NEW; step.value = 'describir'; }} onNext={() => go(nextStep(p))} />
             : at === 'retrato' ? <Portrait titleRef={title} t={t} p={p} look={look} own={own} ctx={ctx} />
-            : at === 'filmar' ? <Film titleRef={title} t={t} p={p} take={take} ctx={ctx} />
+            : at === 'fotos' ? <Photos titleRef={title} t={t} p={p} still={still} ctx={ctx} />
             : <Talk titleRef={title} t={t} p={p} pack={pack} stage={stage} voice={voice.current} assistant={s.desk.company} ctx={ctx} api={humans(s.token)} />}
         </div>
       </div>
@@ -252,7 +253,7 @@ export function Atelier({ s, onClose, onKeys }: { s: Session; onClose(): void; o
 
 const Back = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>;
 
-/** Lo que detiene el trabajo y no es culpa de una toma. */
+/** Lo que detiene el trabajo y no es culpa de una foto. */
 function Health({ t, said }: { t: Taller; said: string | null }) {
   const stuck = t.stuck.value;
   return (

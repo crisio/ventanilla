@@ -1,16 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { type PhotoId, photoPackFiles, PHOTOS, readPhotoPack } from '@ventanilla/core';
+import { packFiles, type PhotoId, PHOTOS, readPack } from '@ventanilla/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleVisemes, textToVisemes, VISEME_COUNT, VISEMES } from '../avatar/visemes-es.ts';
 import { apply, invert } from './affine.ts';
 import { type Heard, type Layer, Life } from './life.ts';
 import { FACE_TRIANGLES, MOUTH } from './mesh-face.ts';
 import { buildMesh } from './mesh.ts';
-import { turning } from './photo-gl.ts';
+import { turning } from './gl.ts';
 import { crownAt } from './view.ts';
 
 const site = new URL('../../public/humanos/', import.meta.url);
-const pack = readPhotoPack(JSON.parse(readFileSync(new URL('lucia/humano.json', site), 'utf8')))!;
+const pack = readPack(JSON.parse(readFileSync(new URL('lucia/humano.json', site), 'utf8')))!;
 const mesh = buildMesh(pack);
 const DT = 1 / 60;
 
@@ -33,7 +33,7 @@ const sound = (v: (typeof VISEMES)[number]): Heard => ({ visemes: Float32Array.f
 
 it('el sitio trae a Lucía completa y es la que se usa', () => {
   expect(Object.keys(pack.photos).sort()).toEqual([...PHOTOS].sort());
-  for (const f of photoPackFiles(pack)) expect(existsSync(new URL(`lucia/${f}`, site)), f).toBe(true);
+  for (const f of packFiles(pack)) expect(existsSync(new URL(`lucia/${f}`, site)), f).toBe(true);
   expect(JSON.parse(readFileSync(new URL('activo.json', site), 'utf8'))).toEqual({ id: 'lucia' });
 });
 

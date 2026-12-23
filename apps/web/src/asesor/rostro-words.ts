@@ -1,10 +1,17 @@
-import { DEFAULT_PERSONA, FILMING, filmingCents, FRAME, portraitPrompt, SHOT_LIST, shotOf, shotPrompt, type HumanPack, type HumanProject, type Persona, type ShotId, type TakeStatus } from '@ventanilla/core';
-import { plural } from './words.ts';
+import {
+  BY_HAND, DEFAULT_PERSONA, FRAME, isPhotoId, isStillId, PHOTO_LIST, photoOf, PORTRAIT_CENTS, stillCents, stillPrompt, STILLS,
+  type HumanPack, type HumanProject, type Persona, type PhotoId, type StillId, type TakeStatus,
+} from '@ventanilla/core';
 
 /** Lo que el creador de rostros dice y calcula. Funciones puras, para poder probarlas. */
 
-export const ESSENTIAL: readonly ShotId[] = SHOT_LIST.filter((s) => s.essential).map((s) => s.id);
-export const EXTRA: readonly ShotId[] = SHOT_LIST.filter((s) => !s.essential).map((s) => s.id);
+const ids = (keep: (p: (typeof PHOTO_LIST)[number]) => boolean): readonly PhotoId[] => PHOTO_LIST.filter(keep).map((p) => p.id);
+export const ESSENTIAL = ids((p) => p.essential);
+export const MOUTHS = ids((p) => p.part === 'boca');
+export const LOOKS = ids((p) => p.part !== 'boca');
+
+export const titleOf = (id: StillId): string => (id === 'base' ? 'La base' : photoOf(id).title);
+export const useOf = (id: StillId): string => (id === 'base' ? 'El retrato con la pared lisa, sin logotipos y con los labios juntos' : photoOf(id).use);
 
 export const SUGGESTIONS: readonly Persona[] = [
   DEFAULT_PERSONA,
@@ -29,128 +36,115 @@ export const wrongWords = (k: keyof Persona): string => WRONG[k];
 
 /** 179 → "US$ 1.79", sin que se parta al final de un renglón. */
 export const usd = (cents: number): string => `US$\u00a0${(cents / 100).toFixed(2)}`;
-export const portraitCents = Math.ceil(FILMING.portrait.batch * FILMING.portrait.usdPerImage * 100 - 1e-6);
-export const seconds = (ids: readonly ShotId[]): number => ids.reduce((n, id) => n + shotOf(id).seconds, 0);
+export const credits = (n: number): string => `${n.toFixed(2)} créditos`;
 
-export function filmingCost(ids: readonly ShotId[]): string {
-  return `${ids.length === 1 ? 'Una toma' : `${ids.length} tomas`}, ${plural(seconds(ids), 'segundo', 'segundos')} de video: unos ${usd(filmingCents(ids))}.`;
-}
+/** La base se pide sola y antes que las demás: son dos pedidos, y cada uno se redondea aparte. */
+export const costOf = (list: readonly StillId[]): number => (list.includes('base') ? stillCents(1) + stillCents(list.length - 1) : stillCents(list.length));
+export const costWords = (list: readonly StillId[]): string => `${list.length === 1 ? 'Una foto' : `${list.length} fotos`}: unos ${usd(costOf(list))}.`;
+/** Un rostro entero, desde sus retratos. */
+export const FACE_CENTS = PORTRAIT_CENTS + costOf(STILLS);
 
 /* ───────── en qué va ───────── */
 
-export type Step = 'describir' | 'retrato' | 'filmar' | 'conversar';
+export type Step = 'describir' | 'retrato' | 'fotos' | 'conversar';
 
-const state = (p: HumanProject, id: ShotId): TakeStatus['state'] => p.shots[id]?.state ?? 'nada';
-export const essentialsReady = (p: HumanProject): boolean => ESSENTIAL.every((id) => state(p, id) === 'lista');
-/** Con una sola toma pedida o guardada ya no se cambia de retrato: todas empiezan y terminan en él. */
-export const locked = (p: HumanProject): boolean => Object.values(p.shots).some((t) => t.state === 'pedida' || t.state === 'filmada' || t.state === 'lista');
+export const stateOf = (p: HumanProject, id: StillId): TakeStatus['state'] => p.photos[id]?.state ?? 'nada';
+const going = (p: HumanProject, id: StillId): boolean => ['pedida', 'hecha', 'lista'].includes(stateOf(p, id));
+export const essentialsReady = (p: HumanProject): boolean => (['base', ...ESSENTIAL] as const).every((id) => stateOf(p, id) === 'lista');
+/** Con una foto pedida o guardada ya no cambian ni la base ni el retrato: todas salen de ahí. */
+export const locked = (p: HumanProject): boolean => STILLS.some((id) => id !== 'base' && going(p, id));
 /** Las que se pueden pedir: ni hechas ni en camino. */
-export const missing = (p: HumanProject, ids: readonly ShotId[]): ShotId[] => ids.filter((id) => state(p, id) === 'nada' || state(p, id) === 'fallo');
-export const waitingOutside = (p: HumanProject): boolean => p.portraits.state === 'pedida' || Object.values(p.shots).some((t) => t.state === 'pedida');
+export const missing = (p: HumanProject, list: readonly StillId[] = STILLS): StillId[] => list.filter((id) => !going(p, id));
+export const waitingOutside = (p: HumanProject): boolean => p.portraits.state === 'pedida' || STILLS.some((id) => stateOf(p, id) === 'pedida');
 
 export function nextStep(p: HumanProject): Step {
   if (p.portraits.chosen === null) return 'retrato';
-  return essentialsReady(p) ? 'conversar' : 'filmar';
+  return essentialsReady(p) ? 'conversar' : 'fotos';
 }
 export function canGo(p: HumanProject | null, step: Step): boolean {
   if (step === 'describir') return true;
   if (!p) return false;
-  return step === 'retrato' || (step === 'filmar' && p.portraits.chosen !== null) || (step === 'conversar' && essentialsReady(p));
+  return step === 'retrato' || (step === 'fotos' && p.portraits.chosen !== null) || (step === 'conversar' && essentialsReady(p));
 }
 
-export interface Work { shot: ShotId; phase: 'trayendo' | 'revisando' | 'guardando'; ratio: number }
-export interface TakeLook { tone: 'nada' | 'espera' | 'cerca' | 'bien' | 'duda' | 'mal'; text: string }
+export interface Work { id: StillId; phase: 'trayendo' | 'revisando' | 'guardando' }
+export interface Look { tone: 'nada' | 'espera' | 'cerca' | 'bien' | 'duda' | 'mal'; text: string }
+const DOING = { trayendo: 'Trayéndola', revisando: 'Revisándola', guardando: 'Guardándola' } as const;
 
-/** El letrero corto debajo de cada ventana. */
-export function takeWords(t: TakeStatus | undefined, o: { seconds: number; work?: Work | null; queued?: boolean; doubts?: number; off?: boolean; trouble?: string | undefined }): TakeLook {
-  if (o.work) {
-    const pct = `${Math.round(Math.min(1, o.work.ratio) * 100)}\u00a0%`;
-    return { tone: 'cerca', text: o.work.phase === 'trayendo' ? 'Trayéndola' : o.work.phase === 'revisando' ? `Revisando ${pct}` : `Guardando ${pct}` };
-  }
+/** El letrero corto debajo de cada foto. */
+export function lookOf(t: TakeStatus | undefined, o: { work?: Work['phase'] | undefined; queued?: boolean; doubts?: number; off?: boolean; trouble?: string | undefined } = {}): Look {
+  if (o.work) return { tone: 'cerca', text: DOING[o.work] };
   if (o.queued) return { tone: 'cerca', text: 'En turno' };
   // Una pagada que este navegador no pudo revisar no es una mala.
-  if (o.trouble && t?.state === 'filmada') return { tone: 'duda', text: 'Falta revisarla' };
+  if (o.trouble && t?.state === 'hecha') return { tone: 'duda', text: 'Falta revisarla' };
   if (o.trouble) return { tone: 'mal', text: 'No sirvió' };
   switch (t?.state) {
-    case 'pedida': return { tone: 'espera', text: 'Filmando' };
-    case 'filmada': return { tone: 'cerca', text: 'Falta revisarla' };
+    case 'pedida': return { tone: 'espera', text: 'Haciéndose' };
+    case 'hecha': return { tone: 'cerca', text: 'Falta revisarla' };
     case 'fallo': return { tone: 'mal', text: 'No sirvió' };
-    case 'lista': return o.off ? { tone: 'duda', text: 'Sin usar' } : o.doubts ? { tone: 'duda', text: 'Véala antes' } : { tone: 'bien', text: 'Lista' };
-    default: return { tone: 'nada', text: `${o.seconds} segundos` };
+    case 'lista': return o.off ? { tone: 'duda', text: 'Sin usar' } : o.doubts ? { tone: 'duda', text: 'Mírela bien' } : { tone: 'bien', text: 'Lista' };
+    default: return { tone: 'nada', text: 'Falta' };
   }
 }
 
 /** Una línea para todo el conjunto: también la oye quien usa lector de pantalla. */
 export function progressWords(p: HumanProject): string {
-  const of = (s: TakeStatus['state']) => SHOT_LIST.filter((x) => state(p, x.id) === s).length;
+  const of = (s: TakeStatus['state']) => STILLS.filter((id) => stateOf(p, id) === s).length;
   const others = [
-    of('pedida') && `${of('pedida')} filmándose`,
-    of('filmada') && `${of('filmada')} por revisar`,
+    of('pedida') && `${of('pedida')} haciéndose`,
+    of('hecha') && `${of('hecha')} por revisar`,
     of('fallo') && `${of('fallo')} que no ${of('fallo') === 1 ? 'sirvió' : 'sirvieron'}`,
   ].filter(Boolean);
-  if (!of('lista') && !others.length) return 'Todavía no hay ninguna toma.';
-  return `${[`${of('lista')} de ${SHOT_LIST.length} listas`, ...others].join(', ')}.`;
+  if (!of('lista') && !others.length) return 'Todavía no hay ninguna foto.';
+  return `${[`${of('lista')} de ${STILLS.length} listas`, ...others].join(', ')}.`;
 }
 
-/* ───────── la receta para llevar ───────── */
+/* ───────── a mano ───────── */
 
-export function portraitRecipe(p: Persona): string {
+/** Todas las recetas en un solo texto, en el orden en que se hacen. */
+export function allRecipes(p: Persona): string {
   return [
-    `RETRATO DE ${p.name.toUpperCase()}`,
-    `En higgsfield.ai: imagen con ${FILMING.portrait.name}, formato ${FRAME.aspect}, la mejor resolución que tenga. Apague la mejora automática del texto.`,
-    '',
-    portraitPrompt(p),
+    `FOTOS DE ${p.name.toUpperCase()}`,
+    `En higgsfield.ai, imagen a partir de imagen con ${BY_HAND.edit.name}, vertical ${FRAME.aspect}. Cada una gasta unos ${credits(BY_HAND.edit.credits)}.`,
+    'La primera sale del retrato escogido. Todas las demás salen de la primera, nunca unas de otras.',
+    ...STILLS.map((id, i) => `\n${i + 1}. ${titleOf(id).toUpperCase()}\n${stillPrompt(p, id)}`),
   ].join('\n');
 }
 
-const oneShot = (p: Persona, id: ShotId, n?: number): string => {
-  const s = shotOf(id);
-  return [
-    `${n === undefined ? '' : `${n}. `}${s.title.toUpperCase()} (${s.seconds} segundos${s.essential ? ', necesaria' : ''})`,
-    shotPrompt(p, id),
-  ].join('\n');
-};
-
-const HOW = [
-  `En higgsfield.ai: video a partir de imagen con ${FILMING.video.name}, formato ${FRAME.aspect}, sin sonido.`,
-  'Imagen de inicio e imagen final: el mismo retrato en las dos. Así cualquier toma puede seguir a cualquier otra.',
-].join('\n');
-
-export function shotRecipe(p: Persona, id: ShotId): string {
-  return [`TOMA PARA ${p.name.toUpperCase()}`, HOW, '', oneShot(p, id)].join('\n');
-}
-export function fullRecipe(p: Persona): string {
-  return [
-    `TOMAS PARA ${p.name.toUpperCase()}`,
-    HOW,
-    `Son ${SHOT_LIST.length}, en orden de importancia. Con las primeras ${ESSENTIAL.length} ya puede atender.`,
-    ...SHOT_LIST.map((s, i) => `\n${oneShot(p, s.id, i + 1)}`),
-  ].join('\n');
+/** Qué foto es, si el archivo se llama como ella: `cerrados.png`, `03 boca-e (1).png`. */
+export function namedAfter(file: string): StillId | null {
+  const name = file.replace(/\.\w+$/, '').toLowerCase();
+  const word = name.split(/[^a-z]+/).find((w) => w.length > 1 && isStillId(w));
+  // Una letra suelta en medio de otras palabras puede ser cualquier cosa.
+  const letter = /^[\d\s._-]*(?:boca|foto)?[\s._-]*([a-z])[\s._-]*\(?\d*\)?$/.exec(name)?.[1];
+  return word && isStillId(word) ? word : isPhotoId(letter) ? letter : null;
 }
 
-/* ───────── archivos ───────── */
-
-export const PART = 1_000_000;
-/** Cortes [desde, hasta) de un archivo en partes de a lo más `size` bytes. */
-export function cuts(total: number, size = PART): [number, number][] {
-  const n = Math.max(1, Math.ceil(total / size));
-  return Array.from({ length: n }, (_, i) => [i * size, Math.min(total, (i + 1) * size)]);
+/** A qué casilla va cada archivo: por su nombre y, si no dice nada, en el orden de las recetas. `sure`: lo decía el nombre. */
+export function shareOut(files: readonly string[], free: readonly StillId[]): { id: StillId | null; sure: boolean }[] {
+  const out = files.map((f) => ({ id: namedAfter(f), sure: true }));
+  out.forEach((x, i) => { if (!x.id || out.findIndex((y) => y.id === x.id) < i) Object.assign(x, { id: null, sure: false }); });
+  const left = free.filter((id) => !out.some((x) => x.id === id));
+  for (const x of out) x.id ??= left.shift() ?? null;
+  return out;
 }
 
-/** Lo publicado y lo que hay ahora, ¿son lo mismo? El orden de las tomas no cuenta. */
+/* ───────── lo publicado ───────── */
+
+/** Lo publicado y lo que hay ahora, ¿son lo mismo? El orden de las fotos no cuenta. */
 export function samePack(a: HumanPack | null, b: HumanPack | null): boolean {
-  const flat = (p: HumanPack) => JSON.stringify([p.id, p.width, p.height, p.fps, p.poster, p.eyes, p.face, p.mouth && [p.mouth.file, p.mouth.columns, p.mouth.count, p.mouth.cell, p.mouth.box, p.mouth.shapes, p.mouth.rest], Object.entries(p.clips).sort(([x], [y]) => (x < y ? -1 : 1)).map(([id, c]) => [id, c.file, c.seconds, c.head])]);
+  const flat = (p: HumanPack) => JSON.stringify([p.id, p.width, p.height, p.poster, p.eyes, p.face, p.crop, p.points, STILLS.map((id) => id !== 'base' && p.photos[id] && [p.photos[id].file, p.photos[id].points])]);
   return !!a && !!b && flat(a) === flat(b);
 }
 
 /* ───────── de quién es la culpa ───────── */
 
-/** Así empiezan los avisos de `process.ts` que hablan del navegador y no del video. */
+/** Así empiezan los avisos de `process.ts` que hablan del navegador y no de la foto. */
 export const ABOUT_BROWSER = /^Este navegador/;
 
 /**
- * Lo que no pasó la revisión viene explicado para la persona: `bad`, y la toma se descarta aunque ya esté pagada.
- * Cualquier otro error es de este navegador, y en otro equipo la misma toma puede servir.
+ * Lo que no pasó la revisión viene explicado para la persona: `bad`, y la foto se descarta aunque ya esté pagada.
+ * Cualquier otro error es de este navegador, y en otro equipo la misma foto puede servir.
  */
 export function whoseFault(e: unknown): { bad: boolean; text: string } {
   const said = e instanceof Error && e.constructor === Error && !/^[A-Z_]{4,}/.test(e.message) ? e.message : '';

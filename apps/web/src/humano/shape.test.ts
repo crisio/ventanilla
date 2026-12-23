@@ -1,7 +1,6 @@
-import type { Affine, Box } from '@ventanilla/core';
 import { describe, expect, it } from 'vitest';
-import { apply, IDENTITY } from './affine.ts';
-import { chooseMouths, closeLoop, distance, fitHead, type Lips, lipShapes, measureLips, type Point3, quantile, smoothTrack } from './shape.ts';
+import { type Affine, apply, IDENTITY } from './affine.ts';
+import { distance, fitHead, measureLips, type Point3 } from './shape.ts';
 
 /** Una cara de mentira: 478 puntos repartidos sobre un óvalo con volumen, y la boca donde va. */
 function head(): Point3[] {
@@ -64,80 +63,12 @@ describe('dónde está la cabeza', () => {
   });
 });
 
-describe('seguimiento en el tiempo', () => {
-  const box: Box = [300, 500, 120, 90];
-  const slide = (x: number, y = 0): Affine => [1, 0, 0, 1, x, y];
-
-  it('suaviza el temblor sin atrasarse ni frenar en las puntas', () => {
-    const moving = Array.from({ length: 40 }, (_, i) => slide(i * 3));
-    smoothTrack(moving, 1.5).forEach((m, i) => expect(m[4]).toBeCloseTo(i * 3, 6));
-    const shaky = Array.from({ length: 40 }, (_, i) => slide(i % 2 ? 1 : -1));
-    expect(Math.max(...smoothTrack(shaky, 1).slice(3, -3).map((m) => Math.abs(m[4])))).toBeLessThan(0.1);
-  });
-
-  it('cierra el ciclo si termina casi donde empezó, y si no, no miente', () => {
-    const near = closeLoop(Array.from({ length: 40 }, (_, i) => slide(i * 0.05)), box, 3, 8);
-    expect(distance(near[0]!, near[39]!, box)).toBeLessThan(1e-9);
-    expect(near[20]![4]).toBeCloseTo(1, 6);
-    const far = Array.from({ length: 40 }, (_, i) => slide(i));
-    expect(closeLoop(far, box, 3, 8)).toEqual(far);
-  });
-});
-
 describe('la forma de la boca', () => {
-  const calm: Lips = { gap: 0, width: 76, upper: 9, lower: 13, lip: 16, chin: 82 };
-  const like = (o: Partial<Lips>): Lips => ({ ...calm, ...o });
-
   it('mide igual aunque la cabeza se mueva', () => {
     const ref = head();
     const a = measureLips(ref, IDENTITY);
     const now = turned(ref, 0, 0, 1.1, 30, 12);
     const b = measureLips(now, fitHead(ref, now)!.affine);
-    for (const k of ['gap', 'width', 'upper', 'lower', 'lip', 'chin'] as const) expect(b[k]).toBeCloseTo(a[k], 3);
-  });
-
-  it('distingue la a, la i, la u, la m y la f', () => {
-    const take: Record<string, Lips> = {
-      a: like({ gap: 24, width: 70, chin: 98 }),
-      i: like({ gap: 7, width: 86, chin: 84 }),
-      u: like({ gap: 6, width: 56, chin: 86 }),
-      m: like({ upper: 5, lower: 8 }),
-      f: like({ gap: 5, width: 72, upper: 8, lower: 8, lip: 14 }),
-    };
-    const names = Object.keys(take);
-    const s = lipShapes([...Array.from({ length: 10 }, () => names.map((n) => take[n]!)).flat(), calm], calm);
-    const of = Object.fromEntries(names.map((n, i) => [n, s[i]!]));
-    const top = (k: number) => names.reduce((a, b) => (of[b]![k]! > of[a]![k]! ? b : a));
-    expect([0, 1, 2, 3].map(top)).toEqual(['a', 'i', 'm', 'f']);
-    expect(of.u![1]).toBeLessThan(0.1);
-    expect(of.m![0]).toBe(0);
-    expect(of.a![2] + of.a![3]).toBe(0);
-    expect(s[s.length - 1]![0]).toBe(0);
-  });
-
-  it('una toma que casi no se mueve no se agranda', () => {
-    const s = lipShapes(Array.from({ length: 20 }, (_, i) => like({ gap: i % 2 ? 0.6 : 0, width: 76 + (i % 3) * 0.3 })), calm);
-    expect(Math.max(...s.map((x) => Math.max(...x)))).toBeLessThan(0.2);
-  });
-});
-
-describe('qué bocas se guardan', () => {
-  // La mitad quieta y la mitad recorriendo de cerrada a abierta.
-  const shapes = Array.from({ length: 200 }, (_, i) => [i < 100 ? 0 : (i - 100) / 99, 0.5, 0, 0] as const);
-
-  it('quita las repetidas, respeta el tope y conserva el orden', () => {
-    const kept = chooseMouths(shapes, shapes.map(() => true), 7, 60, 90);
-    expect(kept.length).toBeLessThanOrEqual(90);
-    expect(kept).toContain(7);
-    expect(kept).toEqual([...kept].sort((a, b) => a - b));
-    const open = kept.map((i) => shapes[i]![0]).sort((a, b) => a - b);
-    expect(quantile(open, 1)).toBeGreaterThan(0.97);
-    // Sin huecos: de una a la siguiente no hay brincos.
-    expect(Math.max(...open.slice(1).map((v, i) => v - open[i]!))).toBeLessThan(0.05);
-  });
-
-  it('las que no sirven no entran', () => {
-    const kept = chooseMouths(shapes, shapes.map((_, i) => i % 5 !== 0), 7, 60, 90);
-    expect(kept.some((i) => i % 5 === 0)).toBe(false);
+    for (const k of ['gap', 'width'] as const) expect(b[k]).toBeCloseTo(a[k], 3);
   });
 });

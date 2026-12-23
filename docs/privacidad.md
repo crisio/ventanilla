@@ -16,7 +16,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 | Visitas | D1: hora, tótem, motivo, código, si habló con alguien, estrellas. Sin lo conversado. | Un año |
 | Pedidos de llamada y fallas reportadas | D1: teléfono dictado, código, motivo. | Un año después de resolverse |
 | Bitácora | D1: quién buscó, abrió o cobró. Incluye lo que el asesor escribió al buscar, que puede ser un nombre. | Dos años |
-| Rostro realista de Lucía, si se usa | A Higgsfield, una sola vez al crearlo: la descripción escrita y el retrato de una persona inventada. Nada de los clientes, ni durante la atención. | En D1, hasta que un supervisor lo borre |
+| Rostro realista de Lucía | A Higgsfield, solo al crear uno: la descripción escrita de una persona inventada, su retrato y la foto que sale de él. Nada de los clientes, ni durante la atención. | En D1, hasta que un supervisor lo borre. El de la demostración va con el sitio. |
 | Registros técnicos | Cloudflare: ruta, hora y errores. Sin los parámetros de la dirección, donde van boletos y llaves. | Lo que retenga su plan |
 
 En la pantalla del tótem el cliente ve su primer nombre y una inicial, su plan y lo que debe. No su apellido completo, ni su teléfono, ni su dirección. Alcanza el código de 4 números para ver eso: es un compromiso consciente, y está en [SECURITY.md](../SECURITY.md).
@@ -30,7 +30,16 @@ Para no pagar dos veces la misma frase, el audio de las frases fijas ("Buenos d�
 ### Lo que no mandamos a terceros
 
 - **Deepgram** (transcribe dentro de Workers AI): se le pide con `mip_opt_out` que no use el audio para mejorar sus modelos. Falta confirmar con Cloudflare que lo respeta en su plataforma.
-- **MediaPipe** (nota si hay una cara; y al crear un rostro realista, mide el retrato y las tomas de la persona inventada en el navegador del supervisor): trae un aviso de uso a Google. La compilación se lo quita, y la política de seguridad de la página bloquea cualquier otro destino.
+- **MediaPipe** (los dos modelos de abajo): trae un aviso de uso a Google. La compilación se lo quita, y la política de seguridad de la página bloquea cualquier otro destino.
+
+### Dos modelos que ven caras, y solo uno ve al cliente
+
+| | Qué hace | Dónde corre | Sobre quién |
+|---|---|---|---|
+| `face.tflite` | Dice si hay una cara y en qué parte de la imagen. Con eso Lucía saluda y sigue a la persona con la mirada. | En el tótem (`apps/web/src/totem/eyes.ts`) | El cliente. No se guarda nada. |
+| `face_landmarker.task` | Ubica 478 puntos de la cara: labios, párpados, contorno. Con eso se anima un rostro hecho de fotos. | En el taller de rostros (`apps/web/src/humano/process.ts`), en el navegador del supervisor o con `tools/humano` | Las imágenes de la persona inventada. **Nunca el cliente:** el tótem no lo descarga. |
+
+Los puntos que baja el tótem dentro de un rostro son los de esa persona inventada. El sistema no puede notar si alguien sube la foto de una persona real: no lo haga.
 
 ## Cuando alguien pide ver o borrar sus datos
 

@@ -4,7 +4,7 @@
  *
  * Cada punto sabe a qué región pertenece, cuánto obedece a la cabeza y dónde quedó en cada foto.
  */
-import { FACE_POINTS, type PhotoId, type PhotoPack } from '@ventanilla/core';
+import { FACE_POINTS, type PhotoId, type HumanPack } from '@ventanilla/core';
 import { apply, IDENTITY, invert } from './affine.ts';
 import type { Look } from './life.ts';
 import { EYES, FACE_TRIANGLES, IRIS, MOUTH, OVAL } from './mesh-face.ts';
@@ -119,7 +119,7 @@ function stitch(ring: readonly number[]): number[] {
 
 const triples = (flat: readonly number[]): Point3[] => Array.from({ length: FACE_POINTS }, (_, i) => [flat[i * 3]!, flat[i * 3 + 1]!, flat[i * 3 + 2]!]);
 
-export function buildMesh(pack: PhotoPack): Mesh {
+export function buildMesh(pack: HumanPack): Mesh {
   const base = triples(pack.points);
   const f = frameOf(base);
   const eyes = ([[33, 133], [362, 263]] as const).map(([a, b]) => {
@@ -201,7 +201,7 @@ export function buildMesh(pack: PhotoPack): Mesh {
   };
 }
 
-function gridOf(pack: PhotoPack, f: Frame): Mesh['grid'] {
+function gridOf(pack: HumanPack, f: Frame): Mesh['grid'] {
   const place = new Float32Array((COLUMNS + 1) * (ROWS + 1) * 4);
   const region = new Float32Array(place.length);
   const index: number[] = [];

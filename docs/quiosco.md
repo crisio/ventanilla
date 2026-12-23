@@ -7,7 +7,7 @@ Qué comprar, cómo montarlo y cómo dejar Chrome para que arranque solo y nunca
 | Pieza | Qué pedir | Por qué |
 |---|---|---|
 | Pantalla | Táctil, vertical (9:16), brillo alto y mate | La interfaz está hecha solo para vertical. Junto a una ventana, el brillo decide si se lee. |
-| Computadora | PC pequeña con gráficos integrados recientes, 8 GB de RAM o más, sin ventilador expuesto al polvo | Lucía es 3D en tiempo real y luego hay videollamada. Pruebe el equipo exacto antes de comprar varios. |
+| Computadora | PC pequeña con gráficos integrados recientes, 8 GB de RAM o más, sin ventilador expuesto al polvo | Lucía se dibuja en tiempo real, con fotos o en 3D, y luego hay videollamada. Pruebe el equipo exacto antes de comprar varios. |
 | Cámara | 1080p, horizontal normal, a la altura de los ojos y apuntando hacia adentro del local | La llamada usa la franja vertical del centro (unos 608 × 1080). Más resolución hoy no mejora nada; más luz sí. |
 | Micrófono | Direccional o arreglo de micrófonos con cancelación de eco propia | Es lo que más se nota en una oficina con ruido. |
 | Parlante | Uno, de frente al cliente y lejos del micrófono | Menos eco. |
@@ -57,7 +57,7 @@ La interfaz escala con el ancho de la pantalla, así que mida con una regla en e
 
 **Con lector de tarjetas de verdad:** en el tótem, *Ajustes del lector de tarjetas* (en la pantalla de *Encender*, o abriendo `/totem/?ajustes`) pide el puerto y la clave que muestra el [puente](../tools/pinpad-bridge/README.md) y dice ahí mismo si contestó o qué falta.
 
-En un equipo sin tarjeta de video, `?avatar=fijo` cambia el modelo 3D por un retrato. Sirve para probar; para atender, consiga un equipo que mueva a Lucía con soltura.
+En un equipo sin tarjeta de video, `?avatar=fijo` deja un retrato quieto de la Lucía en 3D. Sirve para probar; para atender, consiga un equipo que mueva a Lucía con soltura.
 
 Cambiar de computadora es lo mismo: código nuevo. En cuanto se usa, el equipo anterior queda fuera. No se puede cambiar con un cobro en marcha.
 

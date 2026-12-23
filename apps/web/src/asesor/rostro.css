@@ -243,7 +243,8 @@
 .taller-paso > * {
   width: 100%;
 }
-.taller-paso > .boton {
+.taller-paso > .boton,
+.taller-paso > .suelte {
   width: auto;
 }
 .taller-red {
@@ -332,6 +333,9 @@
   object-fit: cover;
   animation: aparece-suave 0.5s;
 }
+.pantalla .aparece {
+  animation: aparece-suave 0.35s;
+}
 @keyframes aparece-suave {
   from {
     opacity: 0;
@@ -357,15 +361,6 @@
   width: 100%;
   height: 100%;
 }
-.pantalla-bocas {
-  overflow: hidden;
-}
-.pantalla-bocas img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 0 0;
-}
 .taller-pie {
   flex: none;
   width: 100%;
@@ -374,21 +369,21 @@
   font-size: 18px;
   text-align: center;
 }
-[data-paso='filmar'] .taller-pie {
+[data-paso='fotos'] .taller-pie {
   text-align: start;
 }
-.pie-toma {
+.pie-foto {
   display: grid;
   gap: 6px;
 }
-.pie-toma h2 {
+.pie-foto h2 {
   font-size: 24px;
 }
-.pie-toma > p {
+.pie-foto > p {
   font-size: 17px;
 }
-.pie-toma > .pie-mal,
-.pie-toma > .pie-duda {
+.pie-foto > .pie-mal,
+.pie-foto > .pie-duda {
   display: flex;
   gap: 10px;
   padding: 10px 14px;
@@ -406,19 +401,19 @@
   flex: none;
   margin-top: 2px;
 }
-.pie-toma .grupo-botones {
+.pie-foto .grupo-botones {
   margin-top: 6px;
 }
-.pie-toma .boton {
+.pie-foto .boton {
   min-height: 44px;
   padding-inline: 14px;
   border-color: transparent;
   font-size: 16px;
 }
-.pie-toma .boton-texto {
+.pie-foto .boton-texto {
   color: inherit;
 }
-.pie-toma .seguro {
+.pie-foto .seguro {
   color: var(--tinta);
 }
 .dicho {
@@ -690,30 +685,69 @@
   font-size: 15px;
 }
 
-/* ───────── filmar ───────── */
+/* ───────── las fotos ───────── */
+.base {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 14px 24px;
+  align-items: start;
+  padding: 20px 24px;
+  border-radius: var(--r3);
+  background: var(--blanco);
+}
+.base:has(.foto .gasto, .foto .receta) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.base-texto {
+  display: grid;
+  gap: 10px;
+}
+.base h3,
+.a-mano h3,
+.reparto h3 {
+  font-size: 24px;
+}
+.base-texto > p:nth-of-type(1) {
+  font-size: 18px;
+}
+.base-texto .giro {
+  vertical-align: -3px;
+}
+.base-texto > .grupo-botones {
+  margin-top: 6px;
+}
+.base-texto > .boton-texto {
+  justify-self: start;
+  margin-left: -12px;
+  color: var(--anil);
+}
 .tramo {
   display: grid;
   gap: 14px;
 }
-.tramo-fin {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.tramo-fin > .gasto {
-  flex: 1 1 100%;
-}
-.tomas {
+.fotos {
   display: grid;
-  gap: 18px 14px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 20px 14px;
 }
-.tomas-4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.foto {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  text-align: center;
 }
-.tomas-13 {
-  grid-template-columns: repeat(auto-fill, minmax(94px, 1fr));
+/* Para confirmar o copiar a mano hace falta todo el renglón. */
+.fotos > .foto:has(.gasto, .receta) {
+  grid-column: 1 / -1;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px 18px;
+  align-items: center;
+  text-align: start;
 }
-.toma {
+.foto:has(.gasto) > .foto-aviso {
+  display: none;
+}
+.foto > button:first-child {
   display: grid;
   gap: 2px;
   align-content: start;
@@ -724,35 +758,39 @@
   line-height: 1.25;
   text-align: center;
 }
-.toma-vano {
+.foto-vano {
   position: relative;
   overflow: hidden;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 5 / 6;
   margin-bottom: 6px;
   border: 5px solid var(--anil);
   border-radius: 10px;
   background: var(--anil-noche);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
-.toma:hover .toma-vano {
+.foto > button:hover .foto-vano {
   border-color: var(--anil-hondo);
 }
-.toma[aria-pressed='true'] .toma-vano {
+.foto > button[aria-pressed='true'] .foto-vano {
   box-shadow: 0 0 0 4px var(--cal), 0 0 0 8px var(--anil);
 }
-.toma-vano > img {
+.foto[data-encima='true'] .foto-vano {
+  box-shadow: 0 0 0 4px var(--cal), 0 0 0 9px var(--ocre);
+}
+.foto-vano > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 22%;
 }
-.toma-vano .hojas {
-  font-size: 13px;
+.foto-vano .hojas {
+  font-size: 11px;
 }
-.tomas-4 .toma-vano .hojas {
-  font-size: 18px;
+.base .foto-vano .hojas {
+  font-size: 16px;
 }
-/* Adentro hay luz: la están filmando. */
-.toma[data-tono='espera'] .toma-vano::after {
+/* Adentro hay luz: la están haciendo. */
+.foto[data-tono='espera'] .foto-vano::after {
   content: '';
   position: absolute;
   inset: 0 calc(50% - 2px);
@@ -765,14 +803,7 @@
     opacity: 0.35;
   }
 }
-.toma-avance {
-  position: absolute;
-  inset: auto auto 0 0;
-  height: 8px;
-  background: var(--ocre);
-  transition: inline-size 0.3s;
-}
-.toma-marca {
+.foto-marca {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -783,26 +814,140 @@
   background: var(--ocre);
   color: var(--tinta);
 }
-.toma[data-tono='mal'] .toma-marca {
+.foto[data-tono='mal'] .foto-marca {
   background: var(--teja);
   color: var(--blanco);
 }
-.toma-estado {
+.foto-estado {
   color: var(--tinta-2);
   font-size: 15px;
 }
-.toma[data-tono='bien'] .toma-estado {
+.foto[data-tono='bien'] .foto-estado {
   color: var(--verde);
   font-weight: 620;
 }
-.toma[data-tono='mal'] .toma-estado {
+.foto[data-tono='mal'] .foto-estado {
   color: var(--teja);
   font-weight: 620;
 }
-.toma[data-tono='duda'] .toma-estado,
-.toma[data-tono='espera'] .toma-estado {
+.foto[data-tono='duda'] .foto-estado,
+.foto[data-tono='espera'] .foto-estado {
   color: var(--ocre-tinta);
   font-weight: 620;
+}
+.foto-aviso {
+  padding: 6px 8px;
+  border-radius: var(--r1);
+  background: var(--ocre-claro);
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.foto[data-tono='mal'] .foto-aviso {
+  background: var(--teja-claro);
+}
+.foto-botones {
+  display: grid;
+  gap: 6px;
+}
+.boton-mini {
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: var(--r1);
+  font-size: 15px;
+}
+.boton-mini.boton-costo {
+  background: transparent;
+  color: var(--tinta-2);
+}
+.boton-mini.boton-costo:hover,
+.foto[data-tono='duda'] .boton-mini.boton-costo {
+  background: var(--blanco);
+  color: var(--tinta);
+}
+.boton-mini.boton-costo b {
+  padding: 0;
+  border: 0;
+}
+.a-mano,
+.reparto {
+  display: grid;
+  gap: 16px;
+  padding: 22px 24px;
+  border-radius: var(--r3);
+  background: var(--anil-claro);
+}
+.a-mano ol {
+  display: grid;
+  gap: 16px;
+  counter-reset: paso;
+}
+.a-mano li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  align-items: center;
+  counter-increment: paso;
+}
+.a-mano li::before {
+  content: counter(paso);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--anil);
+  color: var(--blanco);
+  font-weight: 620;
+  line-height: 1;
+}
+.a-mano .receta {
+  grid-column: 1 / -1;
+}
+.reparto {
+  background: var(--ocre-claro);
+}
+.reparto ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px 14px;
+}
+.reparto li {
+  display: grid;
+  gap: 8px;
+}
+.reparto img {
+  width: 100%;
+  aspect-ratio: 5 / 6;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: 50% 26%;
+  /* De cerca, que es donde se distingue una boca de otra. */
+  object-view-box: inset(12% 14% 42% 14%);
+}
+.reparto select {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 2px solid var(--piedra);
+  border-radius: var(--r1);
+  background: var(--blanco);
+  text-overflow: ellipsis;
+}
+.suelte {
+  position: fixed;
+  /* Sobre la pared, para no tapar las casillas. */
+  inset: auto auto 24px 24px;
+  z-index: 6;
+  padding: 16px 24px;
+  border-radius: var(--r2);
+  background: var(--ocre);
+  box-shadow: var(--sombra);
+  font-size: 19px;
+  font-weight: 620;
+  pointer-events: none;
 }
 
 /* ───────── conversar ───────── */
@@ -885,6 +1030,9 @@
 
 /* ───────── pantallas angostas ───────── */
 @media (max-width: 1080px) {
+  .fotos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .sugeridos {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -896,7 +1044,7 @@
   }
 }
 @media (max-width: 860px) {
-  .cajon-taller:has([data-paso='filmar']) {
+  .cajon-taller:has([data-paso='fotos']) {
     scroll-padding-top: 330px;
   }
   .cajon-taller:has([data-paso='conversar']) {
@@ -942,20 +1090,42 @@
     height: min(56dvh, 520px);
     padding: 7px;
     border-radius: 20px;
+    box-shadow: -8px 10px 0 rgb(11 24 64 / 0.35);
   }
   .pantalla {
     border-radius: 14px;
   }
-  [data-paso='describir'] .marco-totem {
+  [data-paso='retrato'] .marco-totem {
+    height: 44dvh;
+  }
+  /* Con solo el dibujo, que lo que hay que hacer quede a la vista. */
+  .taller .marco-totem:has(.dibujo) {
     height: 260px;
   }
+  .marco-totem .placa-taller {
+    inset-inline: 8%;
+    padding: 6px 8px;
+    font-size: 16px;
+  }
+  .retratos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .retratos-este {
+    inset: auto 4px 4px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .retratos-este svg {
+    display: none;
+  }
   /* Se queda a la vista mientras se tocan las ventanas o las frases. */
-  [data-paso='filmar'] .taller-pared,
+  [data-paso='fotos'] .taller-pared,
   [data-paso='conversar'] .taller-pared {
     position: sticky;
     z-index: 3;
   }
-  [data-paso='filmar'] .taller-pared {
+  [data-paso='fotos'] .taller-pared {
     display: grid;
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 14px;
@@ -963,32 +1133,33 @@
     max-height: 56dvh;
     padding: 12px 16px 24px;
   }
-  [data-paso='filmar'] .taller-pared > svg {
+  [data-paso='fotos'] .taller-pared > svg {
     display: none;
   }
-  [data-paso='filmar'] .marco-totem {
+  [data-paso='fotos'] .marco-totem {
     width: 96px;
     height: auto;
     padding: 4px;
     border-radius: 12px;
+    box-shadow: -5px 6px 0 rgb(11 24 64 / 0.35);
   }
-  [data-paso='filmar'] .pantalla {
+  [data-paso='fotos'] .pantalla {
     border-radius: 9px;
   }
-  [data-paso='filmar'] .taller-pie {
+  [data-paso='fotos'] .taller-pie {
     overflow-y: auto;
     max-height: calc(56dvh - 36px);
   }
-  .pie-toma h2 {
+  .pie-foto h2 {
     font-size: 20px;
   }
-  .pie-toma > p {
+  .pie-foto > p {
     font-size: 16px;
   }
-  .pie-toma .grupo-botones {
+  .pie-foto .grupo-botones {
     gap: 6px;
   }
-  .pie-toma .boton {
+  .pie-foto .boton {
     padding-inline: 10px;
     font-size: 15px;
   }
@@ -1017,19 +1188,58 @@
   .genero .turno {
     order: 0;
   }
-  .tomas-4 {
-    gap: 16px 8px;
+  .fotos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 10px;
   }
-  .tomas-4 .toma b,
-  .tomas-13 .toma b {
+  .foto b {
     font-size: 15px;
     overflow-wrap: anywhere;
   }
-  .tomas-13 {
-    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-  }
-  .toma-estado {
+  .foto-estado {
     font-size: 14px;
+  }
+  .base,
+  .a-mano,
+  .reparto {
+    padding: 16px;
+  }
+  /* Los botones ocupan todo el renglón, debajo de la foto. */
+  .base {
+    grid-template: auto 1fr / 104px minmax(0, 1fr);
+    gap: 8px 20px;
+  }
+  .base-texto {
+    display: contents;
+  }
+  .base > .foto {
+    grid-row: 1 / span 2;
+  }
+  .base-texto > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .base:has(.gasto) {
+    grid-template: none / minmax(0, 1fr);
+  }
+  .base:has(.gasto) .base-texto {
+    display: grid;
+  }
+  .base:has(.base-texto .gasto) > .foto {
+    display: none;
+  }
+  .suelte {
+    inset-inline: 16px;
+    text-align: center;
+  }
+  .a-mano li {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .a-mano li > .boton {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .reparto ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .frases form {
     flex-wrap: wrap;
@@ -1038,6 +1248,9 @@
     grid-template-columns: 104px minmax(0, 1fr);
     gap: 16px;
     padding-inline: 18px;
+  }
+  .hoy-texto {
+    padding-bottom: 40px;
   }
   .hoy-texto h2 {
     font-size: 28px;

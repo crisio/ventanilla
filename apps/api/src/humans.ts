@@ -1,17 +1,18 @@
-import { packFiles, readPack, readPersona, type HumanProject, type HumanSummary, type Persona, type ShotId, type TakeState, type TakeStatus } from '@ventanilla/core';
+import { isPackFileName, packFiles, readPack, readPersona, type HumanProject, type HumanSummary, type Persona, type StillId, type TakeState, type TakeStatus } from '@ventanilla/core';
 import { FACE } from './config.ts';
 import { ApiError, bad, notFound } from './http.ts';
-import { readFile, type FileRow } from './human-files.ts';
+import { sendFile, type FileRow } from './human-files.ts';
 
-/** Los rostros realistas: qué hay de cada uno, cuál se usa y lo que bajan los tótems. Se filman en `filming.ts`. */
+/** Los rostros realistas: qué hay de cada uno, cuál se usa y lo que bajan los tótems. Las imágenes se piden en `photos.ts`. */
 
 const DAY = 24 * 60 * 60_000;
-/** Los retratos se siguen igual que una toma. */
+/** Los retratos se siguen igual que una foto. */
 export const PORTRAITS = 'retratos';
-export type Take = ShotId | typeof PORTRAITS;
+export type AnyPhoto = StillId | typeof PORTRAITS;
 
 export interface HumanRow { id: string; persona: string; created_at: number; portraits: number; chosen: number | null; spent_cents: number; ready: number; version: number; active: number }
-export interface TakeRow { shot: Take; state: TakeState; at: number; problem: string | null }
+export interface PhotoRow { photo: AnyPhoto; state: TakeState; at: number; problem: string | null; url: string | null }
+export interface Loaded { human: HumanRow; persona: Persona; photos: PhotoRow[] }
 
 const HUMAN = 'id, persona, created_at, portraits, chosen, spent_cents, pack IS NOT NULL AS ready, version, active';
 const gone = (): ApiError => notFound('Ese rostro ya no existe. Recargue la lista.');
@@ -30,24 +31,24 @@ export async function listHumans(env: Env): Promise<HumanSummary[]> {
   return results.map(summary);
 }
 
-export async function load(env: Env, id: string): Promise<{ human: HumanRow; persona: Persona; takes: TakeRow[] }> {
-  const [h, t] = await env.DB.batch<unknown>([
+export async function load(env: Env, id: string): Promise<Loaded> {
+  const [h, p] = await env.DB.batch<unknown>([
     env.DB.prepare(`SELECT ${HUMAN} FROM humans WHERE id = ?1`).bind(id),
-    env.DB.prepare('SELECT shot, state, at, problem FROM human_takes WHERE human_id = ?1').bind(id),
+    env.DB.prepare('SELECT photo, state, at, problem, url FROM human_photos WHERE human_id = ?1').bind(id),
   ]);
   const human = h?.results[0] as HumanRow | undefined;
   if (!human) throw gone();
-  return { human, persona: JSON.parse(human.persona) as Persona, takes: (t?.results ?? []) as TakeRow[] };
+  return { human, persona: JSON.parse(human.persona) as Persona, photos: (p?.results ?? []) as PhotoRow[] };
 }
 
 export async function show(env: Env, id: string): Promise<HumanProject> {
-  const { human, persona, takes } = await load(env, id);
-  const status = (t: TakeRow): TakeStatus => ({ state: t.state, at: t.at, ...(t.problem ? { problem: t.problem } : {}) });
-  const portraits = takes.find((t) => t.shot === PORTRAITS);
+  const { human, persona, photos } = await load(env, id);
+  const status = (p: PhotoRow): TakeStatus => ({ state: p.state, at: p.at, ...(p.problem ? { problem: p.problem } : {}) });
+  const portraits = photos.find((p) => p.photo === PORTRAITS);
   return {
     ...summary(human), persona, spentCents: human.spent_cents,
     portraits: { ...(portraits ? status(portraits) : { state: human.portraits > 0 ? 'lista' : 'nada' }), count: human.portraits, chosen: human.chosen },
-    shots: Object.fromEntries(takes.filter((t) => t.shot !== PORTRAITS).map((t) => [t.shot, status(t)])),
+    photos: Object.fromEntries(photos.filter((p) => p !== portraits).map((p) => [p.photo, status(p)])),
   };
 }
 
@@ -86,10 +87,10 @@ export async function publish(env: Env, by: string, id: string, raw: unknown): P
   const { human } = await load(env, id);
   const names = packFiles(pack);
   const { results: files } = await env.DB.prepare(
-    'SELECT MAX(id) AS id, name, size FROM human_files WHERE human_id = ?1 AND size IS NOT NULL AND name IN (SELECT value FROM json_each(?2)) GROUP BY name',
+    'SELECT MAX(id) AS id, name, size FROM human_files WHERE human_id = ?1 AND name IN (SELECT value FROM json_each(?2)) GROUP BY name',
   ).bind(id, JSON.stringify(names)).all<{ id: number; name: string; size: number }>();
   const missing = names.filter((n) => !files.some((f) => f.name === n));
-  if (missing.length > 0) throw conflict('faltan_archivos', `Todavía no terminan de subir: ${missing.join(', ')}.`);
+  if (missing.length > 0) throw conflict('faltan_archivos', `Falta subir: ${missing.join(', ')}.`);
   if (files.reduce((n, f) => n + f.size, 0) > FACE.packBytes) throw new ApiError(413, 'muy_grande', `El rostro completo puede pesar hasta ${FACE.packBytes / 1024 / 1024} MB.`);
 
   const ids = JSON.stringify(files.map((f) => f.id));
@@ -98,9 +99,9 @@ export async function publish(env: Env, by: string, id: string, raw: unknown): P
   const old = 'human_id = ?1 AND version IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?3))';
   const key = [id, human.version, ids] as const;
   const results = await env.DB.batch([
-    // De lo publicado antes se borra lo que tiene reemplazo. Una toma que solo se quitó vuelve a quedar sin
+    // De lo publicado antes se borra lo que tiene reemplazo. Una foto que solo se quitó vuelve a quedar sin
     // publicar: costó dinero y pueden querer ponerla otra vez.
-    env.DB.prepare(`DELETE FROM human_files WHERE ${old} AND name IN (SELECT name FROM human_files WHERE human_id = ?1 AND size IS NOT NULL AND version IS NULL) AND ${same}`).bind(...key),
+    env.DB.prepare(`DELETE FROM human_files WHERE ${old} AND name IN (SELECT name FROM human_files WHERE human_id = ?1 AND version IS NULL) AND ${same}`).bind(...key),
     env.DB.prepare(`UPDATE human_files SET version = NULL WHERE ${old} AND ${same}`).bind(...key),
     env.DB.prepare(`UPDATE human_files SET version = ?2 + 1 WHERE version IS NULL AND id IN (SELECT value FROM json_each(?3)) AND ${same}`).bind(...key),
     env.DB.prepare(`${NOTE} SELECT ?4, ?5, 'rostro.publicar', id, 'versión ' || (version + 1) FROM humans WHERE id = ?1 AND ${same}`).bind(...key, Date.now(), by),
@@ -136,7 +137,7 @@ export async function useHuman(env: Env, by: string, id: string | null): Promise
 const has = (known: string | undefined, tag: string): boolean => (known ?? '').includes(tag);
 const unchanged = (etag: string, cache: string): Response => new Response(null, { status: 304, headers: { etag, 'cache-control': cache } });
 
-/** El paquete pesa cientos de KB y el tótem pregunta a cada rato: si no cambió, se contesta sin mandarlo. */
+/** El paquete pesa unos 75 KB y el tótem pregunta a cada rato: si no cambió, se contesta sin mandarlo. */
 export async function activePack(env: Env, known: string | undefined): Promise<Response> {
   const row = await env.DB.prepare("SELECT id, version, CASE WHEN instr(?1, '\"' || id || '.' || version || '\"') = 0 THEN pack END AS pack FROM humans WHERE active = 1")
     .bind(known ?? '').first<{ id: string; version: number; pack: string | null }>();
@@ -153,10 +154,11 @@ export async function activePack(env: Env, known: string | undefined): Promise<R
  */
 export async function packFile(env: Env, id: string, name: string, v: string | undefined, supervisor: boolean, known: string | undefined): Promise<Response> {
   const none = (): ApiError => notFound('Ese archivo no existe.');
+  if (!isPackFileName(name)) throw none();
   const { results } = await env.DB.prepare(
     `SELECT f.id, f.type, f.size, f.parts, f.version, h.version AS current, h.active FROM human_files f JOIN humans h ON h.id = f.human_id
-     WHERE f.human_id = ?1 AND f.name = ?2 AND f.size IS NOT NULL ORDER BY f.id DESC`,
-  ).bind(id, name).all<FileRow & { current: number; active: number }>();
+     WHERE f.human_id = ?1 AND f.name = ?2 ORDER BY f.id DESC`,
+  ).bind(id, name).all<FileRow & { version: number | null; current: number; active: number }>();
   const live = results.find((f) => f.version !== null);
   // La consola le agrega otras cosas a la dirección de lo que aún no publica: eso no es una versión.
   const wanted = v === undefined ? null : /^\d{1,9}$/.test(v) ? Number(v) : NaN;
@@ -168,15 +170,15 @@ export async function packFile(env: Env, id: string, name: string, v: string | u
   const etag = `"${file.id}"`;
   const cache = exact ? 'private, max-age=31536000, immutable' : 'private, no-cache';
   if (has(known, etag)) return unchanged(etag, cache);
-  return new Response(readFile(env, file), { headers: { 'content-type': file.type, 'content-length': String(file.size), etag, 'cache-control': cache } });
+  return sendFile(env, file, { etag, 'cache-control': cache });
 }
 
 /* ───────── limpieza diaria ───────── */
 
 export const cleanHumans = (env: Env, now: number): D1PreparedStatement[] => [
-  // Subidas y descargas que no terminaron.
-  env.DB.prepare('DELETE FROM human_files WHERE size IS NULL AND touched_at < ?1').bind(now - DAY),
-  // De una toma ya procesada solo queda la dirección en Higgsfield.
-  env.DB.prepare("UPDATE human_takes SET url = NULL WHERE state <> 'filmada' AND url IS NOT NULL AND at < ?1").bind(now - 30 * DAY),
+  // Retratos que no terminaron de guardarse.
+  env.DB.prepare("DELETE FROM human_files WHERE name = 'retrato' AND at < ?1").bind(now - DAY),
+  // Lo que ya se guardó no necesita la dirección de Higgsfield.
+  env.DB.prepare("UPDATE human_photos SET url = NULL WHERE state <> 'hecha' AND url IS NOT NULL AND at < ?1").bind(now - 30 * DAY),
   env.DB.prepare('DELETE FROM human_spend WHERE day < ?1').bind(Math.floor(now / DAY) - 90),
 ];

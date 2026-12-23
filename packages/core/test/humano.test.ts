@@ -1,36 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PERSONA, filmingCents, isPackFileName, packFiles, portraitPrompt, readPack, readPersona, SHOT_LIST, SHOTS, shotInput, shotPrompt, type HumanPack } from '../src/index.ts';
+import { DEFAULT_PERSONA, FACE_POINTS, HAND_CREDITS, type HumanPack, isPackFileName, isPhotoId, isStillId, packFiles, PHOTO_LIST, PHOTOS, PORTRAIT_CENTS, portraitPrompt, readPack, readPersona, stillCents, stillInput, stillPrompt, STILLS } from '../src/index.ts';
 
 const pack: HumanPack = {
-  v: 1, id: 'lucia', name: 'Lucía', width: 720, height: 1280, fps: 12, poster: 'retrato.webp', eyes: [360, 460], face: [220, 300, 280, 380],
-  clips: { reposo: { file: 'reposo.webm', seconds: 5, head: [1, 0, 0, 1, 0, 0] } },
-  mouth: { file: 'boca.webp', columns: 2, count: 2, cell: [200, 180], box: [260, 560, 200, 180], shapes: [0, 0.5, 0, 0, 1, 0.5, 0, 0], rest: 0 },
+  v: 2, id: 'lucia', name: 'Lucía', width: 720, height: 1280, poster: 'retrato.webp', eyes: [352.9, 451.1], face: [247, 360, 229, 276], crop: [138, 228, 447, 540],
+  points: Array.from({ length: FACE_POINTS * 3 }, (_, i) => i / 10),
+  photos: Object.fromEntries(PHOTOS.map((id) => [id, { file: `${id}.webp`, points: Array.from({ length: FACE_POINTS * 2 }, (_, i) => i / 10) }])),
 };
+const text = JSON.stringify(pack);
 
-describe('la receta', () => {
-  it('cada toma está una vez, con las cuatro imprescindibles primero', () => {
-    expect(SHOT_LIST.map((s) => s.id)).toEqual([...SHOTS]);
-    expect(SHOT_LIST.filter((s) => s.essential).map((s) => s.id)).toEqual(['reposo', 'escucha', 'habla', 'boca']);
-    expect(SHOT_LIST.filter((s) => !s.closedLips).map((s) => s.id)).toEqual(['boca']);
-    // Kling 3.0 filma de 3 a 15 segundos.
-    for (const s of SHOT_LIST) expect(s.seconds >= 3 && s.seconds <= 15, s.id).toBe(true);
+describe('la receta de fotos', () => {
+  it('cada foto está una vez; sin las bocas y los ojos cerrados no hay rostro', () => {
+    expect(PHOTO_LIST.map((p) => p.id)).toEqual([...PHOTOS]);
+    expect(PHOTO_LIST.filter((p) => p.essential).map((p) => p.id)).toEqual(['a', 'e', 'o', 'u', 'f', 's', 'cerrados']);
   });
-
-  it('toda toma empieza y termina en el retrato, sin sonido', () => {
-    for (const id of SHOTS) expect(shotInput(DEFAULT_PERSONA, id, 'https://x/r.png')).toMatchObject({ image_url: 'https://x/r.png', last_image_url: 'https://x/r.png', sound: 'off' });
-    expect(shotPrompt(DEFAULT_PERSONA, 'saluda')).toContain('lips stay gently closed');
-    expect(shotPrompt(DEFAULT_PERSONA, 'boca')).not.toContain('lips stay gently closed');
-  });
-
   it('para un hombre no queda ningún "she" ni "her"', () => {
-    for (const id of SHOTS) expect(shotPrompt({ ...DEFAULT_PERSONA, gender: 'hombre' }, id)).not.toMatch(/\b(she|her|hers|woman)\b/i);
-    expect(portraitPrompt({ ...DEFAULT_PERSONA, gender: 'hombre' })).toContain('man who works');
+    const he = { ...DEFAULT_PERSONA, gender: 'hombre' as const };
+    for (const text of [portraitPrompt(he), ...STILLS.map((id) => stillPrompt(he, id))]) expect(text).not.toMatch(/\b(she|her|hers|woman)\b/i);
   });
-
-  it('el estimado redondea hacia arriba', () => {
-    expect(filmingCents([])).toBe(0);
-    expect(filmingCents(['reposo', 'escucha', 'habla', 'boca'])).toBe(179);
-    expect(filmingCents(SHOTS)).toBe(Math.ceil(SHOT_LIST.reduce((n, s) => n + s.seconds, 0) * 7.14));
+  it('cada foto pide que no cambie nada más', () => {
+    for (const id of PHOTOS) expect(stillPrompt(DEFAULT_PERSONA, id)).toMatch(/^Edit this exact photo\. Keep the same woman, same head position/);
+  });
+  it('se piden de una en una, chicas y a partir de una sola imagen', () => {
+    for (const id of STILLS) expect(stillInput(DEFAULT_PERSONA, id, 'https://x/r.png')).toMatchObject({ image_urls: ['https://x/r.png'], aspect_ratio: '9:16', resolution: '1k', quality: 'low', enhance_prompt: false });
+  });
+  it('un rostro completo cuesta centavos, y el estimado redondea hacia arriba', () => {
+    expect(stillCents(0)).toBe(0);
+    expect(PORTRAIT_CENTS + stillCents(STILLS.length)).toBe(29);
+    expect(HAND_CREDITS).toBe(3.73);
   });
 
   it('una descripción incompleta usa la de siempre; una que no sirve lo dice', () => {
@@ -40,20 +36,38 @@ describe('la receta', () => {
   });
 });
 
-describe('el paquete', () => {
-  it('lo bueno pasa igual y nombra sus archivos', () => {
-    expect(readPack(JSON.parse(JSON.stringify(pack)))).toEqual(pack);
-    expect(packFiles(pack)).toEqual(['retrato.webp', 'reposo.webm', 'boca.webp']);
+describe('el paquete de fotos', () => {
+  it('acepta uno completo', () => {
+    expect(readPack(JSON.parse(text))).toEqual(pack);
+    expect(packFiles(pack)).toHaveLength(PHOTOS.length + 1);
   });
-
-  it('lo roto no pasa', () => {
-    const bad: unknown[] = [
-      null, {}, { ...pack, v: 2 }, { ...pack, clips: {} }, { ...pack, poster: '../x.webp' },
-      { ...pack, clips: { boca: pack.clips.reposo } }, { ...pack, clips: { reposo: { ...pack.clips.reposo, head: [1, 0, 0] } } },
-      { ...pack, clips: { reposo: { ...pack.clips.reposo, head: [1, 0, 0, 1, 0, null] } } },
-      { ...pack, mouth: { ...pack.mouth, rest: 2 } }, { ...pack, mouth: { ...pack.mouth, shapes: [0] } },
-    ];
-    for (const b of bad) expect(readPack(b), JSON.stringify(b)?.slice(0, 60)).toBeNull();
-    for (const f of ['../a.webm', 'a/b.webm', 'a.js', 'A.webm', '']) expect(isPackFileName(f)).toBe(false);
+  const broken: [string, (p: any) => void][] = [
+    ['otra versión', (p) => (p.v = 1)],
+    ['identificador raro', (p) => (p.id = '../otro')],
+    ['archivo fuera de la carpeta', (p) => (p.photos.a.file = '../clave.webp')],
+    ['foto que no existe', (p) => (p.photos.salto = p.photos.a)],
+    ['faltan puntos', (p) => p.points.pop()],
+    ['un punto que no es número', (p) => (p.photos.e.points[3] = null)],
+    ['recorte fuera del retrato', (p) => (p.crop[2] = 900)],
+    ['cara sin ancho', (p) => (p.face[2] = 0)],
+    ['sin fotos', (p) => delete p.photos],
+    ['foto vacía', (p) => (p.photos.o = null)],
+    ['sin la boca de la «a»', (p) => delete p.photos.a],
+    ['sin los ojos cerrados', (p) => delete p.photos.cerrados],
+  ];
+  it.each(broken)('no acepta: %s', (_, harm) => {
+    const p = JSON.parse(text);
+    harm(p);
+    expect(readPack(p)).toBeNull();
+  });
+  it('sin una expresión sigue sirviendo', () => {
+    const p = JSON.parse(text);
+    delete p.photos.piensa;
+    expect(readPack(p)?.photos.piensa).toBeUndefined();
+  });
+  it('no confunde nombres heredados con fotos, ni deja pasar rutas', () => {
+    expect(isPhotoId('constructor')).toBe(false);
+    expect([isPhotoId('base'), isStillId('base')]).toEqual([false, true]);
+    for (const f of ['../a.webp', 'a/b.webp', 'a.js', 'a.mp4', 'A.webp', '']) expect(isPackFileName(f)).toBe(false);
   });
 });

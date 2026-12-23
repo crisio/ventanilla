@@ -40,6 +40,8 @@ export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
   const tab = useSignal<Tab>(boss && atelier.peek() !== null ? 'rostro' : 'pendientes');
   const studio = boss && tab.value === 'rostro' && atelier.value !== null;
   useEffect(() => ref.current?.showModal(), []);
+  // En un teléfono angosto no caben todas, y se puede llegar a Llaves desde el taller.
+  useEffect(() => ref.current?.querySelector(`#tab-${tab.value}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [tab.value]);
   return (
     <dialog ref={ref} class={`cajon ${studio ? 'cajon-taller' : ''}`} aria-label={studio ? 'Crear un rostro' : boss ? 'Administrar' : 'Pendientes'} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       {studio ? <Atelier s={s} onClose={() => ref.current?.close()} onKeys={() => { tab.value = 'llaves'; }} /> : <div class="cajon-caja">
@@ -390,13 +392,13 @@ function Vault({ s }: { s: Session }) {
         read: async () => (await api.vault()).turn,
       }} />}
       {k?.higgsfield && <VaultCard first={k.higgsfield} kind={{
-        title: 'Rostros filmados',
-        why: 'Con esta llave, Higgsfield hace los retratos y las tomas de un rostro realista. La API tiene su propio saldo en dólares, aparte de la suscripción de higgsfield.ai. Sin ella puede filmarlo por fuera y subirlo.',
+        title: 'Rostros realistas',
+        why: 'Con esta llave, Higgsfield hace los retratos y las fotos de un rostro realista. La API tiene su propio saldo en dólares, aparte de la suscripción de higgsfield.ai. Sin ella puede hacerlas a mano y subirlas.',
         none: 'Falta la de Higgsfield',
         write: 'Agregar la de Higgsfield',
         who: 'Higgsfield',
         works: 'Higgsfield la aceptó. Ya puede crear un rostro.',
-        drop: '¿Borrar la llave de Higgsfield? Los rostros ya hechos siguen funcionando, pero no se podrá filmar desde aquí.',
+        drop: '¿Borrar la llave de Higgsfield? Los rostros ya hechos siguen funcionando, pero no se podrán pedir fotos desde aquí.',
         how: <>Entre a <b>cloud.higgsfield.ai</b>, abra las llaves de la API y cree una. Ahí salen los dos datos; el segundo se muestra una sola vez.</>,
         id: { label: 'Key ID' },
         secret: { label: 'Key Secret' },

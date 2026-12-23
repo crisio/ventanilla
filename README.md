@@ -1,6 +1,6 @@
 # Ventanilla
 
-Tótem de atención remota para las oficinas de un proveedor de internet. Alguien llega, **Lucía**, una asistente virtual en 3D, lo saluda. Si pide una persona, un asesor aparece de tamaño natural en videollamada, encuentra su cuenta y enciende el lector de tarjetas de **ese** tótem por el monto exacto. Al aprobarse el pago, el servicio se reactiva solo. Cuando la oficina está cerrada, Lucía hace todo el recorrido.
+Tótem de atención remota para las oficinas de un proveedor de internet. Alguien llega y **Lucía**, una asistente virtual con cara de persona, lo saluda. Si pide una persona, un asesor aparece de tamaño natural en videollamada, encuentra su cuenta y enciende el lector de tarjetas de **ese** tótem por el monto exacto. Al aprobarse el pago, el servicio se reactiva solo. Cuando la oficina está cerrada, Lucía hace todo el recorrido.
 
 ## Verlo en un minuto
 
@@ -33,6 +33,8 @@ packages/core          Las reglas: fila, cobros, Lucía, mensajes. Sin red ni na
 apps/api               Cloudflare Worker: permisos, base de datos, voz. El hub corre aquí.
 apps/web               /  portada    /totem/    /asesor/    /demo/    /recibo/
 tools/pinpad-bridge    Programa del equipo del tótem que maneja la terminal de tarjetas.
+tools/humano           Hacer un rostro realista sin la consola.
+tools/avatar           Rehacer a la Lucía en 3D.
 ```
 
 | Documento | |
@@ -43,7 +45,8 @@ tools/pinpad-bridge    Programa del equipo del tótem que maneja la terminal de 
 | [pagos.md](docs/pagos.md) | Estados de un cobro, conciliación diaria, PCI |
 | [pinpad-bridge](tools/pinpad-bridge/README.md) | Puente, protocolo y qué pedir al banco |
 | [privacidad.md](docs/privacidad.md) | Qué se guarda, ley hondureña, avisos para el tótem |
-| [costos.md](docs/costos.md) | Cuánto cobra Cloudflare, con las cuentas |
+| [rostros](tools/humano/README.md) | De qué fotos sale un rostro realista y cómo hacerlo a mano |
+| [costos.md](docs/costos.md) | Cuánto cobran Cloudflare y Higgsfield, con las cuentas |
 | [SECURITY.md](SECURITY.md) | Amenazas, qué las frena y qué no |
 
 ## Publicarlo
@@ -148,16 +151,22 @@ INSERT INTO invoices (id, customer_code, period, amount_cents, due_date) VALUES
   ('F-5001-202612', '5001', '2026-12', 89900, '2026-12-05');
 ```
 
-## Un rostro que se vea humano
+## El rostro de Lucía
 
-Los tótems empiezan con Lucía en 3D. En *Administrar → Rostro* se crea una persona inventada que se ve real: se describe, se escoge su retrato y se filma una sola vez, en tomas cortas y sin sonido. Después dice cualquier frase, con los labios al paso de la voz.
+Parece una persona, pero no existe: es un retrato inventado y 12 ediciones de ese mismo retrato, con la boca de cada sonido, los ojos cerrados o una expresión. El tótem las mezcla en vivo, con los labios al paso de la voz y la mirada en quien tiene enfrente. No hay video. Pesa 0.6 MB y no cuesta nada por visita.
 
-- **Con la llave de Higgsfield** (*Administrar → Llaves*), los retratos y las tomas se piden desde ahí. Cada pedido dice antes cuánto cuesta; lo cobra la API de Higgsfield, que tiene su propio saldo, aparte de la suscripción de higgsfield.ai.
-- **Sin la llave**, se copia la receta, se hace con su propia cuenta y se suben el retrato y los videos.
+- **La demostración** ya lo trae, en `apps/web/public/humanos/lucia`.
+- **Un tótem conectado a su servidor** empieza con la Lucía en 3D, hasta que un supervisor ponga un rostro en *Administrar → Rostro*. La 3D queda de respaldo: si el realista no carga, atiende ella.
 
-Con cuatro tomas ya puede atender; las otras trece agregan expresiones y gestos. El navegador del supervisor las revisa y las prepara: hágalo en una computadora con Chrome o Edge. Al usarlo, cada tótem cambia cuando está libre, y se puede volver a la Lucía 3D en cualquier momento.
+Para crear otro se describe a la persona, se escoge uno de cuatro retratos y de ahí salen la foto base y las 12 demás:
 
-No suba la foto de una persona real.
+- **Con la llave de Higgsfield** (*Administrar → Llaves*), todo se pide desde la consola. Cada pedido dice antes cuánto cuesta: unos **$0.29 por el rostro completo**, una sola vez. Lo cobra la API de Higgsfield, que tiene su propio saldo, aparte de la suscripción de higgsfield.ai.
+- **Sin la llave**, se copian las recetas, se hacen con su propia cuenta (unos 3.73 créditos) y se suben.
+- **Sin la consola**, con [tools/humano](tools/humano/README.md).
+
+Con la base, las seis bocas y los ojos cerrados ya puede atender; las otras cinco le dan expresiones. El navegador del supervisor las revisa y las prepara: hágalo en una computadora con Chrome o Edge. Al usarlo, cada tótem cambia cuando está libre, y se puede volver a la Lucía en 3D en cualquier momento.
+
+**No suba la foto de una persona real:** el sistema no puede notarlo.
 
 Los tótems hablan siempre con voz de mujer y se presentan como «la asistente virtual». Con un hombre, la cara y la voz no van a coincidir.
 
@@ -199,15 +208,14 @@ npm run e2e              # la demostración: de día con una persona, de noche c
 npm run e2e:servidor     # con Worker, base y puente: instala, vincula, cobra, recarga y se cae a medio pago
 ```
 
-Y dos del rostro realista, que no se conectan a Higgsfield ni gastan. Las tomas de ensayo salen del modelo 3D: `tools/humano/README.md` dice cómo hacerlas.
+Y dos del rostro realista, que no se conectan a Higgsfield ni gastan:
 
 ```bash
-cd apps/web
-TOMAS=carpeta node e2e/rostro.mjs    # crear uno de principio a fin, con llave y sin ella: unos 4 minutos
-HUMANO=carpeta node e2e/humano.mjs   # el reproductor en el tótem, con lo que deja procesar.mjs
+npm run e2e:rostro -w @ventanilla/web    # crear uno de principio a fin en la consola, con llave y sin ella
+npm run e2e:humano -w @ventanilla/web    # el que trae el sitio, en el tótem; HUMANO=carpeta prueba otro
 ```
 
-En la dirección del tótem, `?avatar=3d` usa la Lucía 3D aunque haya un rostro en uso, y `?avatar=fijo` deja solo el retrato, para equipos sin tarjeta gráfica.
+En la dirección del tótem, `?avatar=3d` usa la Lucía en 3D aunque haya un rostro en uso, y `?avatar=fijo` deja solo un retrato de ella, para equipos sin tarjeta gráfica.
 
 Con el servidor en su máquina, sin cuenta de Cloudflare:
 

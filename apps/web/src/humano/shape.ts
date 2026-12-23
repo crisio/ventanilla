@@ -1,11 +1,11 @@
 /**
- * De los puntos de la cara a números: dónde está la cabeza, qué forma tiene la boca y qué bocas
- * conviene guardar. Solo cuentas: ni video ni navegador, así que se prueba solo.
+ * De los puntos de la cara a números: dónde está la cabeza y qué forma tiene la boca. Solo
+ * cuentas, sin navegador: así se prueba solo.
  *
- * Los puntos son los 478 de MediaPipe, en píxeles del video; `z` va en la misma escala.
+ * Los puntos son los 478 de MediaPipe, en píxeles del retrato; `z` va en la misma escala.
  */
-import type { Affine, Box } from '@ventanilla/core';
-import { apply, invert, type Point } from './affine.ts';
+import type { Box } from '@ventanilla/core';
+import { type Affine, apply, invert, type Point } from './affine.ts';
 
 export type Point3 = readonly [number, number, number];
 
@@ -24,9 +24,6 @@ const LIPS = {
   corners: [61, 291],
   /** Pares arriba–abajo del borde de adentro. */
   gap: [[82, 87], [13, 14], [312, 317]],
-  /** Grosor visible de cada labio, del borde de afuera al de adentro. */
-  upper: [[37, 82], [0, 13], [267, 312]],
-  lower: [[87, 84], [14, 17], [317, 314]],
 } as const;
 
 /* ─────────────── cuentas chicas ─────────────── */
@@ -71,8 +68,6 @@ export function quantile(values: readonly number[], q: number): number {
   const i = Math.floor(x);
   return s[i]! + ((s[i + 1] ?? s[i]!) - s[i]!) * (x - i);
 }
-
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
 /* ─────────────── la cabeza ─────────────── */
 
@@ -133,28 +128,6 @@ function turnOnly(u: number[], v: number[]): [number[], number[]] {
   return [[...mixed(d, -b), 0], [...mixed(-b, a), 0]];
 }
 
-/** Suaviza sin atrasar: cada muestra se promedia con las de antes y las de después. */
-export function smoothTrack(track: readonly Affine[], sigma: number): Affine[] {
-  const n = track.length;
-  const reach = Math.ceil(sigma * 3);
-  // En las puntas se refleja alrededor del extremo: así no se frena antes de llegar.
-  const at = (i: number, k: number): number => {
-    if (i < 0) return 2 * track[0]![k]! - track[Math.min(n - 1, -i)]![k]!;
-    if (i >= n) return 2 * track[n - 1]![k]! - track[Math.max(0, 2 * (n - 1) - i)]![k]!;
-    return track[i]![k]!;
-  };
-  return track.map((_, i) => {
-    let total = 0;
-    const out = [0, 0, 0, 0, 0, 0];
-    for (let j = -reach; j <= reach; j++) {
-      const w = Math.exp(-0.5 * (j / sigma) ** 2);
-      total += w;
-      for (let k = 0; k < 6; k++) out[k]! += w * at(i + j, k);
-    }
-    return out.map((v) => v / total) as unknown as Affine;
-  });
-}
-
 /** La distancia, en píxeles, entre lo que dos ajustes hacen con la caja. */
 export function distance(p: Affine, q: Affine, [x, y, w, h]: Box): number {
   const corners: Point[] = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]];
@@ -164,32 +137,13 @@ export function distance(p: Affine, q: Affine, [x, y, w, h]: Box): number {
   }));
 }
 
-/**
- * Si la toma termina casi donde empezó, los extremos se hacen iguales y al repetirla no hay
- * salto. Si terminó en otro lado se deja como está: la boca tiene que seguir a la imagen.
- */
-export function closeLoop(track: readonly Affine[], box: Box, tolerance: number, ramp: number): Affine[] {
-  const n = track.length;
-  const [first, last] = [track[0]!, track[n - 1]!];
-  if (n < ramp * 2 || distance(first, last, box) > tolerance) return [...track];
-  return track.map((m, i) => {
-    const head = Math.max(0, 1 - i / ramp) / 2;
-    const tail = Math.max(0, 1 - (n - 1 - i) / ramp) / 2;
-    return m.map((v, k) => v + (last[k]! - first[k]!) * (head - tail)) as unknown as Affine;
-  });
-}
-
 /* ─────────────── la boca ─────────────── */
 
 /** Medidas de la boca en píxeles del retrato, ya sin el movimiento de la cabeza. */
 export interface Lips {
+  /** Lo que se separan los labios. */
   gap: number;
   width: number;
-  upper: number;
-  lower: number;
-  /** De la nariz al labio de arriba, y de la nariz a la barbilla. */
-  lip: number;
-  chin: number;
 }
 
 export function measureLips(points: readonly Point3[], head: Affine): Lips {
@@ -198,72 +152,5 @@ export function measureLips(points: readonly Point3[], head: Affine): Lips {
   // Hacia abajo cuenta positivo: si los labios se montan, la abertura es cero y no al revés.
   const drop = (pairs: readonly (readonly [number, number])[]) => pairs.reduce((s, [a, b]) => s + Math.max(0, at(b)[1] - at(a)[1]), 0) / pairs.length;
   const [l, r] = [at(LIPS.corners[0]), at(LIPS.corners[1])];
-  return {
-    gap: drop(LIPS.gap), width: Math.hypot(r[0] - l[0], r[1] - l[1]), upper: drop(LIPS.upper), lower: drop(LIPS.lower),
-    lip: drop([[2, 0]]), chin: drop([[2, 152]]),
-  };
-}
-
-/** Abierta, ancha, labios apretados, labio bajo los dientes. De 0 a 1. */
-export type Shape = readonly [number, number, number, number];
-
-/** Lo que se nota menos que esto es ruido del detector, no un gesto. Partes del ancho de la boca. */
-const LEAST = { gap: 0.12, width: 0.06, thin: 0.08 } as const;
-
-/** Los cuatro números de cada cuadro, medidos contra la boca del retrato y repartidos en lo que da la toma. */
-export function lipShapes(lips: readonly Lips[], calm: Lips): Shape[] {
-  const unit = calm.width;
-  const open = scale(lips.map((l) => l.gap), 0, LEAST.gap * unit);
-  const low = quantile(lips.map((l) => l.width), 0.03);
-  const wide = scale(lips.map((l) => l.width - low), 0, LEAST.width * unit);
-  const thinner = (k: 'upper' | 'lower') => lips.map((l) => (calm[k] - l[k]) / Math.max(1, calm[k]));
-  const [up, down] = [thinner('upper'), thinner('lower')];
-  // Apretados: los dos labios se esconden y no queda abertura.
-  const pressed = scale(lips.map((l, i) => Math.max(0, Math.min(up[i]!, down[i]!)) * (1 - smooth(0.02, 0.09, l.gap / unit))), 0, LEAST.thin);
-  // Bajo los dientes: el de arriba sube, el de abajo se esconde y la quijada casi no baja. Redonda, no es una f.
-  const under = scale(lips.map((l, i) => {
-    const raised = Math.max(0, calm.lip + calm.upper - l.lip - l.upper) / unit;
-    const hidden = Math.max(0, down[i]! - Math.max(0, up[i]!) * 0.7);
-    return (raised * 2 + hidden) * smooth(0.02, 0.07, l.gap / unit) * (1 - smooth(0.16, 0.26, l.gap / unit)) * (1 - smooth(0.03, 0.09, (l.chin - calm.chin) / unit)) * (1 - smooth(0.1, 0.2, (unit - l.width) / unit));
-  }), 0, LEAST.thin);
-  return lips.map((_, i) => [open[i]!, wide[i]!, pressed[i]!, under[i]!]);
-}
-
-const smooth = (a: number, b: number, x: number): number => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-
-/** De `from` a lo más alto que se ve seguido en la toma; un cuadro suelto no manda. */
-function scale(values: number[], from: number, least: number): number[] {
-  const top = Math.max(quantile(values, 0.97), from + least);
-  return values.map((v) => clamp01((v - from) / (top - from)));
-}
-
-const apart = (a: Shape, b: Shape): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]);
-
-/**
- * Qué bocas se guardan. Salen primero las repetidas: así queda toda la variedad y también los
- * pasos entre una y otra, que son los que hacen suave el movimiento. En el orden en que se filmaron.
- */
-export function chooseMouths(shapes: readonly Shape[], usable: readonly boolean[], keep: number, min: number, max: number): number[] {
-  let left = shapes.map((_, i) => i).filter((i) => usable[i] || i === keep);
-  const near = new Map<number, [number, number]>();
-  const closest = (i: number): [number, number] => {
-    let best: [number, number] = [Infinity, -1];
-    for (const j of left) if (j !== i) {
-      const d = apart(shapes[i]!, shapes[j]!);
-      if (d < best[0]) best = [d, j];
-    }
-    return best;
-  };
-  for (const i of left) near.set(i, closest(i));
-  while (left.length > min) {
-    let drop = -1;
-    for (const i of left) if (i !== keep && (drop < 0 || near.get(i)![0] < near.get(drop)![0])) drop = i;
-    if (drop < 0 || (left.length <= max && near.get(drop)![0] > 0.012)) break;
-    left = left.filter((i) => i !== drop);
-    for (const i of left) if (near.get(i)![1] === drop) near.set(i, closest(i));
-  }
-  return left;
+  return { gap: drop(LIPS.gap), width: Math.hypot(r[0] - l[0], r[1] - l[1]) };
 }

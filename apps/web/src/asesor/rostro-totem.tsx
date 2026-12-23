@@ -1,10 +1,11 @@
 import { useSignal, type Signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { FRAME, type HumanPack, type ShotId } from '@ventanilla/core';
+import { FRAME, type HumanPack, type StillId } from '@ventanilla/core';
 import type { AvatarStage } from '../avatar/types.ts';
 import { Spinner } from './bits.tsx';
 import type { Taller } from './rostro-taller.ts';
+import { titleOf } from './rostro-words.ts';
 
 /** El tótem de la pared: ahí se ve a la persona, igual que la van a ver los clientes. */
 
@@ -33,17 +34,23 @@ export function Photo({ get, id, alt }: { get: () => Promise<Blob>; id: unknown;
   return url ? <img class="pantalla-todo" src={url} alt={alt} width={FRAME.width} height={FRAME.height} /> : <p class="pantalla-falta"><Spinner /></p>;
 }
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Una toma guardada. De la boca no hay video que ver: se muestran los labios que salieron de ella. */
-export function TakeView({ t, id }: { t: Taller; id: ShotId }) {
-  const k = t.kept.value[id]!;
-  const url = useBlob(() => t.file(id), k.sha);
-  if (url === null) return <p class="pantalla-falta">No se pudo traer esta toma.</p>;
-  if (!url) return <p class="pantalla-falta"><Spinner /></p>;
-  return id === 'boca'
-    ? <div class="pantalla-bocas"><img src={url} alt={`${k.mouth?.count ?? ''} posiciones de los labios`} /></div>
-    : <video class="pantalla-todo" src={url} autoplay={!still()} controls={still()} loop muted playsinline disablePictureInPicture />;
+/** Una foto en su lugar sobre la base, con la orilla difuminada: así la mezcla el tótem. De una a otra solo cambia la cara. */
+export function StillView({ t, id }: { t: Taller; id: StillId }) {
+  const kept = t.kept.value;
+  const mask = useId();
+  const base = useBlob(() => t.file('base'), kept.base?.sha);
+  const over = useBlob(id === 'base' ? null : () => t.file(id), kept[id]?.sha);
+  if (base === null || over === null) return <p class="pantalla-falta">No se pudo traer esta foto.</p>;
+  if (!base) return <p class="pantalla-falta"><Spinner /></p>;
+  const [x, y, width, height] = kept.base?.portrait?.crop ?? [0, 0, FRAME.width, FRAME.height];
+  return (
+    <svg class="pantalla-todo" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={titleOf(id)}>
+      <radialGradient id={mask}><stop offset="0.8" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+      <mask id={`${mask}-m`}><ellipse cx={x + width / 2} cy={y + height / 2} rx={width / 2} ry={height / 2} fill={`url(#${mask})`} /></mask>
+      <image href={base} width={FRAME.width} height={FRAME.height} />
+      {over && <image key={over} class="aparece" href={over} x={x} y={y} width={width} height={height} preserveAspectRatio="none" mask={`url(#${mask}-m)`} />}
+    </svg>
+  );
 }
 
 /** El mismo escenario que usa el tótem, con lo que hay hasta ahora. */
@@ -61,7 +68,7 @@ export function LiveView({ t, pack, stage }: { t: Taller; pack: Signal<HumanPack
     void (async () => {
       const [{ HumanStage }, p] = await Promise.all([import('../humano/stage.ts'), t.pack()]);
       if (gone) return;
-      const s: AvatarStage = new HumanStage({ pack: p, load: t.load }, p);
+      const s: AvatarStage = new HumanStage({ pack: p, load: t.load });
       made = s;
       await s.mount(el.current!, (r) => { ratio.value = r; });
       if (gone) return;

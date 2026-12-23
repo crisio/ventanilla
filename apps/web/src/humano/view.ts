@@ -1,4 +1,4 @@
-/** Lo que comparten el rostro filmado y el de fotos: encuadre, luz del día y adelanto de la boca. */
+/** Encuadre, luz del día y adelanto de la boca de un rostro realista. */
 import type { Box } from '@ventanilla/core';
 import { clamp } from '../avatar/motion.ts';
 import type { VisemeTimeline } from '../avatar/visemes-es.ts';
@@ -24,7 +24,7 @@ export const LEAD = 0.05;
 /** Altura de los ojos desde el borde de arriba (0–1): la misma que Lucía en 3D. */
 export const EYES = { medium: 0.385, close: 0.4 } as const;
 
-/** Alto visible, en píxeles del video. La toma siempre cubre la pantalla entera. */
+/** Alto visible, en píxeles del retrato. Siempre cubre la pantalla entera. */
 export function heightFor(p: Framed, aspect: number, framing: keyof typeof EYES): number {
   const eyes = EYES[framing];
   // Un pelo menos que el máximo: al seguir a la persona no se debe asomar el borde.

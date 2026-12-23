@@ -1827,6 +1827,15 @@ h1 {
   .cajon-caja {
     padding-inline: 18px;
   }
+  /* Las cinco caben en un teléfono, aun con la cuenta de pendientes. */
+  .pestanas {
+    gap: 2px;
+  }
+  .pestanas button {
+    gap: 4px;
+    padding-inline: 2px;
+    font-size: 15px;
+  }
   .codigo-n {
     font-size: 58px;
   }

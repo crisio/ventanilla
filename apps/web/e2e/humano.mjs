@@ -1,10 +1,10 @@
 /**
- * El tótem con un rostro realista, de fotos o filmado, en un navegador real:
+ * El tótem con un rostro realista en un navegador real:
  *   el rostro   → aparece, respira, mueve los labios al hablar y los descansa al callar;
- *   sin three   → nada de Lucía en 3D se descarga si no hace falta;
+ *   sin three   → nada de Lucía en 3D se descarga si no hace falta, ni el modelo que mide caras;
  *   paquete roto → atiende Lucía en 3D y la conversación sigue.
  *
- *   node e2e/humano.mjs                  con la Lucía de fotos que trae el sitio
+ *   node e2e/humano.mjs                  con la Lucía que trae el sitio
  *   HUMANO=carpeta node e2e/humano.mjs   con otro paquete: humano.json y sus archivos
  *   E2E_URL=http://…                    prueba contra algo que ya está corriendo
  *   CAPTURAS=carpeta                    guarda una imagen de cada paso
@@ -30,7 +30,6 @@ if (!existsSync(join(folder, 'humano.json'))) {
   process.exit(2);
 }
 const pack = JSON.parse(readFileSync(join(folder, 'humano.json'), 'utf8'));
-const photos = pack.v === 2;
 
 const shots = process.env.CAPTURAS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -60,7 +59,7 @@ const browser = await chromium.launch({
 const problems = [];
 const t0 = Date.now();
 const step = (s) => console.log(`  ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${s}`);
-const TYPES = { webm: 'video/webm', mp4: 'video/mp4', webp: 'image/webp', json: 'application/json' };
+const TYPES = { webp: 'image/webp', json: 'application/json' };
 
 /** El paquete se sirve desde su carpeta, sin copiarlo al sitio. `missing`: los que dan 404. */
 async function open(id, name, missing = []) {
@@ -112,18 +111,13 @@ const changed = (a, b, box, slack = 0) =>
     return best;
   }, [a.toString('base64'), b.toString('base64'), box.map(Math.round), slack]);
 
-/** En el de fotos no hay caja de la boca: sale de los puntos de los labios y la barbilla. */
-function lipsBox() {
-  const at = (i) => pack.points.slice(i * 3, i * 3 + 2);
-  const [[left], [right], [, top], [, chin]] = [61, 291, 2, 152].map(at);
-  return [left, top, right - left, chin - top];
-}
-/** Dónde quedan los labios en pantalla, con la misma cuenta de `heightFor`. */
+/** Dónde queda la boca en pantalla, con la misma cuenta de `heightFor`: entre las comisuras, de la nariz a la barbilla. */
 async function mouthOnScreen(p) {
   const box = await p.locator('.avatar-3d canvas').boundingBox();
   const tall = 0.985 * Math.min(pack.height, (pack.width * box.height) / box.width, pack.eyes[1] / 0.385, (pack.height - pack.eyes[1]) / 0.615);
   const k = box.height / tall;
-  const [x, y, w, h] = photos ? lipsBox() : pack.mouth.box;
+  const [[x], [right], [, y], [, chin]] = [61, 291, 2, 152].map((i) => pack.points.slice(i * 3, i * 3 + 2));
+  const [w, h] = [right - x, chin - y];
   return [box.x + box.width / 2 + (x + w * 0.2 - pack.eyes[0]) * k, box.y + 0.385 * box.height + (y + h * 0.15 - pack.eyes[1]) * k, w * 0.6 * k, h * 0.5 * k];
 }
 /** Cuánto cambian los labios de una captura a la otra: la mediana de varias parejas. */
@@ -140,7 +134,7 @@ async function lips(p, pairs) {
 }
 
 async function real() {
-  console.log(photos ? 'Con un rostro de fotos' : 'Con un rostro filmado');
+  console.log(`Con el rostro de ${folder}`);
   const { ctx, p, files } = await open('prueba', 'rostro');
   await p.locator('.avatar[data-quien="humano"] canvas').waitFor();
   await p.locator('.avatar[data-lista="true"]').waitFor();
@@ -172,12 +166,16 @@ async function real() {
   }
   assert.deepEqual(heavy, [], 'con un rostro realista no se descarga nada de Lucía en 3D');
   step('no se descargó three.js ni el modelo');
+  // docs/privacidad.md lo promete: ese modelo solo ve a la persona inventada, en el taller de rostros.
+  assert.ok(files.some((r) => /vision\/face\.tflite/.test(r.url())), 'el tótem nota si hay alguien enfrente');
+  assert.ok(!files.some((r) => /face_landmarker/.test(r.url())), 'el tótem no descarga el modelo que mide caras');
+  step('la cámara solo pasa por el detector de presencia');
   await ctx.close();
 }
 
 async function broken() {
   console.log('Con un paquete roto');
-  const { ctx, p } = await open('roto', 'paquete roto', [photos ? pack.photos.a.file : pack.clips.reposo.file]);
+  const { ctx, p } = await open('roto', 'paquete roto', [pack.photos.a.file]);
   await p.locator('.avatar[data-quien="3d"]').waitFor();
   await p.locator('.invitacion').click();
   await p.locator('.subtitulo', { hasText: /ayudar/ }).waitFor();

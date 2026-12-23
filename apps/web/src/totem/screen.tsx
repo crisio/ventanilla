@@ -54,7 +54,7 @@ const LOOK_AGAIN = 10 * 60_000;
 
 function AvatarHost({ k }: { k: Kiosk }) {
   const el = useRef<HTMLDivElement>(null);
-  /** `null` mientras se averigua: si hay un rostro filmado, no se asoma antes la cara de otra. */
+  /** `null` mientras se averigua: si hay un rostro realista, no se asoma antes la cara de otra. */
   const [who, setWho] = useState<'humano' | '3d' | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {

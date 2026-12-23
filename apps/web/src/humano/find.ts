@@ -1,15 +1,15 @@
 /**
  * Qué rostro realista toca mostrar y de dónde salen sus archivos.
  *
- * Son hasta 20 MB: se guardan en el navegador para que un tótem que se reinicia no los
+ * Se guardan en el navegador para que un tótem que se reinicia no los
  * vuelva a bajar, y para que arranque con su cara de siempre aunque no haya red.
  */
-import { type FacePack, facePackFiles, PACK_FILE, readFacePack } from '@ventanilla/core';
+import { type HumanPack, PACK_FILE, packFiles, readPack } from '@ventanilla/core';
 import { API_URL, BASE } from '../lib/config.ts';
 
 /** Lo que hace falta para darle vida: el paquete y de dónde leer sus archivos. */
 export interface HumanSource {
-  pack: FacePack;
+  pack: HumanPack;
   load(name: string, signal: AbortSignal): Promise<Blob>;
   /** Se llama cuando ya cargó entero. */
   loaded?(): void;
@@ -33,7 +33,7 @@ const store = async (): Promise<Cache | null> => ('caches' in globalThis ? cache
 const again = new Set<string>();
 
 /** `where`: carpeta con `/` al final. */
-export function human(pack: FacePack, where: string, version: string, token: string | null): Human {
+export function human(pack: HumanPack, where: string, version: string, token: string | null): Human {
   const url = (name: string) => new URL(`${where}${name}?v=${version}`, location.href).href;
   const key = `${where}@${version}`;
   let cut = false;
@@ -42,7 +42,7 @@ export function human(pack: FacePack, where: string, version: string, token: str
       headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: AbortSignal.any([signal, AbortSignal.timeout(FILE_TIMEOUT)]),
     });
-    // Un wifi que pide registrarse contesta «200» con su propia página: eso no se guarda como si fuera el video.
+    // Un wifi que pide registrarse contesta «200» con su propia página: eso no se guarda como si fuera la foto.
     if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${name}: ${r.status}`);
     return r.blob();
   };
@@ -66,12 +66,12 @@ export function human(pack: FacePack, where: string, version: string, token: str
       if (cut || again.has(key)) return;
       again.add(key);
       void store()
-        .then((kept) => Promise.all(facePackFiles(pack).map((f) => kept?.delete(url(f)))))
+        .then((kept) => Promise.all(packFiles(pack).map((f) => kept?.delete(url(f)))))
         .catch(() => undefined);
     },
     /** Ya no hacen falta los otros rostros ni las versiones viejas. */
     loaded() {
-      const mine = new Set([...facePackFiles(pack).map(url), LAST()]);
+      const mine = new Set([...packFiles(pack).map(url), LAST()]);
       void store()
         .then(async (kept) => {
           for (const old of (await kept?.keys()) ?? []) if (!mine.has(old.url)) await kept!.delete(old);
@@ -87,7 +87,7 @@ const LAST = () => new URL(`${BASE}humanos/ultimo`, location.href).href;
 
 const fromServer = (answer: unknown, token: string): Human | null => {
   const { pack: raw, version } = (answer ?? {}) as { pack?: unknown; version?: unknown };
-  const pack = readFacePack(raw);
+  const pack = readPack(raw);
   return pack && human(pack, `${API_URL}/api/humanos/${pack.id}/archivos/`, String(Number(version) || 0), token);
 };
 
@@ -119,7 +119,7 @@ async function fromSite(id: string): Promise<Human | null> {
   const r = await fetch(where + PACK_FILE, { cache: 'no-cache', signal: AbortSignal.timeout(ASK_TIMEOUT) });
   if (!r.ok) throw new Error(`${PACK_FILE}: ${r.status}`);
   const text = await r.text();
-  const pack = readFacePack(JSON.parse(text));
+  const pack = readPack(JSON.parse(text));
   if (!pack) throw new Error(`El paquete «${id}» no cuadra con el formato.`);
   return human(pack, where, fingerprint(text), null);
 }

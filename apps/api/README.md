@@ -36,7 +36,7 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/vault.ts` | La bóveda: llaves de otros servicios, cifradas en D1. Se escriben en la consola y no vuelven a salir. |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
 | `src/humans.ts` | Rostros realistas: crearlos, publicarlos, ponerlos en uso y lo que bajan los tótems |
-| `src/filming.ts` | Los retratos y las tomas que se piden a Higgsfield. **Aquí se gasta.** |
+| `src/photos.ts` | Los retratos y las fotos que se piden a Higgsfield. **Aquí se gasta.** |
 | `src/higgsfield.ts` | Lo único que habla con Higgsfield: la llave, los pedidos y la descarga |
 | `src/human-files.ts` | Archivos en D1, en partes de 1 MB |
 | `src/config.ts` | Modelos, plazos y límites: lo que se ajusta sin tocar la lógica |
@@ -114,7 +114,7 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 
 ### Rostros realistas
 
-Los tipos (`HumanProject`, `HumanPack`, `ShotId`) están en `packages/core/src/humano.ts`.
+Los tipos (`HumanProject`, `HumanPack`, `StillId`) están en `packages/core/src/humano.ts`.
 
 | Ruta | Quién | Respuesta |
 |---|---|---|
@@ -124,22 +124,23 @@ Los tipos (`HumanProject`, `HumanPack`, `ShotId`) están en `packages/core/src/h
 | `DELETE /api/humanos/:id` | supervisor | `{ok}` y se borra todo lo suyo; 409 `en_uso` si es el que se ve |
 | `POST /api/humanos/:id/retratos` `{cents}` | supervisor | Pide 4 retratos. **Gasta.** |
 | `GET /api/humanos/:id/retratos/:n` | supervisor, o con firma | la imagen; `n` empieza en 1 y nunca cambia de imagen |
-| `POST /api/humanos/:id/retrato` `{n}` | supervisor | Escoge uno; 409 `ya_se_filma` si ya hay tomas |
+| `POST /api/humanos/:id/retrato` `{n}` | supervisor | Escoge uno; 409 `ya_hay_fotos` si ya hay alguna que salió de otro |
 | `POST /api/humanos/:id/retrato/propio` (PNG, JPEG o WebP, hasta 1.5 MB) | supervisor | Agrega uno hecho afuera y lo deja escogido |
-| `POST /api/humanos/:id/tomas` `{shots, cents, again?}` | supervisor | Pide esas tomas. **Gasta.** Para repetir una ya `lista` va sola, y `again` es su `at`; si no, 409 `ya_lista`. |
-| `GET /api/humanos/:id/tomas/:toma` | supervisor | el video tal como lo entregó Higgsfield, sin guardarlo |
-| `POST /api/humanos/:id/tomas/:toma/fallo` `{problem, at}` | supervisor | La consola la revisó y no sirve. `at` es el de la que revisó; si ya cambió, 409 `sin_toma`. |
-| `POST /api/humanos/:id/archivos/:nombre?parte=1&de=3&toma=…` (hasta 1 MB por parte) | supervisor | `{ok}`. Con la última parte, esa toma queda `lista`. |
+| `POST /api/humanos/:id/fotos` `{photos, cents, again?}` | supervisor | Pide esas fotos. **Gasta.** La `base` va sola; las otras 12, cuando ya está `lista` (si no, 409 `sin_base`). Para repetir una ya `lista` va sola, y `again` es su `at`; si no, 409 `ya_lista`. |
+| `GET /api/humanos/:id/fotos/:foto` | supervisor | la imagen tal como la entregó Higgsfield, sin guardarla |
+| `POST /api/humanos/:id/fotos/:foto/fallo` `{problem, at}` | supervisor | La consola la revisó y no sirve. `at` es el de la que revisó; si ya cambió, 409 `sin_foto`. |
+| `GET /api/humanos/:id/base?hasta=…&firma=…` | solo con firma | la base, para que Higgsfield saque de ella las demás |
+| `POST /api/humanos/:id/archivos/:nombre?foto=…` (hasta 1 MB) | supervisor | `{ok}`. `foto` va con el último archivo de esa foto y la deja `lista`. |
 | `POST /api/humanos/:id/publicar` `{pack}` | supervisor | 409 `faltan_archivos` si alguno no está completo |
 | `POST /api/humanos/:id/usar`, `POST /api/humanos/usar-3d` | supervisor | `{humanos}`; cambia lo que muestran los tótems |
 | `GET /api/humanos/activo` | tótem o asesor | `{version, pack}`; `pack: null` es la Lucía en 3D. Con `If-None-Match`, 304 si no cambió. |
 | `GET /api/humanos/:id/archivos/:nombre?v=<version>` | tótem o asesor: solo el que está en uso | el archivo, guardable para siempre; 409 `cambio_el_rostro` si esa versión ya no está |
 
-**Un pedido no se paga dos veces.** Se anota en la base antes de llamar a Higgsfield, y mientras esté pedido o sin revisar no se puede volver a pedir: ni con dos clics, ni desde otra consola. `cents` es el estimado que vio la persona; si no coincide con el del servidor, 409 `cambio_el_estimado` y no se pide nada. El servidor nunca reintenta: si Higgsfield no contestó, la toma queda en `fallo` y dice que se revise en su cuenta antes de repetirla. Una toma que ya está `lista` solo se repite a propósito, diciendo cuál se vio: una pantalla que quedó vieja no la vuelve a pagar. Descartarla sigue la misma regla, así una consola no daña lo que otra ya guardó.
+**Un pedido no se paga dos veces.** Se anota en la base antes de llamar a Higgsfield, y mientras esté pedido o sin revisar no se puede volver a pedir: ni con dos clics, ni desde otra consola. `cents` es el estimado que vio la persona; si no coincide con el del servidor, 409 `cambio_el_estimado` y no se pide nada. El servidor nunca reintenta: si Higgsfield no contestó, la foto queda en `fallo` y dice que se revise en su cuenta antes de repetirla. Una foto que ya está `lista` solo se repite a propósito, diciendo cuál se vio: una pantalla que quedó vieja no la vuelve a pagar. Descartarla sigue la misma regla, así una consola no daña lo que otra ya guardó.
 
 **Lo que se sube no se ve hasta publicarlo.** Cada publicación sube `version` y los tótems siguen con lo anterior hasta que vuelven a preguntar.
 
-**Higgsfield tiene que ver el retrato** para filmar a partir de él. Si lo hizo Higgsfield y sigue donde lo entregó, se le da esa dirección. Si no, una de esta API con firma (`?hasta=…&firma=…`), que abre solo esa imagen y por un día. Por eso `wrangler dev` no sirve para filmar con un retrato propio.
+**Higgsfield tiene que ver la imagen de la que parte**: el retrato para la base, y la base para las demás. Si la hizo él y sigue donde la entregó, se le da esa dirección. Si no, una de esta API con firma (`?hasta=…&firma=…`), que abre solo esa imagen y por un día. Por eso con `wrangler dev` no se le puede pedir nada a partir de una imagen propia.
 
 **La contraseña nunca llega.** `key` es `hex(PBKDF2-SHA256(contraseña, "ventanilla:v1:" + usuario, 600000, 256 bits))`, con el usuario en minúsculas. El servidor guarda solo un HMAC de esa clave.
 
@@ -195,8 +196,8 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 | Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |
 | Audio escuchado por tótem | 200 MB al día (unas 2 horas) |
 | Peticiones de voz | 30 por minuto y tótem, de cada tipo |
-| Pedidos a Higgsfield | $30 por rostro y $40 al día entre todos, según el estimado; 20 solicitudes por minuto y supervisor |
-| Rostros | 8 guardados, con 24 retratos cada uno. Un archivo, hasta 12 MB; el paquete publicado, hasta 60 MB. |
+| Pedidos a Higgsfield | $5 por rostro y $10 al día entre todos, según el estimado; 20 solicitudes por minuto y supervisor |
+| Rostros | 8 guardados, con 24 retratos cada uno. Un archivo, hasta 1 MB; el paquete que baja un tótem, hasta 8 MB; todo lo guardado de un rostro sin contar retratos, hasta 60 MB. |
 
 Los de "por minuto" los lleva Cloudflare, son aproximados y se cuentan por ubicación. Los demás son exactos. En IPv6, todo el bloque de una conexión (/64) cuenta como una sola dirección.
 

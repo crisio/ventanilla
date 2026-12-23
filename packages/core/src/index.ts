@@ -8,4 +8,3 @@ export * from './assistant.ts';
 export * from './hub.ts';
 export * from './demo-data.ts';
 export * from './humano.ts';
-export * from './fotos.ts';

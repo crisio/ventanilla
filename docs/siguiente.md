@@ -35,9 +35,9 @@ Con una persona al lado y cobros simulados. Hay cosas que solo se saben ahí: si
 
 Para quien oye poco y para oficinas ruidosas. Lucía ya tiene subtítulos; la llamada con una persona, no. Transcribir a los dos lados de forma continua con Nova-3 por WebSocket cuesta $0.0092 el minuto por lado: una llamada de 5 minutos, unos $0.09. Es el audio de una conversación privada: exige avisarlo antes.
 
-### Lucía fotorrealista
+### Un avatar por streaming
 
-Hoy se dibuja en el tótem: cuesta cero por minuto y sigue ahí si falla un servicio. Los avatares por streaming se ven como una persona y cobran por minuto de conexión.
+Lucía ya se ve como una persona y se dibuja en el tótem: cuesta cero por minuto y sigue ahí si falla un servicio. Lo que no hace es mover las manos, porque sale de fotos. Los avatares por streaming prometen eso y cobran por minuto de conexión. Solo valen la pena si en la prueba con clientes eso se echa de menos.
 
 | Servicio | Precio aproximado por minuto | Nota |
 |---|---|---|

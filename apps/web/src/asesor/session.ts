@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { DEMO_COMPANY, type HumanPack, type HumanProject, type HumanSummary, type KioskInfo, type OperatorInfo, type Payment, type Persona, type ShotId } from '@ventanilla/core';
+import { DEMO_COMPANY, type HumanPack, type HumanProject, type HumanSummary, type KioskInfo, type OperatorInfo, type Payment, type Persona, type StillId } from '@ventanilla/core';
 import { API_URL, ApiError, api_, IS_LOCAL } from '../lib/config.ts';
 import { linkOperatorLocal, linkOperatorRemote } from '../lib/link.ts';
 import { Desk } from './desk.ts';
@@ -143,7 +143,7 @@ export const admin = (token: string) => ({
   bridgeSecret: async (id: string) => (await api_<{ secret: string }>(`/api/totems/${encodeURIComponent(id)}/puente`, { token, method: 'POST' })).secret,
 });
 
-/** Imágenes y videos: lo mismo que `api_`, pero con bytes en lugar de JSON. */
+/** Las imágenes: lo mismo que `api_`, pero con bytes en lugar de JSON. */
 async function bytes_(token: string, path: string, init: RequestInit = {}): Promise<Response> {
   const r = await fetch(API_URL + path, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body instanceof Blob && init.body.type ? { 'content-type': init.body.type } : {}) } });
   if (r.ok) return r;
@@ -163,14 +163,14 @@ export const humans = (token: string) => {
     choose: (id: string, n: number) => api_<HumanProject>(at(id, '/retrato'), { token, body: { n } }),
     ownPortrait: async (id: string, image: Blob) => (await bytes_(token, at(id, '/retrato/propio'), { method: 'POST', body: image })).json() as Promise<HumanProject>,
     portrait: async (id: string, n: number, signal?: AbortSignal) => (await get(at(id, `/retratos/${n}`), signal)).blob(),
-    /** `again`: el `at` de la toma ya lista que se quiere repetir. */
-    film: (id: string, shots: ShotId[], cents: number, again?: number) => api_<HumanProject>(at(id, '/tomas'), { token, body: { shots, cents, again } }),
-    /** La toma tal como salió de Higgsfield. */
-    raw: async (id: string, shot: ShotId, signal?: AbortSignal) => get(at(id, `/tomas/${shot}`), signal),
-    unusable: (id: string, shot: ShotId, seen: number, problem: string) => api_<HumanProject>(at(id, `/tomas/${shot}/fallo`), { token, body: { problem, at: seen } }),
+    /** `again`: el `at` de la foto ya lista que se quiere repetir. */
+    orderPhotos: (id: string, photos: readonly StillId[], cents: number, again?: number) => api_<HumanProject>(at(id, '/fotos'), { token, body: { photos, cents, again } }),
+    /** La foto tal como salió de Higgsfield. */
+    raw: async (id: string, photo: StillId, signal?: AbortSignal) => (await get(at(id, `/fotos/${photo}`), signal)).blob(),
+    unusable: (id: string, photo: StillId, seen: number, problem: string) => api_<HumanProject>(at(id, `/fotos/${photo}/fallo`), { token, body: { problem, at: seen } }),
     file: (id: string, name: string, o: { v?: string; signal?: AbortSignal; fresh?: boolean } = {}) => get(at(id, `/archivos/${name}${o.v ? `?v=${o.v}` : ''}`), o.signal, o.fresh ? 'no-cache' : undefined),
-    putPart: (id: string, name: string, part: number, of: number, body: Blob, shot?: ShotId, signal?: AbortSignal) =>
-      bytes_(token, at(id, `/archivos/${name}?parte=${part}&de=${of}${shot ? `&toma=${shot}` : ''}`), { method: 'POST', body, ...(signal ? { signal } : {}) }),
+    /** Con `photo`, esa foto queda lista. */
+    putFile: (id: string, name: string, body: Blob, photo?: StillId, signal?: AbortSignal) => bytes_(token, at(id, `/archivos/${name}${photo ? `?foto=${photo}` : ''}`), { method: 'POST', body, ...(signal ? { signal } : {}) }),
     publish: (id: string, pack: HumanPack) => api_<HumanProject>(at(id, '/publicar'), { token, body: { pack } }),
     use: async (id: string) => (await api_<{ humanos: HumanSummary[] }>(at(id, '/usar'), { token, method: 'POST' })).humanos,
     use3d: async () => (await api_<{ humanos: HumanSummary[] }>('/api/humanos/usar-3d', { token, method: 'POST' })).humanos,

@@ -32,8 +32,8 @@ Un tótem está solo, en un lugar público, con acceso a cuentas de clientes y a
 | Escuchar la llamada | Video y audio cifrados entre los dos equipos, también al pasar por TURN. | Quien controle el servidor coordina la conexión, y en teoría podría meterse en medio. |
 | Usar la API desde otro sitio | Lista de sitios permitidos, credencial en cada petición y sin cookies. | — |
 | Gastar la cuenta de Cloudflare | Voz solo para tótems vinculados, con tope diario por tótem (60,000 letras y 200 MB de audio), y límites por minuto. | Los de por minuto son aproximados. Ponga una alerta de facturación. |
-| Gastar los créditos de Higgsfield | Solo un supervisor puede pedir, con el estimado a la vista, un tope de $30 por rostro y $40 por día, y cada pedido en la bitácora. Dos clics, dos consolas a la vez o una pantalla que quedó vieja piden una sola vez. | Quien tenga abierta la sesión de un supervisor puede gastar hasta el tope diario. |
-| Meter un archivo peligroso como si fuera un rostro | Solo un supervisor sube. Se acepta video WebM o MP4, imagen WebP y JSON, se revisan los primeros bytes y se entregan con su tipo y `nosniff`; nunca como página ni SVG. El servidor solo baja lo que Higgsfield indica, por https y a un dominio: nunca una dirección que mande el navegador. | Se revisa el formato, no lo que se ve. Mírelo antes de ponerlo en los tótems. |
+| Gastar los créditos de Higgsfield | Solo un supervisor puede pedir, con el estimado a la vista, un tope de $5 por rostro y $10 por día, y cada pedido en la bitácora. Dos clics, dos consolas a la vez o una pantalla que quedó vieja piden una sola vez. | Quien tenga abierta la sesión de un supervisor puede gastar hasta el tope diario. |
+| Meter un archivo peligroso como si fuera un rostro | Solo un supervisor sube. Se aceptan WebP y JSON, y para el retrato propio también PNG y JPEG; se revisan los primeros bytes y se entregan con su tipo y `nosniff`; nunca como página ni SVG. El servidor solo baja lo que Higgsfield indica, por https y a un dominio: nunca una dirección que mande el navegador. | Se revisa el formato, no lo que se ve. Mírelo antes de ponerlo en los tótems. |
 | Una dependencia o acción de GitHub comprometida | Pocas dependencias, versiones fijadas en `package-lock.json`, flujos con permisos mínimos. El puente no tiene ninguna. | Las acciones van por versión mayor, no por huella. |
 
 ## Lo que no cubre
@@ -73,7 +73,7 @@ Las llaves nunca van en el repositorio. Para desarrollo use `apps/api/.dev.vars`
 
 ### Lo que recibe Higgsfield
 
-Solo cuando un supervisor crea un rostro: la descripción escrita de una persona inventada y el retrato que salió de ella. **Nunca una imagen, un audio ni un dato de un cliente**: durante una atención no se le manda nada.
+Solo cuando un supervisor crea un rostro: la descripción escrita de una persona inventada, el retrato que salió de ella y la foto base que salió del retrato. **Nunca una imagen, un audio ni un dato de un cliente**: durante una atención no se le manda nada.
 
-- Para filmar, Higgsfield tiene que poder ver el retrato. Si ya no está en sus servidores, se le da una dirección de esta API con firma: abre solo esa imagen y vence en un día.
+- Para hacer las fotos, Higgsfield tiene que poder ver el retrato o la base. Si ya no están en sus servidores, se le da una dirección de esta API con firma: abre solo esa imagen y vence en un día.
 - Un retrato hecho afuera se acepta sin saber de quién es. **No use la foto de una persona real**: el sistema no puede notarlo.
