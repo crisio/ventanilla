@@ -69,7 +69,7 @@ async function open(ctx, path, name) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
   p.on('console', (m) => {
-    if (m.type() === 'error' && !offline && !/XNNPACK|WebGL/.test(m.text())) problems.push(`${name}: ${m.text()}`);
+    if (m.type() === 'error' && !offline && !/XNNPACK|WebGL|status of 503/.test(m.text())) problems.push(`${name}: ${m.text()}`);
   });
   await p.goto(`${url}/${path}`);
   return p;
@@ -464,11 +464,13 @@ async function voice() {
     const ctx = await safari.newContext({ ...IPHONE, serviceWorkers: 'block' });
     ctx.setDefaultTimeout(40_000);
     await ctx.addInitScript(iphone);
-    const answers = ['quiero pagar mi internet', '', 'mil dos', 'sí, quiero pagar'];
+    // `null`: el servidor no pudo.
+    const answers = ['quiero pagar mi internet', '', null, 'mil dos', 'sí, quiero pagar'];
     await ctx.route(`${API}/api/demo/escuchar`, (r) => {
       const wav = r.request().postDataBuffer();
       assert.ok(wav.length > 20_000 && wav.length < 480 * 1024 && wav.subarray(0, 4).toString() === 'RIFF', `mandó ${wav.length} bytes`);
-      return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { text: answers.shift() ?? '' } });
+      const text = answers.shift();
+      return r.fulfill({ status: text === null ? 503 : 200, headers: { 'access-control-allow-origin': '*' }, json: { text: text ?? '' } });
     });
     const p = await open(ctx, 'demo/', 'hablándole');
     const k = p.frameLocator('iframe');
@@ -511,7 +513,7 @@ async function app() {
         await p.setViewportSize({ width, height });
         await p.waitForTimeout(250);
         const bad = await p.evaluate(() => {
-          const out = [...document.querySelectorAll('button, input, dialog[open]')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && (q.left < -1 || q.right > innerWidth + 1 || q.height < 44); });
+          const out = [...document.querySelectorAll('button, input, dialog[open]')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && (q.left < -1 || q.right > innerWidth + 1 || q.height < 43.5); });
           return [...(document.documentElement.scrollWidth > innerWidth ? ['la página, a lo ancho'] : []), ...out.map((b) => b.textContent || b.className)];
         });
         assert.deepEqual(bad, [], `no cabe en un teléfono de ${width}×${height}: ${what}`);

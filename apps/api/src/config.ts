@@ -34,9 +34,9 @@ export const LIFE = {
   /** Más que cualquier llamada, para que las credenciales de TURN no venzan a la mitad. */
   turnSeconds: 4 * 60 * 60,
   interpretMs: 4_000,
-  /** El tótem espera 9 segundos por audio: los dos intentos de escuchar juntos tienen que caber ahí. */
-  sttMs: 5_000,
-  sttFallbackMs: 3_000,
+  /** El tótem espera 9 segundos por audio: escuchar y volver a intentarlo tienen que caber ahí. */
+  sttMs: 4_200,
+  sttAgainMs: 4_000,
   ttsMs: 8_000,
   turnMs: 3_000,
   /** Comprobar la llave de Higgsfield o preguntar por un pedido. */

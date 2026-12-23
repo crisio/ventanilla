@@ -35,6 +35,8 @@ export class PhoneEar implements Ear {
   private rest = 0;
   private refused = 0;
   private failed = 0;
+  /** Se acabó la voz de hoy, o aquí no se ofrece. */
+  private over = false;
 
   constructor(private readonly h: Heard & { onHearing(s: Hearing): void }) {
     document.addEventListener('visibilitychange', this.seen);
@@ -61,7 +63,7 @@ export class PhoneEar implements Ear {
 
   private async listen(as: 'oye' | 'otra'): Promise<void> {
     this.release();
-    if (this.refused > 1 || this.failed > 1) return this.h.onHearing('sin');
+    if (this.refused > 1 || this.over) return this.h.onHearing('sin');
     const mine = this.turn;
     this.h.onHearing('abre');
     audioSession('play-and-record');
@@ -92,7 +94,7 @@ export class PhoneEar implements Ear {
 
   private sleep(): void {
     this.release();
-    this.h.onHearing(this.refused > 1 ? 'sin' : 'descansa');
+    this.h.onHearing(this.refused > 1 || this.over ? 'sin' : 'descansa');
   }
 
   private release(): void {
@@ -140,8 +142,7 @@ export class PhoneEar implements Ear {
       const r = await fetch(`${API_URL}/api/demo/escuchar`, {
         method: 'POST', headers: { 'content-type': 'audio/wav' }, body: toWav(samples, 16_000), signal: AbortSignal.timeout(9000),
       });
-      // Se acabó la voz de hoy, o aquí no se ofrece: no hay para qué seguir pidiéndola.
-      if (r.status === 429 || r.status === 404 || r.status === 403) this.failed = 2;
+      this.over = r.status === 429 || r.status === 404 || r.status === 403;
       if (!r.ok) throw new Error(`oído ${r.status}`);
       text = ((await r.json()) as { text: string }).text.trim();
       this.failed = 0;
@@ -150,7 +151,10 @@ export class PhoneEar implements Ear {
       this.failed++;
     }
     if (mine !== this.turn || !this.wanted) return;
-    if (text) this.h.onText(text);
-    else void this.listen('otra');
+    if (text) return this.h.onText(text);
+    // Dos seguidas sin respuesta del servidor: que descanse, y con un toque se intenta otra vez.
+    if (this.failed < 2) return void this.listen('otra');
+    this.failed = 0;
+    this.sleep();
   }
 }

@@ -88,27 +88,44 @@ export async function listen(env: Env, kioskId: string, req: Request, most?: num
   await spend(env, kioskId, 0, bytes.byteLength, most);
   const audio = bytes.toBase64();
 
-  try {
+  const nova = async (): Promise<string> => {
     // `mip_opt_out`: Deepgram no usa estas grabaciones para mejorar sus modelos.
     const input = { audio: { body: audio, contentType: 'audio/wav' }, language: MODELS.sttLanguage, punctuate: true, smart_format: true, mip_opt_out: true };
     // El tipo pide un objeto en `body`, pero el modelo recibe el audio en base64.
-    const r = await within(AI.run(MODELS.stt, input as unknown as Ai_Cf_Deepgram_Nova_3_Input), LIFE.sttMs);
-    const t = r.results?.channels?.[0]?.alternatives?.[0]?.transcript;
-    if (typeof t === 'string') return clip(t);
-  } catch (e) {
-    console.error('voz: escuchar', e instanceof Error ? e.name : '');
-  }
-  try {
-    const r = (await within(AI.run(MODELS.sttFallback, {
+    const r = await AI.run(MODELS.stt, input as unknown as Ai_Cf_Deepgram_Nova_3_Input);
+    return textOf(r.results?.channels?.[0]?.alternatives?.[0]?.transcript);
+  };
+  const whisper = async (): Promise<string> => {
+    const r = (await AI.run(MODELS.sttFallback, {
       audio, language: 'es', task: 'transcribe', vad_filter: true, condition_on_previous_text: false,
       initial_prompt: 'Un cliente habla en español de Honduras con el tótem de una empresa de internet.',
-    }), LIFE.sttFallbackMs)) as { text?: unknown };
-    if (typeof r.text === 'string') return clip(r.text);
-  } catch (e) {
-    console.error('voz: escuchar (respaldo)', e instanceof Error ? e.name : '');
+    })) as { text?: unknown };
+    return textOf(r.text);
+  };
+  const attempt = async (who: string, job: () => Promise<string>, ms: number): Promise<string> => {
+    try {
+      return await within(job(), ms);
+    } catch (e) {
+      // El aviso es de Cloudflare («3040: sin capacidad»): no trae nada de lo que se dijo.
+      console.error('voz: escuchar', who, e instanceof Error ? `${e.name} ${e.message.slice(0, 80)}` : '');
+      throw e;
+    }
+  };
+
+  try {
+    return await attempt('nova', nova, LIFE.sttMs);
+  } catch {
+    // Workers AI falla a ratos y al instante ya contesta: en la primera prueba en vivo se perdieron 5 frases de 24. Se le pide de nuevo a él y al respaldo: gana el primero.
+    try {
+      return await Promise.any([attempt('nova otra vez', nova, LIFE.sttAgainMs), attempt('whisper', whisper, LIFE.sttAgainMs)]);
+    } catch {
+      throw deaf();
+    }
   }
-  throw deaf();
 }
 
 /** El hub acepta hasta 500 letras por frase. */
-const clip = (t: string): string => t.replace(/\s+/g, ' ').trim().slice(0, 500);
+const textOf = (t: unknown): string => {
+  if (typeof t !== 'string') throw new Error('sin texto');
+  return t.replace(/\s+/g, ' ').trim().slice(0, 500);
+};
