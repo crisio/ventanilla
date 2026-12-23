@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { IS_LOCAL } from '../lib/config.ts';
-import { Exit, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
+import { Alert, Exit, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
 import { Logo, Wordmark } from '../ui/logo.tsx';
 import { Access } from './access.tsx';
 import { Admin, pendingCount, refreshPending } from './admin.tsx';
@@ -11,6 +11,7 @@ import { CallScreen } from './call.tsx';
 import type { Desk } from './desk.ts';
 import { Floor, useAnswerKey } from './floor.tsx';
 import { Mirror } from './mirror.tsx';
+import { Fibers } from './scene.tsx';
 import { leave, session, start, takeBack, type Session } from './session.ts';
 
 export function App() {
@@ -85,7 +86,7 @@ function Bar({ s }: { s: Session }) {
       )}
       {desk.simulated.value && <p class="barra-demo">Demostración, cobros simulados</p>}
       <div class="barra-fin">
-        <button type="button" class="boton boton-texto" aria-label={bell} title={bell} onClick={() => { ringOn.value = !ringOn.value; if (ringOn.value) chime(); }}>
+        <button type="button" class="boton boton-texto barra-timbre" aria-label={bell} title={bell} onClick={() => { ringOn.value = !ringOn.value; if (ringOn.value) chime(); }}>
           {ringOn.value ? <Volume /> : <VolumeOff />}<span>{bell}</span>
         </button>
         {!IS_LOCAL && (
@@ -93,7 +94,7 @@ function Bar({ s }: { s: Session }) {
             <Settings /><span>{drawer}</span>{n > 0 && <b class="cuenta-n">{n}</b>}
           </button>
         )}
-        <p class="barra-quien"><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
+        <p class="barra-quien" data-disponible={desk.ready.value && on ? '' : undefined}><i aria-hidden="true">{initials(desk.operator.name)}</i><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
         <button type="button" class="boton boton-texto" aria-label="Salir" title="Salir" onClick={() => leave()}><Exit /><span>Salir</span></button>
       </div>
       {admin.value && <Admin s={s} onClose={() => { admin.value = false; }} />}
@@ -101,11 +102,14 @@ function Bar({ s }: { s: Session }) {
   );
 }
 
+const initials = (name: string): string => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('');
+
 function Replaced() {
   return (
     <main class="reemplazo">
+      <Fibers tone="suave" />
       <Logo alto={72} />
-      <h1>Usted abrió la consola en otra ventana</h1>
+      <h1>Usted abrió la consola <span class="tono">en otra ventana</span></h1>
       <p>Solo una puede recibir llamadas. Puede cerrar esta, o seguir trabajando aquí.</p>
       <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir en esta ventana</button>
     </main>
@@ -132,7 +136,7 @@ function Messages({ desk }: { desk: Desk }) {
       </div>
       <div role="alert">
         {n && (
-          <p key={n.id} class={`mensaje mensaje-${n.tone}`}><span>{n.text}</span><button type="button" class="mensaje-cerrar" aria-label="Cerrar mensaje" onClick={() => { desk.notice.value = null; }}><X /></button></p>
+          <p key={n.id} class={`mensaje mensaje-${n.tone}`}>{n.tone === 'error' && <Alert />}<span>{n.text}</span><button type="button" class="mensaje-cerrar" aria-label="Cerrar mensaje" onClick={() => { desk.notice.value = null; }}><X /></button></p>
         )}
       </div>
     </div>

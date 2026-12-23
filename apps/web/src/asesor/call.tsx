@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Alert, Hangup, Mic, MicOff, Shield, Video, VideoOff, Volume } from '../ui/icons.tsx';
 import { AccountPanel } from './account.tsx';
 import { SelfView, Spinner, useNow } from './bits.tsx';
+import { Fibers } from './scene.tsx';
 import type { Desk, LiveCall } from './desk.ts';
 import { IncomingStrip } from './floor.tsx';
 import { mediaHelp } from './mirror.tsx';
@@ -44,7 +45,7 @@ export function CallScreen({ desk, live }: { desk: Desk; live: LiveCall }) {
       <Guidebook desk={desk} live={live} />
       <section class="ventana" aria-label="Cliente">
         <CustomerWindow desk={desk} live={live} />
-        <div class="alfeizar">
+        <div class="controles">
           {confirming.value ? (
             <HangupConfirm desk={desk} onStay={() => { confirming.value = false; }} onLeave={hangUp} />
           ) : (
@@ -101,7 +102,8 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
   const name = desk.account.value ? firstName(desk.account.value.name) : null;
   const cover = !media.video && paying ? (
     <div class="cortina cortina-privada">
-      <Shield size={64} />
+      <Fibers />
+      <span class="cortina-escudo"><Shield size={56} /></span>
       <h2>Video en pausa para proteger la clave</h2>
       <p>{name ? `${name} está` : 'El cliente está'} usando el lector. Nadie puede ver lo que marca, tampoco usted.</p>
       <p>Al cliente sí le llegan su cara y su voz. Siga mirando a la cámara y háblele con calma.</p>
@@ -121,13 +123,13 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
   ) : null;
 
   return (
-    <div class="arco">
+    <div class="cliente">
       <video ref={ref} autoplay playsinline disablePictureInPicture onPlaying={(e) => { if (e.currentTarget.videoWidth) drawn.value = true; }} onResize={(e) => { if (e.currentTarget.videoWidth) drawn.value = true; }} />
       {cover}
-      {!cover && (state === 'inestable' || state === 'perdida') && <p class="arco-aviso" role="status"><Spinner /> {state === 'perdida' ? 'Se perdió la señal; intentando volver' : 'La señal va y viene'}</p>}
-      {!media.audio && !cover && <p class="arco-aviso" role="status"><MicOff size={20} /> El tótem no está enviando sonido</p>}
+      {!cover && (state === 'inestable' || state === 'perdida') && <p class="cliente-aviso" role="status"><Spinner /> {state === 'perdida' ? 'Se perdió la señal; intentando volver' : 'La señal va y viene'}</p>}
+      {!media.audio && !cover && <p class="cliente-aviso" role="status"><MicOff size={20} /> El tótem no está enviando sonido</p>}
       {silent.value && (
-        <button type="button" class="boton boton-principal arco-sonido" onClick={() => void ref.current?.play().then(() => { silent.value = false; })}><Volume /> Escuchar al cliente</button>
+        <button type="button" class="boton boton-principal cliente-sonido" onClick={() => void ref.current?.play().then(() => { silent.value = false; })}><Volume /> Escuchar al cliente</button>
       )}
     </div>
   );
@@ -135,8 +137,13 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
 
 /* ───────── a la izquierda: qué decir y qué ya se sabe ───────── */
 
-/** Lo último que dijo es lo que más importa. Estable a propósito: solo corre al aparecer. */
-const toEnd = (el: HTMLElement | null): void => { if (el) el.scrollTop = el.scrollHeight; };
+/** Lo último que dijo es lo que más importa: queda a la vista aunque un aviso le quite espacio. */
+const toEnd = (el: HTMLElement | null) => {
+  if (!el) return;
+  const size = new ResizeObserver(() => { el.scrollTop = el.scrollHeight; });
+  size.observe(el);
+  return () => size.disconnect();
+};
 
 function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
   const { brief, call } = live;

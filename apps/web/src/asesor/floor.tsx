@@ -3,10 +3,10 @@ import { useEffect } from 'preact/hooks';
 import type { KioskStatus, SessionBrief } from '@ventanilla/core';
 import { IS_LOCAL, page } from '../lib/config.ts';
 import { Alert, Check, Phone, Video } from '../ui/icons.tsx';
-import { SelfView, Spinner, useNow } from './bits.tsx';
+import { Arrow, SelfView, Spinner, useNow } from './bits.tsx';
 import type { Desk, WrapUp } from './desk.ts';
 import { mediaHelp } from './mirror.tsx';
-import { Hills, House, houseState } from './scene.tsx';
+import { Dot, Fibers, Kiosk, kioskState } from './scene.tsx';
 import { clock, customerQuotes, goalWords, hourNow, money, plural, shortName, spokenTime, summaryText, ofPlace, thePlace, troubleWords } from './words.ts';
 
 export function Floor({ desk }: { desk: Desk }) {
@@ -19,14 +19,15 @@ export function Floor({ desk }: { desk: Desk }) {
 
   return (
     <main class="sala" data-cielo={sky} data-llaman={first ? '' : undefined}>
+      <Fibers tone={first ? 'blanco' : sky === 'noche' ? 'luz' : 'suave'} />
       <section class="cielo" aria-live="polite">
         {first ? <Waiting desk={desk} first={first} rest={queue.slice(1)} now={now} />
           : wrap ? <Wrap desk={desk} wrap={wrap} />
           : desk.wantAvailable.value ? <Calm desk={desk} />
           : <Paused desk={desk} />}
-        <Ready desk={desk} />
+        {first ? <Caller desk={desk} first={first} /> : desk.wantAvailable.value ? <Ready desk={desk} /> : <Dot waves="apagadas" class="punto-pausa"><PauseMark /></Dot>}
       </section>
-      <Street desk={desk} now={now} />
+      <Kiosks desk={desk} now={now} />
     </main>
   );
 }
@@ -64,16 +65,25 @@ function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; 
           ))}
         </ul>
       )}
+      <Ready desk={desk} />
     </div>
   );
 }
+
+/** Quien espera, de pie frente a su tótem, con las ondas del logo saliendo de la pantalla. */
+function Caller({ desk, first }: { desk: Desk; first: SessionBrief }) {
+  const index = Math.max(0, desk.kiosks.value?.findIndex((k) => k.id === first.kiosk.id) ?? 0);
+  return <div class="llaman-dibujo"><Kiosk state="espera" index={index} grande /></div>;
+}
+
+const PauseMark = () => <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M39 33v34M61 33v34" stroke="currentColor" stroke-width="10" stroke-linecap="round" /></svg>;
 
 function Calm({ desk }: { desk: Desk }) {
   const a = desk.availability.value;
   const others = Math.max(0, (a?.free ?? 1) - 1);
   return (
     <div class="calma">
-      <h1>Nadie está esperando</h1>
+      <h1>Nadie está <span class="tono">esperando</span></h1>
       <p>Lucía recibe a quien llegue. Apenas alguien pida una persona, sonará el timbre aquí.</p>
       <p>{others === 0 ? 'Por ahora solo usted está disponible.' : `Con usted hay ${plural(others + 1, 'asesor disponible', 'asesores disponibles')}.`}</p>
       {a && !a.open && <p>La oficina está cerrada; los clientes todavía pueden pedir hablar con usted.</p>}
@@ -84,9 +94,9 @@ function Calm({ desk }: { desk: Desk }) {
 function Paused({ desk }: { desk: Desk }) {
   return (
     <div class="calma">
-      <h1>Está en pausa</h1>
+      <h1>Está <span class="tono">en pausa</span></h1>
       <p>Su cámara está apagada y Lucía no le pasará a nadie.</p>
-      <button type="button" class="boton boton-principal boton-grande" onClick={() => desk.setAvailable(true)}>Volver a estar disponible</button>
+      <button type="button" class="boton boton-principal boton-grande" onClick={() => desk.setAvailable(true)}>Volver a estar disponible <Arrow /></button>
     </div>
   );
 }
@@ -98,12 +108,12 @@ function Wrap({ desk, wrap }: { desk: Desk; wrap: WrapUp }) {
   const lost = wrap.reason === 'se_corto';
   return (
     <div class="cierre">
-      <h1>{lost ? 'Se cortó la llamada' : `Terminó con ${wrap.who ? shortName(wrap.who) : `el cliente ${ofPlace(wrap.place)}`}`}</h1>
+      <h1>{lost ? <>Se cortó <span class="tono">la llamada</span></> : <>Terminó con <span class="tono">{wrap.who ? shortName(wrap.who) : `el cliente ${ofPlace(wrap.place)}`}</span></>}</h1>
       <p>
         {lost ? `El tótem ${ofPlace(wrap.place)} perdió la conexión. Si la persona sigue ahí, volverá a aparecer aquí.` : `Hablaron ${spokenTime(wrap.ms)}.${wrap.reason === 'colgo_cliente' ? ' El cliente colgó.' : ''}`}
       </p>
       {paid > 0 && (
-        <p class="cierre-pago"><Check size={28} /> <span>Pagó <b class="cifra">{money(paid)}</b>{wrap.payments.some((p) => p.simulated) ? ' (simulado)' : ''}{auth ? <>, autorización <b class="cifra">{auth}</b></> : ''}{wrap.reactivated ? '. Su internet quedó reactivado.' : '.'}</span></p>
+        <p class="cierre-pago"><i><Check size={26} /></i> <span>Pagó <b class="cifra">{money(paid)}</b>{wrap.payments.some((p) => p.simulated) ? ' (simulado)' : ''}{auth ? <>, autorización <b class="cifra">{auth}</b></> : ''}{wrap.reactivated ? '. Su internet quedó reactivado.' : '.'}</span></p>
       )}
       {wrap.inFlight && <InFlight wrap={wrap} />}
       <div class="cierre-botones">
@@ -154,10 +164,12 @@ function Ready({ desk }: { desk: Desk }) {
   const help = m.problem && !desk.mediaBusy.value ? mediaHelp(m.problem, desk.hasCam.value, desk.hasMic.value) : null;
   return (
     <aside class="listo" aria-label="Su cámara">
-      <SelfView stream={m.stream}>
-        {!desk.hasCam.value && <div class="espejo-vacio">{desk.mediaBusy.value ? <Spinner /> : <p>Sin cámara</p>}</div>}
-      </SelfView>
-      <div>
+      <Dot waves={help ? 'apagadas' : 'vivas'}>
+        <SelfView stream={m.stream}>
+          {!desk.hasCam.value && <div class="espejo-vacio">{desk.mediaBusy.value ? <Spinner /> : <p>Sin cámara</p>}</div>}
+        </SelfView>
+      </Dot>
+      <div class="listo-texto">
         {help ? <p class="listo-mal"><b>{help.title}.</b> {help.text}</p> : <p>Su cámara está lista. Nadie lo ve hasta que atienda.</p>}
         <button type="button" class="boton boton-texto" onClick={() => { desk.setAvailable(false); desk.ready.value = false; }}>Revisar cámara y micrófono</button>
       </div>
@@ -165,26 +177,27 @@ function Ready({ desk }: { desk: Desk }) {
   );
 }
 
-/* ───────── abajo: la calle ───────── */
+/* ───────── abajo: los tótems, conectados por el mismo hilo ───────── */
 
-function Street({ desk, now }: { desk: Desk; now: number }) {
+function Kiosks({ desk, now }: { desk: Desk; now: number }) {
   const list = desk.kiosks.value;
   const since = new Map(desk.queue.value.map((b) => [b.kiosk.id, b.waitingSince]));
+  const n = list?.length ?? 0;
   return (
-    <section class="calle" aria-label="Tótems" data-muchos={(list?.length ?? 0) > 5 ? '' : undefined}>
-      <Hills />
+    <section class="totems" aria-label="Tótems" style={{ '--n': n }} data-franja={n > 0 && (n > 5 || desk.queue.value.length > 0 || !!desk.wrap.value?.inFlight) ? '' : undefined}>
+      {list && list.length === 0 && <Kiosk state="vacio" />}
       {list && list.length === 0 && (
-        <p class="calle-vacia">
+        <p class="totems-vacio">
           {IS_LOCAL ? <>Todavía no hay ningún tótem encendido. <a href={page('totem/')} target="_blank" rel="noopener">Abrir el tótem en otra ventana</a></> : 'Todavía no hay ningún tótem conectado. Un supervisor los agrega desde Administrar.'}
         </p>
       )}
       <ul>
         {list?.map((k, i) => {
-          const state = houseState(k);
+          const state = kioskState(k);
           const at = since.get(k.id);
           return (
             <li key={k.id} data-estado={state}>
-              <House state={state} index={i} />
+              <Kiosk state={state} index={i} />
               <p><b>{k.place}</b><span>{k.name}</span><em>{stateWords(k)}{state === 'espera' && at ? <span class="cifra"> {clock(now - at)}</span> : ''}</em>{k.trouble && state !== 'apagado' && <strong>{troubleWords(k.trouble)}</strong>}</p>
             </li>
           );
@@ -195,7 +208,7 @@ function Street({ desk, now }: { desk: Desk; now: number }) {
 }
 
 function stateWords(k: KioskStatus): string {
-  switch (houseState(k)) {
+  switch (kioskState(k)) {
     case 'apagado': return 'Sin conexión';
     case 'solo': return 'Nadie enfrente';
     case 'gente': return 'Alguien enfrente';

@@ -1,9 +1,11 @@
 import { useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { CANCELLED_AT_READER, type CustomerAccount, type CustomerHit, type Invoice } from '@ventanilla/core';
-import { Alert, Card, Check, Search, X } from '../ui/icons.tsx';
+import { Alert, Card, Check, Search, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Spinner, useNow } from './bits.tsx';
 import type { Desk } from './desk.ts';
+import { Dot } from './scene.tsx';
 import { clock, dueWords, firstName, money, periodWords, plural } from './words.ts';
 
 export function AccountPanel({ desk }: { desk: Desk }) {
@@ -25,7 +27,7 @@ export function AccountPanel({ desk }: { desk: Desk }) {
 function EmptyAccount() {
   return (
     <div class="cuenta-vacia">
-      <h2>Busque la cuenta del cliente</h2>
+      <h2>Busque la cuenta <span class="tono">del cliente</span></h2>
       <p>Pídale su código: son cuatro números y vienen arriba en su recibo. Escríbalo de una vez en el teclado.</p>
       <p>Si no lo trae, presione <kbd>/</kbd> y busque por nombre o por pueblo.</p>
     </div>
@@ -142,10 +144,10 @@ function AccountCard({ desk, account: a }: { desk: Desk; account: CustomerAccoun
     <article class="ficha" key={a.code}>
       <header>
         <h2>{a.name}</h2>
-        <p>{a.town}. {a.plan}.</p>
+        <p>{a.town}. {a.plan.replace(/ (?=Mbps)/, '\u00a0')}.</p>
         <p>Código <b class="cifra">{a.code}</b>, teléfono <span class="cifra">{a.phoneMasked}</span></p>
       </header>
-      <p class={`servicio servicio-${a.status}`}>{cut ? 'Internet suspendido' : 'Internet activo'}</p>
+      <p class={`servicio servicio-${a.status}`}>{cut ? <WifiOff size={22} /> : <Wifi size={22} />} {cut ? 'Internet suspendido' : 'Internet activo'}</p>
 
       {pending.length > 0 ? (
         <form class="cobro" onSubmit={(e) => { e.preventDefault(); desk.charge(picked.map((i) => i.id)); }}>
@@ -202,20 +204,21 @@ function PaymentLive({ desk }: { desk: Desk }) {
 
   if (desk.unsure.value) {
     return (
-      <div class="cobro-vivo">
-        <Amount who={who} cents={p.amountCents} />
+      <Slip head={<Amount who={who} cents={p.amountCents} />}>
         <p class="cobro-duda" role="status"><Spinner /> Volvió la conexión. Revisando cómo terminó el cobro.</p>
-      </div>
+      </Slip>
     );
   }
 
   if (p.state === 'aprobado') {
     const reactivated = desk.reactivated.value;
     return (
-      <div class="cobro-vivo resultado" role="status">
-        <Check size={72} />
-        <h2>Aprobado</h2>
-        <Amount who={who} cents={p.amountCents} />
+      <Slip tone="pagado" head={
+        <>
+          <div class="cobro-hecho"><Dot waves={a?.status === 'suspendido' ? 'no' : 'vivas'}><Check size="62%" /></Dot><h2>Aprobado</h2></div>
+          <Amount who={who} cents={p.amountCents} />
+        </>
+      }>
         <dl>
           {p.authCode ? <div><dt>Autorización</dt><dd class="cifra">{p.authCode}</dd></div> : <div><dt>Autorización</dt><dd>Está en el recibo del cliente</dd></div>}
           {p.last4 && <div><dt>Tarjeta</dt><dd class="cifra">{p.brand} {p.last4}</dd></div>}
@@ -224,39 +227,35 @@ function PaymentLive({ desk }: { desk: Desk }) {
         {!reactivated && a?.status === 'suspendido' && <p class="resultado-servicio">Quedan facturas pendientes, así que el servicio sigue suspendido.</p>}
         {p.needsReview && <p class="resultado-revisar"><Alert /> <span>El banco cobró, pero algo no cuadra: la respuesta llegó tarde o una factura ya estaba pagada. Quedó anotado en Pendientes para revisarlo.</span></p>}
         {p.simulated && <p class="resultado-nota">Pago simulado: no se cobró dinero de verdad.</p>}
-        <button type="button" class="boton boton-claro" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>
-      </div>
+        <button type="button" class="boton" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>
+      </Slip>
     );
   }
 
   if (p.uncertain) {
     return (
-      <div class="cobro-vivo resultado-mal" role="status">
-        <h2>El banco no ha confirmado</h2>
+      <Slip tone="dudoso" head={<><h2>El banco no ha confirmado</h2><Amount who={who} cents={p.amountCents} /></>}>
         <p>No llegó la respuesta del lector de ese tótem. Puede que sí se haya cobrado: no lo cobre otra vez. Quedó en Pendientes para compararlo con el reporte del banco.</p>
-        <Amount who={who} cents={p.amountCents} />
         <button type="button" class="boton" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>
-      </div>
+      </Slip>
     );
   }
 
   if (p.state === 'rechazado' || p.state === 'cancelado' || p.state === 'vencido') {
+    const title = p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado';
     return (
-      <div class="cobro-vivo resultado-mal" role="status">
-        <h2>{p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : p.declineReason ? 'El lector no encendió' : 'El lector está apagado'}</h2>
-        <p>{p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}No se cobró nada.</p>
-        <Amount who={who} cents={p.amountCents} />
+      <Slip tone="nada" head={<><h2>{title}</h2><Amount who={who} cents={p.amountCents} /></>}>
+        <p>{p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}<b>No se cobró nada.</b></p>
         <button type="button" class="boton boton-principal boton-cobrar" disabled={!a || desk.charging.value} onClick={() => desk.charge(p.invoiceIds)}>
           {desk.charging.value ? <><Spinner /> Encendiendo el lector</> : <><Card size={28} /> <span>Encender otra vez por <span class="cifra">{money(p.amountCents)}</span></span></>}
         </button>
         <button type="button" class="boton" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>
-      </div>
+      </Slip>
     );
   }
 
   return (
-    <div class="cobro-vivo">
-      <Amount who={who} cents={p.amountCents} />
+    <Slip head={<Amount who={who} cents={p.amountCents} />}>
       <ol class="pasos">
         <li data-paso={on ? 'ahora' : 'hecho'}>
           <h3>Lector encendido</h3>
@@ -271,6 +270,16 @@ function PaymentLive({ desk }: { desk: Desk }) {
       {offline && <p class="problema" role="alert"><Alert /> <span>Se cortó su conexión con el servidor. El lector sigue en el tótem; en cuanto vuelva verá el resultado.</span></p>}
       {on ? <button type="button" class="boton" disabled={offline} onClick={() => desk.cancelCharge()}>Apagar el lector</button>
         : <p class="cobro-nota">Con la tarjeta puesta ya no se puede cancelar. Espere el resultado.</p>}
+    </Slip>
+  );
+}
+
+/** El comprobante del cobro: arriba, en color, cómo va; abajo, qué sigue. */
+function Slip({ tone = 'vivo', head, children }: { tone?: 'vivo' | 'pagado' | 'nada' | 'dudoso'; head: ComponentChildren; children: ComponentChildren }) {
+  return (
+    <div class={`cobro-vivo cobro-${tone}`} role={tone === 'vivo' ? undefined : 'status'}>
+      <div class="cobro-cara">{head}</div>
+      <div class="cobro-cuerpo">{children}</div>
     </div>
   );
 }

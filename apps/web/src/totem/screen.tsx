@@ -9,42 +9,89 @@ import { IS_LOCAL } from '../lib/config.ts';
 
 import { receiptUrl, remoteReceiptUrl } from '../recibo/link.ts';
 import { Backspace, Check, Contactless, Hangup, Mic, MicOff, Person, Shield, Wifi, WifiOff, X } from '../ui/icons.tsx';
+import { Logo } from '../ui/logo.tsx';
 import type { Kiosk } from './kiosk.ts';
-import { lightAt, Scene } from './scene.tsx';
+import { Cable, Scene, Signal, Sky, skyVars } from './scene.tsx';
 
 export function Screen({ k }: { k: Kiosk }) {
   const phase = k.phase.value;
-  const light = lightAt(k.hour.value);
+  const el = useRef<HTMLElement>(null);
+  const [size, setSize] = useState<[number, number]>([0, 0]);
   // Quien atiende se acomoda en lo que el mostrador deja libre: la cara nunca queda tapada.
   const [counter, setCounter] = useState(0);
+  const { portrait, brief } = usePortrait(k);
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => el.current && setSize([el.current.clientWidth, el.current.clientHeight]));
+    ro.observe(el.current!);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <main class="escenario" data-fase={phase} style={{ '--pared': light.wall, '--zocalo': light.base, '--luz': light.glow, '--mostrador': `${phase === 'reposo' ? 0 : counter}px` }}>
+    <main ref={el} class="escenario" data-fase={phase} data-retrato={portrait} style={{ ...skyVars(k.hour.value), '--mostrador': `${phase === 'reposo' ? 0 : counter}px`, ...(portrait && counter ? circleVars(size, counter) : {}) }}>
       <Wall k={k} />
       <div class="ventana">
         <Scene hour={k.hour.value} />
         <AvatarHost k={k} />
         {k.call.value && <Remote k={k} />}
       </div>
+      <p class="marca"><Logo alto="6.8cqw" /></p>
+      <Signal class={k.status.value === 'conectado' ? 'senal' : 'senal sin-red'} />
       <Shutters k={k} />
-      <div class="alfeizar" />
-      <Counter k={k} onHeight={setCounter} />
+      <Counter k={k} brief={brief} onHeight={setCounter} />
       <Corner k={k} />
     </main>
   );
 }
 
+/**
+ * Con el teclado o la cuenta en pantalla la hoja sube y le taparía la boca a quien atiende:
+ * pasa al círculo, con la cara entera. `brief`: dice algo de paso («busco su cuenta») y nada se mueve.
+ */
+function usePortrait(k: Kiosk): { portrait: boolean; brief: boolean } {
+  const was = useRef(false);
+  const say = k.say.value;
+  const tall = !!k.payment.value || say?.view.kind === 'teclado' || say?.view.kind === 'cuenta';
+  const brief = !tall && was.current && !!say && !say.choices.length && say.gesture !== 'wave';
+  was.current = k.phase.value === 'avatar' && (tall || brief);
+  return { portrait: was.current, brief: was.current && brief };
+}
+
+/** El círculo cabe en lo que deja la hoja, a la derecha; a la izquierda queda lugar para el lema. */
+function circleVars([w, h]: [number, number], counter: number): Record<string, string | number> {
+  const free = h - counter;
+  const r = Math.min((free - w * 0.07) / 2.14, w * 0.215);
+  const x = w * 0.67;
+  const u = Math.min(w / 100, h * 0.005625);
+  return {
+    '--px': `${x}px`, '--py': `${free / 2}px`, '--pr': `${r}px`,
+    /** Tamaño de quien atiende dentro del círculo, y el del lema junto a él. */
+    '--talla': (r / w) * 2.5, '--achica': Math.min(1, (x - r * 1.09 - w * 0.115) / (u * 60.7)),
+  };
+}
+
 /* ─────────────── pared: nadie enfrente ─────────────── */
+
+/** ASI ME CONECTO: el logo hace de «ASI» y el resto va debajo, al mismo ancho. */
+export const Motto = () => (
+  <p class="lema">
+    <Logo alto="var(--lema)" tone="claro" />
+    <span>ME CONECTO</span>
+  </p>
+);
 
 function Wall({ k }: { k: Kiosk }) {
   const online = k.status.value === 'conectado';
   return (
     <div class="pared" aria-hidden={k.phase.value !== 'reposo'}>
-      <p class="rotulo">{k.company.value.name || ' '}</p>
-      <button class="invitacion" onClick={() => k.start()} disabled={!online || k.phase.value !== 'reposo'}>
+      <Sky />
+      <Motto />
+      <button class="invitacion" data-red={online} onClick={() => k.start()} disabled={!online || k.phase.value !== 'reposo'}>
         <span class="invitacion-grande">{online ? '¿Le ayudo?' : 'Un momento'}</span>
         <span class="invitacion-chica">{online ? 'Acérquese o toque la pantalla' : 'Estamos recuperando la conexión'}</span>
       </button>
-      <p class="aviso">La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.</p>
+      <div class="aviso">
+        <Shield size="6.4cqw" />
+        <p>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.{k.simulated.value && <><br /><b>Demostración: clientes y pagos inventados.</b></>}</p>
+      </div>
     </div>
   );
 }
@@ -184,25 +231,38 @@ function Remote({ k }: { k: Kiosk }) {
   );
 }
 
+/** Dos hojas azules se cierran, el hilo queda conectado, y se abren cuando ya hay alguien del otro lado. */
 function Shutters({ k }: { k: Kiosk }) {
+  const text = k.plaque.value;
+  const name = k.operator.value?.name;
+  const at = name ? text.indexOf(name) : -1;
   return (
     <div class="postigos" data-cerrados={k.shut.value} aria-hidden={!k.shut.value}>
-      <div class="postigo izq" />
-      <div class="postigo der" />
-      <p class="placa" role="status">{k.plaque.value}</p>
+      <div class="postigo izq"><Cable /></div>
+      <div class="postigo der"><Cable /></div>
+      <div class="enlazando">
+        <div class="enlazando-punto"><Signal solid class="pulso" /><Person size="13cqw" /></div>
+        <p class="placa" role="status">{at < 0 ? text : <>{text.slice(0, at)}<b>{text.slice(at)}</b></>}</p>
+      </div>
     </div>
   );
 }
 
 /* ─────────────── mostrador: todo lo que se toca ─────────────── */
 
-function Counter({ k, onHeight }: { k: Kiosk; onHeight(px: number): void }) {
+function Counter({ k, brief, onHeight }: { k: Kiosk; brief: boolean; onHeight(px: number): void }) {
   const el = useRef<HTMLElement>(null);
+  /** Lo que medía la hoja antes de una frase de paso. */
+  const tall = useRef(0);
   const phase = k.phase.value;
   const idle = phase === 'reposo';
   useLayoutEffect(() => {
     if (!el.current) return;
-    const ro = new ResizeObserver(([e]) => onHeight(Math.round(e!.borderBoxSize[0]!.blockSize)));
+    const ro = new ResizeObserver(([e]) => {
+      const px = Math.round(e!.borderBoxSize[0]!.blockSize);
+      if (!el.current?.style.minHeight) tall.current = px;
+      onHeight(px);
+    });
     ro.observe(el.current);
     return () => ro.disconnect();
   }, [idle]);
@@ -214,11 +274,12 @@ function Counter({ k, onHeight }: { k: Kiosk; onHeight(px: number): void }) {
   // El recibo ya pagado se quita mientras la conversación necesita el teclado o la cuenta, y después vuelve.
   const view = !inCall && !k.paying.value && (say?.view.kind === 'teclado' || say?.view.kind === 'cuenta') ? say.view : null;
   return (
-    <section ref={el} class="mostrador" data-llamada={inCall} data-fila={queued} data-vista={view ? view.kind : pay ? 'cobro' : inCall ? 'llamada' : say?.view.kind}>
+    <section ref={el} class="mostrador" data-llamada={inCall} data-fila={queued} data-vista={view ? view.kind : pay ? 'cobro' : inCall ? 'llamada' : say?.view.kind} style={{ minHeight: brief ? `${tall.current}px` : undefined }}>
       {queued && <Queue k={k} />}
       {inCall ? <CallBar k={k} /> : say && <Caption k={k} />}
       {view ? <ViewPanel k={k} view={view} short={queued} /> : pay && <Payment k={k} pay={pay} />}
       {!inCall && say && !k.paying.value && <Choices k={k} choices={say.choices} />}
+      {brief && <div class="buscando"><Signal solid class="pulso" /></div>}
     </section>
   );
 }
@@ -255,9 +316,7 @@ function Ears({ k }: { k: Kiosk }) {
   if (k.status.value !== 'conectado') return <p class="oido" data-modo="piensa" role="status">Se fue la conexión. Espere un momento, por favor.</p>;
   return (
     <p class="oido" data-modo={mode}>
-      <span class="oido-barras" style={{ '--nivel': k.level.value }} aria-hidden="true">
-        <i /><i /><i /><i />
-      </span>
+      <span class="oido-senal" style={{ '--nivel': k.level.value }} aria-hidden="true"><Signal solid class="pulso" /></span>
       {heard && mode !== 'habla' ? <span class="oido-dijo">«{heard}»</span> : mode === 'habla' ? `${k.company.value.assistantName}, asistente virtual` : mode === 'escucha' ? 'Le escucho. Hable o toque una opción.' : 'Un momento…'}
     </p>
   );
@@ -268,7 +327,7 @@ function Queue({ k }: { k: Kiosk }) {
   const gone = k.availability.value?.online === 0;
   return (
     <div class="fila">
-      <span class="fila-pulso" aria-hidden="true"><Person size="5.4cqw" /></span>
+      <span class="fila-pulso" aria-hidden="true"><Person size="6cqw" /></span>
       <p>
         <strong>{gone ? 'Ya no hay asesores conectados' : n === 1 ? 'Usted es el siguiente' : `Hay ${n - 1} ${n === 2 ? 'persona' : 'personas'} antes que usted`}</strong>
         <small>{gone ? 'Le guardamos su lugar por si vuelve alguno.' : 'Le estamos avisando a un asesor.'}</small>
@@ -285,8 +344,8 @@ function Choices({ k, choices }: { k: Kiosk; choices: Choice[] }) {
     <div class="opciones" data-impar={rest % 2 === 1}>
       {choices.map((c) => (
         <button key={c.id} class={`opcion ${c.kind}`} onClick={() => k.choose(c.id)}>
-          {c.kind === 'person' && <Person size="6cqw" />}
-          {c.label}
+          {c.kind === 'person' && <Person size="6.6cqw" />}
+          <span>{c.label}</span>
         </button>
       ))}
     </div>
@@ -363,11 +422,16 @@ function Account({ k, a, short }: { k: Kiosk; a: PublicAccount; short: boolean }
   const rows = a.pending.length > (short ? 1 : 2)
     ? [{ id: 'todas', name: months(a.pending.map((i) => i.period)), cents: a.pendingCents }]
     : a.pending.map((i) => ({ id: i.id, name: month(i.period), cents: i.amountCents }));
+  // «Pareja Esencial 250 Mbps»: el nombre y la velocidad van aparte, como en las tarjetas de planes de ASI.
+  const [, plan = a.plan, speed] = /^(.+?)\s+([\d,.]+ [MG]bps)$/.exec(a.plan) ?? [];
   return (
     <div class="cuenta" data-activo={on}>
-      <p class="cuenta-estado">{on ? <Wifi size="6cqw" /> : <WifiOff size="6cqw" />}{on ? 'Internet activo' : 'Internet suspendido'}</p>
+      <div class="cuenta-plan">
+        <p>{plan}{speed && <strong class="cifra">{speed}</strong>}</p>
+        <p class="cuenta-estado">{on ? <Wifi size="6.4cqw" /> : <WifiOff size="6.4cqw" />}<span>{on ? 'Internet activo' : 'Internet suspendido'}</span></p>
+      </div>
       <div class="cuenta-quien">
-        <p>{a.displayName} · {a.plan}</p>
+        <p>Cuenta de <strong>{a.displayName}</strong></p>
         <button class="enlace" onClick={() => k.choose('otra_cuenta')}>No es mi cuenta</button>
       </div>
       {rows.length > 0 && (
@@ -389,8 +453,11 @@ function CallBar({ k }: { k: Kiosk }) {
   return (
     <div class="llamada">
       <div class="letrero">
-        <p class="letrero-nombre">{op?.name}</p>
-        <p>{op?.title} en vivo</p>
+        <Signal solid class="pulso" />
+        <div>
+          <p class="letrero-nombre">{op?.name}</p>
+          <p>{op?.title} en vivo</p>
+        </div>
       </div>
       <p class="llamada-estado" role="status">
         {st === 'inestable' ? 'La conexión está débil. Un momento, por favor.' : st === 'perdida' || st === 'conectando' ? 'Conectando…' : 'Esta llamada no se graba.'}
@@ -413,8 +480,8 @@ function Corner({ k }: { k: Kiosk }) {
   return (
     <figure class="yo">
       <video ref={v} autoplay playsInline muted />
-      {!cam && <span class="yo-pausa"><Shield size="8cqw" />Video en pausa</span>}
-      {cam && <figcaption>Usted</figcaption>}
+      {!cam && <span class="yo-pausa"><Shield size="8.4cqw" />Video en pausa</span>}
+      <figcaption>Usted</figcaption>
     </figure>
   );
 }
@@ -468,13 +535,13 @@ function Pinpad({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
       <div class="lector">
         <div class="lector-pantalla">
           <span class="cifra" style={{ '--letras': formatMoney(pay.amountCents).length }}>{formatMoney(pay.amountCents)}</span>
-          <small>{busy ? 'PROCESANDO' : 'ACERQUE TARJETA'}</small>
-          <Contactless size="8cqw" />
+          <small>{busy ? 'Un momento' : 'Acerque la tarjeta'}</small>
+          {busy ? <span class="puntos"><i /><i /><i /></span> : <Contactless size="9cqw" />}
         </div>
         <div class="lector-teclas" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>
         {sim && (
           <button class="tarjeta" disabled={busy || tapped} onClick={() => tap('aprobada')} aria-label="Simular pago con tarjeta">
-            <i /><span>Toque para simular el pago</span>
+            <Signal solid class="tarjeta-ondas" /><i /><span>{busy || tapped ? 'Tarjeta de prueba' : 'Toque para simular el pago'}</span>
           </button>
         )}
       </div>
@@ -491,15 +558,16 @@ function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
     return buildReceipt(k, pay);
   });
   useEffect(() => {
-    void QRCode.toString(link.value, { type: 'svg', margin: 0, errorCorrectionLevel: 'L', color: { dark: '#101b3b', light: '#0000' } }).then(setQr).catch(() => setQr(''));
+    void QRCode.toString(link.value, { type: 'svg', margin: 0, errorCorrectionLevel: 'L', color: { dark: '#0b1b5e', light: '#0000' } }).then(setQr).catch(() => setQr(''));
   }, [link.value]);
   return (
     <div class="aprobado" role="status">
+      <Party />
       <div>
-        <p class="aprobado-titulo"><span class="aprobado-sello"><Check size="7cqw" /></span>Pago aprobado</p>
+        <p class="aprobado-titulo"><span class="aprobado-sello"><Check size="7.6cqw" /></span>Pago aprobado</p>
         <p class="aprobado-monto cifra" style={{ '--letras': formatMoney(pay.amountCents).length }}>{formatMoney(pay.amountCents)}</p>
-        {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.4cqw" />Internet activo</p>}
-        <p class="aprobado-detalle">{[[pay.brand, pay.last4 && `•••• ${pay.last4}`].filter(Boolean).join(' '), pay.authCode && `Autorización ${pay.authCode}`, pay.simulated && 'Pago simulado'].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</p>
+        {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.2cqw" />Internet activo</p>}
+        <p class="aprobado-detalle">{[[pay.brand, pay.last4 && `•••• ${pay.last4}`].filter(Boolean).join(' '), pay.authCode && `Autorización ${pay.authCode}`].filter(Boolean).map((t) => <span key={t}>{t}</span>)}{pay.simulated && <b>Pago simulado</b>}</p>
       </div>
       {qr && (
         <figure class="aprobado-qr" data-enlace={link.value}>
@@ -511,6 +579,19 @@ function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
     </div>
   );
 }
+
+/** Una fiesta sobria: papelitos que salen del sello una sola vez y caen donde no hay letra. En cqw; `y` negativa es desde abajo. */
+const PAPERS: [x: number, y: number, turn: number][] = [
+  [25, 1.4, 70], [34, 1.2, -75], [43, 1.8, 60], [51, 5.6, 10], [57.5, 2.8, -20], [63, 5.2, 45], [70, 2.4, 80], [76, 5.4, -50], [81.5, 3, 15], [85, 8, -10],
+  [3, 5, 30], [2.4, 26, -40], [85.4, 24, 70], [85, 41, -30], [55, -3.4, 30], [60.5, -6, -25], [66, -3, 75], [72, -5.8, 5], [78, -3.2, -60], [84, -6, 40], [48, -5.6, -15],
+];
+const Party = () => (
+  <span class="papelitos" aria-hidden="true">
+    {PAPERS.map(([x, y, turn], i) => (
+      <i key={i} style={{ '--x': `${x}cqw`, '--y': `${Math.abs(y)}cqw`, '--gira': `${turn}deg`, '--n': i % 6, left: `${x}cqw`, [y < 0 ? 'bottom' : 'top']: `${Math.abs(y)}cqw` }} />
+    ))}
+  </span>
+);
 
 function buildReceipt(k: Kiosk, pay: KioskPayment): string {
   if (!IS_LOCAL && pay.receiptKey) return remoteReceiptUrl(pay.id, pay.receiptKey);

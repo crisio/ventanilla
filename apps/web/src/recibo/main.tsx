@@ -4,6 +4,7 @@ import { render } from 'preact';
 import '../styles/base.css';
 import './recibo.css';
 import { ApiError, api_, IS_LOCAL } from '../lib/config.ts';
+import { Alert, Check } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
 import { decodeReceipt, parseReceipt, type ReceiptData } from './link.ts';
 
@@ -82,17 +83,23 @@ function Receipt({ d }: { d: ReceiptData }) {
     <main>
       <article class="papel" aria-labelledby="t">
         <header>
-          <Logo alto={44} />
-          <p class="empresa">{d.company}</p>
-          <h1 id="t">Recibo de pago</h1>
+          <Logo alto={50} />
+          <div>
+            <h1 id="t">Recibo de <b>pago</b></h1>
+            <p class="empresa">{d.company}</p>
+          </div>
         </header>
-        <p class="monto cifra" style={{ '--letras': Math.max(11, money(d).length) }}>{money(d)}</p>
-        <p class="fecha">{day.format(d.decidedAt)}<br />{hour.format(d.decidedAt)}</p>
-        {d.simulated && <p class="simulado">Pago simulado, no es un comprobante real</p>}
+        {d.simulated && <p class="simulado"><Alert size={30} /><span><b>Pago simulado</b>No es un comprobante real.</span></p>}
+        <div class="total">
+          {/* La palabra va junto al monto: ni un recorte de la pantalla parece un pago de verdad. */}
+          {d.simulated ? <p class="estado">Simulado</p> : <p class="estado pagado"><Check size={18} />Pagado</p>}
+          <p class="monto cifra" style={{ '--letras': Math.max(9, money(d).length) }}>{money(d)}</p>
+          <p class="fecha">{day.format(d.decidedAt)}, {hour.format(d.decidedAt)}</p>
+        </div>
         <dl>
           {rows.map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
-        <p class="gracias">{d.simulated ? 'Hecho en la demostración de Ventanilla. No se cobró dinero.' : 'Gracias por su pago.'}</p>
+        <p class="gracias">{d.simulated ? 'Hecho en la demostración de Ventanilla: no se cobró dinero. El sitio oficial es asi.hn.' : 'Gracias por su pago.'}</p>
       </article>
       <div class="acciones">
         <button type="button" onClick={() => print()}>Imprimir o guardar en PDF</button>
@@ -108,14 +115,14 @@ function App() {
   if (v.s === 'buscando') {
     return (
       <main aria-busy="true">
-        <div class="papel vacio"><Logo alto={44} /><p role="status">Buscando su recibo</p><i /><i /><i /></div>
+        <div class="papel vacio"><Logo alto={50} /><p role="status">Buscando su recibo</p><i /><i /><i /></div>
       </main>
     );
   }
   return (
     <main>
       <div class="papel fallo" role="alert">
-        <Logo alto={44} />
+        <Logo alto={50} />
         <h1>{v.title}</h1>
         <p>{v.text}</p>
       </div>
