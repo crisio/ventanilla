@@ -78,6 +78,9 @@ export class Kiosk {
     this.tickClock();
     setInterval(() => this.tickClock(), 20_000);
     setInterval(() => this.checkGone(), 4000);
+    // Tocar la pantalla es estar ahí, aunque la cámara no alcance a ver a la persona
+    // (en silla de ruedas, agachada) y aunque escriba su número despacio.
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.busy(), { passive: true });
     effect(() => {
       this.stage.value?.setHour(this.hour.value);
     });
@@ -165,9 +168,14 @@ export class Kiosk {
     if (active) this.lastActivity = performance.now();
   }
 
+  private busy(): void {
+    this.touch();
+    if (this.listening.value) this.waitQuiet();
+  }
+
   /** Si no hay cara ni actividad, avisa que ya se fue (también sin cámara). */
   private checkGone(): void {
-    if (this.phase.value !== 'avatar' || this.eyes?.present || this.paying.value) return;
+    if (this.phase.value !== 'avatar' || this.eyes?.present || this.speaking.value || this.paying.value) return;
     const limit = this.eyes?.ok ? 20_000 : 60_000;
     if (performance.now() - this.lastActivity > limit) this.o.link.send({ t: 'presencia', present: false });
   }
@@ -282,6 +290,8 @@ export class Kiosk {
     const finished = await this.mouth.say(say.speech, say.personal);
     if (mine !== this.turn) return;
     this.speaking.value = false;
+    // El plazo para contestar empieza cuando Lucía termina de hablar.
+    this.touch();
     if (finished && this.phase.value === 'avatar') {
       this.heard.value = '';
       this.openEar();
@@ -300,6 +310,9 @@ export class Kiosk {
     this.listening.value = true;
     this.ear?.open();
     this.stage.value?.setListening(true);
+    this.waitQuiet();
+  }
+  private waitQuiet(): void {
     clearTimeout(this.quietTimer);
     this.quietTimer = window.setTimeout(() => {
       if (this.listening.value && !this.paying.value && this.nudges < 1 && this.say.value?.choices.length) {
