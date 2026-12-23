@@ -28,11 +28,12 @@ stateDiagram-v2
     cancelado --> aprobado: aprobación tardía, por revisar
     vencido --> aprobado: aprobación tardía, por revisar
     vencido --> rechazado: rechazo tardío de uno sin confirmar
+    cancelado --> rechazado: rechazo tardío de uno sin confirmar
     aprobado --> [*]
     rechazado --> [*]
 ```
 
-- Un cobro a la vez por tótem.
+- Un cobro a la vez por tótem, y un solo tótem a la vez por factura.
 - En `procesando` no se cancela: el banco ya puede haber cobrado.
 - Mientras hay un cobro en marcha la atención no se cierra, aunque el cliente se aleje o se corte la red, y la cámara deja de enviar video al asesor.
 - Un resultado repetido no cambia nada.
@@ -40,7 +41,7 @@ stateDiagram-v2
 
 ## Cuando el banco contesta tarde
 
-**Aprobado manda siempre.** Si la aprobación llega cuando el cobro ya figuraba vencido o cancelado, el dinero ya salió de la cuenta del cliente: el sistema lo registra, paga las facturas, reactiva y lo deja en *Cobros por revisar*. Se acepta hasta 24 horas después.
+**Aprobado manda siempre.** Si la aprobación llega cuando el cobro ya figuraba vencido o cancelado, el dinero ya salió de la cuenta del cliente: el sistema lo registra, paga las facturas, reactiva y lo deja en *Cobros por revisar*. El puente guarda el resultado y lo ofrece hasta que el servidor lo registre, aunque pasen días.
 
 Un cobro va a revisión (`needs_review`) cuando:
 
@@ -48,12 +49,12 @@ Un cobro va a revisión (`needs_review`) cuando:
 |---|---|
 | Aprobado después de vencer o cancelarse | Confirmar en el reporte del banco. Si el cliente pagó otra vez, devolverle uno. |
 | Aprobado, pero alguna factura ya estaba pagada | Pago doble: devolver o dejar como saldo a favor. |
-| **Sin confirmar:** venció con la tarjeta puesta y nunca hubo respuesta | Buscarlo en el reporte del banco y contestar en *Pendientes*. Ver abajo. |
+| **Sin confirmar:** terminó con la tarjeta puesta, o con el tótem sin conexión y el lector encendido | Buscarlo en el reporte del banco y contestar en *Pendientes*. Ver abajo. |
 | La base no contestó justo al aprobar | El cliente vio su aprobación; las facturas se marcan solas al volver la base, y mientras tanto no se pueden cobrar otra vez. Comprobar que así fue. |
 
 **Un cobro sin confirmar bloquea sus facturas.** Nadie sabe si el banco cobró, así que al cliente se le pide que no pague otra vez y ningún tótem puede volver a cobrarlas. Se libera de tres formas:
 
-- llega la respuesta firmada del banco, aunque sea horas después;
+- llega la respuesta firmada del lector, aunque sea días después. Si nadie puso la tarjeta, el puente también lo firma y la factura se suelta sola al volver la conexión;
 - alguien marca *No se cobró* en *Pendientes*, con el reporte del banco a la vista;
 - un **supervisor** marca *Sí se cobró*: la factura queda pagada y el servicio se reactiva.
 

@@ -233,7 +233,7 @@ function PaymentLive({ desk }: { desk: Desk }) {
     return (
       <div class="cobro-vivo resultado-mal" role="status">
         <h2>El banco no ha confirmado</h2>
-        <p>El cliente puso la tarjeta, pero no llegó la respuesta. Puede que sí se haya cobrado: no lo cobre otra vez. Quedó en Pendientes para compararlo con el reporte del banco.</p>
+        <p>No llegó la respuesta del lector de ese tótem. Puede que sí se haya cobrado: no lo cobre otra vez. Quedó en Pendientes para compararlo con el reporte del banco.</p>
         <Amount who={who} cents={p.amountCents} />
         <button type="button" class="boton" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>
       </div>

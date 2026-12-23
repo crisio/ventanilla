@@ -129,6 +129,10 @@ jobs:
     steps:
       - id: pages
         uses: actions/configure-pages@v6
+      - name: ¿Está activado GitHub Pages?
+        if: failure() && steps.pages.outcome == 'failure'
+        run: |
+          echo "::error title=Falta activar GitHub Pages::En el repositorio, Settings → Pages → Source: elija GitHub Actions. Después vuelva a correr este flujo (Actions → Sitio web → Run workflow)."
       # GitHub toma el dominio de Settings → Pages, no del archivo CNAME. Si el sitio se compiló
       # para otra carpeta sale en blanco, así que aquí se detiene antes de publicarlo.
       - name: Comprobar la dirección

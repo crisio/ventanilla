@@ -139,8 +139,9 @@ export function digitsFromSpeech(text: string): string {
     }
     if (tk[i] === 'mil' && n > 0) {
       i++;
-      const rest = tk[i] === 'cero' ? null : below1000();
-      n = n * 1000 + (rest ?? 0);
+      // "mil cero dos" es 1002, no mil y luego otros dos números.
+      while (tk[i] === 'cero') i++;
+      n = n * 1000 + (below1000() ?? 0);
     }
     out += String(n);
   }

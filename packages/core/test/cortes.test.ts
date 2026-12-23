@@ -317,6 +317,42 @@ describe('se pierde el asesor o algo del equipo', () => {
   });
 });
 
+describe('de quién es la cuenta abierta', () => {
+  const atAccount = async () => {
+    const t = setup();
+    await t.connect('k1');
+    await t.hub.connectOperator({ id: 'a1', name: 'Daniel Reyes', title: 'Asesor' }, 'c-a1');
+    await t.op({ t: 'disponible', on: true });
+    await t.kiosk({ t: 'hola' });
+    await t.kiosk({ t: 'toca', id: 'pagar' });
+    await t.kiosk({ t: 'toca', id: 'codigo', value: '1002' });
+    return t;
+  };
+  it('si no era la suya, el asesor no la recibe', async () => {
+    const t = await atAccount();
+    await t.kiosk({ t: 'toca', id: 'otra_cuenta' });
+    await t.kiosk({ t: 'toca', id: 'persona' });
+    await t.op({ t: 'atender', sessionId: t.last('asesor:a1', 'fila').queue[0].sessionId });
+    expect(t.last('asesor:a1', 'llamada').account).toBeNull();
+  });
+  it('si sí lo era, llega ya abierta', async () => {
+    const t = await atAccount();
+    await t.kiosk({ t: 'toca', id: 'persona' });
+    await t.op({ t: 'atender', sessionId: t.last('asesor:a1', 'fila').queue[0].sessionId });
+    expect(t.last('asesor:a1', 'llamada').account.code).toBe('1002');
+  });
+  it('al despedirse se suelta, pero la visita queda registrada a su nombre', async () => {
+    const t = await atAccount();
+    await t.kiosk({ t: 'toca', id: 'no' });
+    await t.kiosk({ t: 'toca', id: 'adios' });
+    expect(Object.values(t.hub.state.sessions)[0]!.customerCode).toBeNull();
+    const store = (t.data as unknown as { store: { sessions: { customerCode: string | null }[] } }).store;
+    await t.kiosk({ t: 'presencia', present: false });
+    await t.sleep(60_000);
+    expect(store.sessions.map((s) => s.customerCode)).toEqual(['1002']);
+  });
+});
+
 describe('la base falla un momento', () => {
   const flaky = (t: ReturnType<typeof setup>) => {
     const real = t.data.findCustomer.bind(t.data);

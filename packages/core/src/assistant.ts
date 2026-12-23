@@ -1,3 +1,4 @@
+import { CANCELLED_AT_READER } from './types.ts';
 import type { Availability, CompanyConfig, Payment, PublicAccount } from './types.ts';
 import { formatMoney, speakMoney, spellDigits, toWords } from './numbers.ts';
 import { greetingFor } from './schedule.ts';
@@ -11,12 +12,21 @@ export type AssistantStep =
 
 export type Goal = 'pagar' | 'sin_servicio' | 'saldo' | 'que_me_llamen';
 
+/** Qué se acepta con un "sí" dicho en voz alta: lo último que se preguntó, y nada más. */
+export type Asked = 'pagar' | 'falla' | 'ayuda';
+
 export interface AssistantState {
   step: AssistantStep;
   goal: Goal | null;
   account: PublicAccount | null;
   lookups: number;
+  /** Códigos que no existen, seguidos. */
   misses: number;
+  /** Frases que no se entendieron, seguidas. */
+  unclear?: number;
+  asked?: Asked | null;
+  /** Dijo que ya pagó: si la cuenta sale con deuda, no se le ofrece cobrar. */
+  claims?: boolean;
   last: Say | null;
 }
 
@@ -68,11 +78,11 @@ export type AssistantEvent =
   | { type: 'pago_no_disponible'; why: 'lector' | 'por_confirmar' }
   /** Demasiadas cuentas consultadas en este tótem en la última hora. */
   | { type: 'busqueda_bloqueada' }
+  /** La base no contestó: no se sabe si el código existe. */
+  | { type: 'busqueda_fallo' }
   | { type: 'vuelve_de_llamada'; lost: boolean }
   | { type: 'espera_larga' }
-  | { type: 'silencio' }
-  /** La base no contestó al buscar la cuenta. */
-  | { type: 'busqueda_fallo' };
+  | { type: 'silencio' };
 
 export interface Ctx {
   company: CompanyConfig;
@@ -81,6 +91,8 @@ export interface Ctx {
   hour: number;
   /** Ya está en la fila esperando a una persona. */
   waiting: boolean;
+  /** El lector ya tiene la tarjeta y el banco está contestando. */
+  cardIn?: boolean;
 }
 
 export interface Step {
@@ -102,27 +114,45 @@ const OUTAGE: Choice = { id: 'sin_servicio', label: 'No tengo internet', kind: '
 const PERSON: Choice = { id: 'persona', label: 'Hablar con una persona', kind: 'person' };
 const CALLBACK: Choice = { id: 'que_me_llamen', label: 'Que me llamen', kind: 'secondary' };
 const DONE: Choice = { id: 'adios', label: 'Eso es todo', kind: 'secondary' };
+const OTHER: Choice = { id: 'otra_cuenta', label: 'Pagar otra cuenta', kind: 'secondary' };
 const YES = (label: string): Choice => ({ id: 'si', label, kind: 'primary' });
 const NO = (label: string): Choice => ({ id: 'no', label, kind: 'secondary' });
 const NONE: View = { kind: 'ninguna' };
 
-type SayInput = Omit<Partial<Say>, 'text'> & { text: string };
+type SayInput = Omit<Partial<Say>, 'text'> & { text: string; asks?: Asked | null | undefined };
+const TAPS = ['persona', 'pagar', 'sin_servicio', 'que_me_llamen', 'si', 'no', 'adios', 'detener', 'otra_cuenta'] as const;
 
 export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Step {
   const s: AssistantState = { ...prev };
   const effects: Effect[] = [];
   const human = ctx.availability.free > 0 || ctx.availability.online > 0;
-  /** Si hay asesores conectados, la opción de persona está en todas las pantallas. */
-  const help = ctx.waiting ? [] : human ? [PERSON] : [CALLBACK];
+  /** Si hay asesores conectados, la opción de persona está en todas las pantallas; si no, la de que le llamen. */
+  const help = !human ? [CALLBACK] : ctx.waiting ? [] : [PERSON];
+  /** Para cerrar una respuesta que Lucía no puede resolver sola. */
+  const offer = !human ? '¿Le pido a un asesor que le llame?' : ctx.waiting ? 'Un asesor ya viene a atenderle.' : '¿Lo comunico con un asesor?';
+  const offered: Asked | null = human && ctx.waiting ? null : 'ayuda';
 
   const done = (i: SayInput | null): Step => {
     if (!i) return { state: s, say: null, effects };
-    const say: Say = { text: i.text, speech: i.speech ?? i.text, mood: i.mood ?? 'neutral', choices: i.choices ?? [], view: i.view ?? NONE };
+    const say: Say = { text: i.text, speech: (i.speech ?? i.text).replace(/[«»]/g, ''), mood: i.mood ?? 'neutral', choices: i.choices ?? [], view: i.view ?? NONE };
     if (i.gesture) say.gesture = i.gesture;
     if (i.personal || (s.account && i.text.includes(s.account.firstName))) say.personal = true;
     s.last = say;
+    s.asked = i.asks ?? null;
     return { state: s, say, effects };
   };
+
+  /** Repite lo último tal como estaba, con su pregunta. */
+  const again = (): Step => (s.last ? done({ ...s.last, asks: s.asked }) : done(null));
+  /** Contesta algo de paso sin quitar lo que hay en pantalla. */
+  const aside = (i: SayInput): Step => {
+    const view = s.last?.view ?? NONE;
+    // En la fila, el teclado va sin botones: de ahí se sale con "Ya no esperar".
+    const keep = s.last && (s.last.choices.length > 0 || view.kind === 'teclado');
+    return done({ view, choices: keep ? s.last!.choices : [payOrOther(), OUTAGE, ...help], ...i });
+  };
+  /** Con la cuenta al día ya no hay nada que pagar en ella, pero sí quizá en la de la mamá. */
+  const payOrOther = (): Choice => (s.account && s.account.pendingCents === 0 ? OTHER : PAY);
 
   const askCode = (lead = ''): Step => {
     s.step = 'pedir_codigo';
@@ -147,11 +177,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
   const lookup = (code: string): Step => {
     if (s.lookups >= MAX_LOOKUPS) {
       s.step = 'algo_mas';
-      return done({
-        text: human ? 'No logro encontrar su cuenta. Mejor lo comunico con un asesor.' : 'No logro encontrar su cuenta. Si quiere, le pido a un asesor que le llame.',
-        mood: 'concerned',
-        choices: human ? [PERSON, DONE] : [CALLBACK, DONE],
-      });
+      return done({ text: `No logro encontrar su cuenta. ${offer}`, mood: 'concerned', choices: [...help, DONE], asks: offered });
     }
     s.lookups++;
     s.step = 'buscando';
@@ -164,14 +190,19 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
     if (!a || a.pending.length === 0) return askCode();
     s.step = 'cobrando';
     effects.push({ type: 'cobrar', invoiceIds: a.pending.map((i) => i.id) });
-    return done({
-      text: `Listo, ya encendí el lector por ${formatMoney(a.pendingCents)}. Acerque, inserte o deslice su tarjeta.`,
-      speech: `Listo, ya encendí el lector por ${speakMoney(a.pendingCents)}. Acerque, inserte o deslice su tarjeta.`,
-      mood: 'warm',
-      gesture: 'present',
-      view: { kind: 'cuenta', account: a },
-    });
+    const line = (m: string) => `Listo, ya encendí el lector por ${m}. Acerque, inserte o deslice su tarjeta.`;
+    return done({ text: line(formatMoney(a.pendingCents)), speech: line(speakMoney(a.pendingCents)), mood: 'warm', gesture: 'present' });
   };
+
+  /** Con el lector encendido siempre se contesta algo, y siempre se dice cómo salir. */
+  const readerOn = (): Step => {
+    if (ctx.cardIn) return done({ text: 'Ya tengo su tarjeta y el banco está contestando. No la retire; es un momento.', mood: 'attentive' });
+    const cents = s.account?.pendingCents;
+    const line = (m: string) => `El lector sigue encendido${m}. Ponga su tarjeta o, si no quiere pagar, dígame «no» y lo apago.`;
+    return done({ text: line(cents ? ` por ${formatMoney(cents)}` : ''), speech: line(cents ? ` por ${speakMoney(cents)}` : ''), mood: 'attentive' });
+  };
+
+  const payChoices = (a: PublicAccount): Choice[] => [YES(`Pagar ${formatMoney(a.pendingCents)}`), NO('Ahora no'), ...help];
 
   const presentAccount = (a: PublicAccount): Step => {
     const cut = a.status === 'suspendido';
@@ -188,8 +219,13 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         speech: line(speakMoney(a.pendingCents)),
         mood: cut ? 'concerned' : 'warm',
         view: { kind: 'cuenta', account: a },
-        choices: [YES(`Pagar ${formatMoney(a.pendingCents)}`), NO('Ahora no'), ...help],
+        choices: payChoices(a),
+        asks: 'pagar',
       });
+    }
+    if (cut) {
+      s.step = 'algo_mas';
+      return done({ text: `${a.firstName}, no debe nada, pero su internet aparece suspendido. Eso lo tiene que ver un asesor. ${offer}`, mood: 'concerned', view: { kind: 'cuenta', account: a }, choices: [...help, DONE], asks: offered });
     }
     if (s.goal === 'sin_servicio') {
       s.step = 'confirmar_falla';
@@ -198,6 +234,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         mood: 'concerned',
         view: { kind: 'cuenta', account: a },
         choices: [YES('Sí, reportar la falla'), NO('No'), ...help],
+        asks: 'falla',
       });
     }
     s.step = 'algo_mas';
@@ -205,41 +242,78 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
       text: `${a.firstName}, está al día. No debe nada y su internet está activo. ¿Le ayudo con algo más?`,
       mood: 'joy',
       view: { kind: 'cuenta', account: a },
-      choices: [OUTAGE, ...help, DONE],
+      choices: [OUTAGE, OTHER, ...help, DONE],
+    });
+  };
+
+  /** Habló de pagar, pero no dijo que sí: se pregunta con todas sus letras. */
+  const confirmPay = (a: PublicAccount): Step => {
+    s.step = 'ofrecer_pago';
+    const line = (m: string) => `¿Enciendo el lector para pagar ${m}? Dígame «sí», o «ahora no».`;
+    return done({ text: line(formatMoney(a.pendingCents)), speech: line(speakMoney(a.pendingCents)), mood: 'attentive', view: { kind: 'cuenta', account: a }, choices: payChoices(a), asks: 'pagar' });
+  };
+
+  /** Dice que ya pagó o que no lo debe: aquí no se cobra, lo revisa una persona. */
+  const dispute = (a: PublicAccount): Step => {
+    s.claims = false;
+    if (a.pendingCents === 0) return presentAccount(a);
+    s.step = 'algo_mas';
+    return done({
+      text: `${a.firstName}, aquí todavía me aparece pendiente. Si ya pagó, no pague otra vez: un asesor lo puede revisar. ${offer}`,
+      mood: 'concerned',
+      view: { kind: 'cuenta', account: a },
+      choices: [...help, { ...PAY, label: 'Pagar de todos modos', kind: 'secondary' }, DONE],
+      asks: offered,
     });
   };
 
   const person = (): Step => {
+    if (human && ctx.waiting) return done({ view: s.last?.view ?? NONE, choices: s.last?.choices ?? [], text: 'Ya avisé a mis compañeros; en un momento lo atienden.', mood: 'warm' });
     if (human) {
       effects.push({ type: 'pedir_persona' });
+      const n = ctx.availability.waiting;
+      const place = n === 0 ? 'usted es el siguiente' : n === 1 ? 'hay una persona antes que usted' : `hay ${toWords(n)} personas antes que usted`;
       return done({
-        text: ctx.availability.free > 0 ? 'Con gusto. Ya lo comunico con un asesor.' : 'Con gusto. Todos están atendiendo; usted es el siguiente. Quédese conmigo mientras tanto.',
+        text: ctx.availability.free > 0 ? 'Con gusto. Ya lo comunico con un asesor.' : `Con gusto. Todos están atendiendo; ${place}. Quédese conmigo mientras tanto.`,
         mood: 'warm',
         gesture: 'nod',
-        ...(s.step === 'inicio' ? {} : { view: s.last?.view ?? NONE }),
+        // Mientras espera puede terminar lo que tenía empezado.
+        ...(s.step === 'inicio' ? {} : { view: s.last?.view ?? NONE, choices: (s.last?.choices ?? []).filter((c) => c.kind !== 'person') }),
       });
     }
+    const gone = nobody();
+    // Con el lector encendido no se cambia de tema: primero se paga o se apaga.
+    if (s.step === 'cobrando') return done({ text: `${gone} Si prefiere no pagar ahora, dígame «no»: apago el lector y le pido a uno que le llame.`, mood: 'concerned' });
     s.step = 'ofrecer_llamada';
-    const when = ctx.availability.nextOpening;
     return done({
-      text: ctx.availability.open || !when
-        ? 'En este momento no tengo a ningún asesor conectado. Puedo atenderle yo, o pedir que le llamen. ¿Qué prefiere?'
-        : `A esta hora ya no hay asesores; vuelven ${when}. Puedo atenderle yo ahora, o pedir que le llamen. ¿Qué prefiere?`,
+      text: `${gone} Puedo atenderle yo${ctx.availability.open ? '' : ' ahora'}, o pedir que le llamen. ¿Qué prefiere?`,
       mood: 'concerned',
-      choices: [PAY, OUTAGE, CALLBACK],
+      choices: [payOrOther(), OUTAGE, CALLBACK],
+      asks: 'ayuda',
     });
+  };
+
+  const nobody = (): string => {
+    const when = ctx.availability.nextOpening;
+    return ctx.availability.open || !when ? 'En este momento no tengo a ningún asesor conectado.' : `A esta hora ya no hay asesores; vuelven ${when}.`;
   };
 
   const startGoal = (g: Goal, digits?: string): Step => {
     s.goal = g;
     if (g === 'que_me_llamen') return askPhone('Claro. ');
-    if (s.account) return g === 'pagar' && s.account.pendingCents > 0 && s.step === 'ofrecer_pago' ? charge() : presentAccount(s.account);
-    if (digits && digits.length === CODE_LENGTH) return lookup(digits);
+    const a = s.account;
+    // Un código dictado manda sobre la cuenta abierta, salvo que sea el mismo o el monto que debe.
+    if (digits?.length === CODE_LENGTH && digits !== a?.code && digits !== String(Math.trunc((a?.pendingCents ?? 0) / 100))) return lookup(digits);
+    if (a && g === 'pagar' && a.pendingCents === 0) return askCode('Esa cuenta ya no debe nada. ¿Pagamos otra? ');
+    if (a) return g === 'pagar' && s.step === 'ofrecer_pago' ? confirmPay(a) : presentAccount(a);
     return askCode(g === 'sin_servicio' ? 'Lamento que esté sin internet; lo revisamos ahora mismo. ' : 'Con mucho gusto. ');
   };
 
   const bye = (): Step => {
     s.step = 'despedida';
+    // Quien llegue detrás no debe encontrarse con la cuenta de quien se fue.
+    s.account = null;
+    s.claims = false;
     effects.push({ type: 'terminar' });
     return done({ text: 'Gracias por venir. ¡Que le vaya muy bien!', mood: 'joy', gesture: 'wave' });
   };
@@ -248,15 +322,16 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
   const unsure = (): Step => {
     s.step = 'algo_mas';
     return done({
-      text: `El banco todavía no confirma ese cobro. Por favor no vuelva a pagar: lo vamos a revisar para que no se le cobre dos veces. ${human ? '¿Lo comunico con un asesor?' : '¿Le pido a un asesor que le llame?'}`,
+      text: `El banco todavía no confirma ese cobro. Por favor no vuelva a pagar: lo vamos a revisar para que no se le cobre dos veces. ${offer}`,
       mood: 'concerned',
       choices: [...help, DONE],
+      asks: offered,
     });
   };
 
-  const menu = (lead: string, mood: Mood = 'warm', personal = false): Step => {
+  const menu = (text: string, more: Omit<SayInput, 'text'> = {}): Step => {
     s.step = 'algo_mas';
-    return done({ text: lead, mood, personal, choices: [...(s.account && s.account.pendingCents === 0 ? [] : [PAY]), OUTAGE, ...help, DONE] });
+    return done({ text, mood: 'warm', choices: [payOrOther(), OUTAGE, ...help, DONE], ...more });
   };
 
   switch (ev.type) {
@@ -281,98 +356,132 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
       }
       s.account = ev.account;
       s.misses = 0;
-      return presentAccount(ev.account);
+      return s.claims ? dispute(ev.account) : presentAccount(ev.account);
     }
+
+    case 'busqueda_fallo':
+      s.lookups = Math.max(0, s.lookups - 1);
+      return askCode('Disculpe, falló nuestro sistema, no su código. Probemos otra vez. ');
 
     case 'pago': {
       const p = ev.payment;
-      const again = [YES('Intentar de nuevo'), NO('Ahora no'), ...help];
+      const retry = [YES('Intentar de nuevo'), NO('Ahora no'), ...help];
       if (p.state === 'aprobado') {
-        s.step = 'algo_mas';
-        const cut = s.account?.status === 'suspendido' && p.serviceActive === true;
-        if (s.account) s.account = { ...s.account, status: 'activo', pending: [], pendingCents: 0 };
+        // Puede ser un cobro tardío de otra cuenta: solo se toca la que se pagó, y solo lo que se pagó.
+        const paid = s.account?.code === p.customerCode ? s.account : null;
+        const back = paid?.status === 'suspendido' && p.serviceActive === true;
+        const pending = paid?.pending.filter((i) => !p.invoiceIds.includes(i.id)) ?? [];
+        const pendingCents = pending.reduce((n, i) => n + i.amountCents, 0);
+        if (paid) s.account = { ...paid, status: p.serviceActive === true ? 'activo' : paid.status, pending, pendingCents };
+        if (paid || !s.account || s.step !== 'cobrando') s.step = 'algo_mas';
+        const line = (m: (c: number) => string) =>
+          `¡Listo! Su pago de ${m(p.amountCents)} fue aprobado${back ? ' y su internet ya está reactivado' : ''}. ` +
+          (pendingCents > 0 ? `Todavía le ${pending.length === 1 ? 'queda una factura' : `quedan ${toWords(pending.length)} facturas`} por ${m(pendingCents)}. ` : '') +
+          '¿Le ayudo con algo más?';
         return done({
-          text: `¡Listo! Su pago de ${formatMoney(p.amountCents)} fue aprobado${cut ? ' y su internet ya está reactivado' : ''}. ¿Le ayudo con algo más?`,
-          speech: `¡Listo! Su pago de ${speakMoney(p.amountCents)} fue aprobado${cut ? ' y su internet ya está reactivado' : ''}. ¿Le ayudo con algo más?`,
+          text: line(formatMoney),
+          speech: line(speakMoney),
           mood: 'joy',
           gesture: 'thanks',
           view: { kind: 'recibo', paymentId: p.id },
-          choices: [DONE, ...help],
+          choices: s.account && s.account.pendingCents > 0 ? [{ ...PAY, label: 'Pagar lo que falta' }, ...help, DONE] : [DONE, OTHER, ...help],
         });
       }
       if (p.state === 'rechazado') {
         s.step = 'ofrecer_pago';
-        return done({ text: 'El banco no aprobó la tarjeta. No se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?', mood: 'concerned', choices: again });
+        const what = p.declineReason === CANCELLED_AT_READER ? 'Se canceló en el lector' : 'El banco no aprobó la tarjeta';
+        return done({ text: `${what}. No se le cobró nada. ¿Probamos otra vez, o con otra tarjeta?`, mood: 'concerned', choices: retry, asks: 'pagar' });
       }
       if (p.uncertain) return unsure();
       if (p.state === 'vencido') {
         s.step = 'ofrecer_pago';
-        return done({ text: 'Apagué el lector porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?', mood: 'warm', choices: again });
+        return done({ text: 'Apagué el lector porque pasó mucho tiempo. No se le cobró nada. ¿Lo intentamos otra vez?', mood: 'warm', choices: retry, asks: 'pagar' });
       }
-      if (p.state === 'cancelado' && p.declineReason) return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', 'concerned');
-      if (p.state === 'cancelado') return menu('Está bien, no se le cobró nada. ¿Le ayudo con algo más?');
+      if (p.state === 'cancelado' && p.declineReason) return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', { mood: 'concerned' });
+      if (p.state === 'cancelado') return menu('Está bien, ya apagué el lector. No se le cobró nada. ¿Le ayudo con algo más?');
       return done(null);
     }
-
-    case 'busqueda_fallo':
-      return askCode('Disculpe, no pude consultar su cuenta; no fue por su código. ');
 
     case 'busqueda_bloqueada':
       s.step = 'algo_mas';
       return done({
-        text: `Por seguridad, en esta pantalla ya no puedo buscar más cuentas por ahora. ${human ? 'Un asesor sí le puede ayudar.' : 'Si quiere, le pido a un asesor que le llame.'}`,
+        text: `Por seguridad, en esta pantalla ya no puedo buscar más cuentas por ahora. ${offer}`,
         mood: 'concerned',
         choices: [...help, DONE],
+        asks: offered,
       });
 
     case 'pago_no_disponible':
       if (ev.why === 'por_confirmar') return unsure();
-      return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', 'concerned');
+      return menu('No pude encender el lector de tarjetas. No se le cobró nada. ¿Le ayudo con algo más?', { mood: 'concerned' });
 
     case 'vuelve_de_llamada':
       if (ev.lost) {
         s.step = 'algo_mas';
-        return done({ text: 'Se nos cortó la llamada, disculpe. Ya lo vuelvo a comunicar; no se vaya.', mood: 'concerned' });
+        if (human) return done({ text: 'Se nos cortó la llamada, disculpe. Ya lo vuelvo a comunicar; no se vaya.', mood: 'concerned' });
+        return done({ text: 'Se nos cortó la llamada, disculpe. Ahora no hay otro asesor conectado; le guardo su lugar. Si prefiere, pido que le llamen.', mood: 'concerned', choices: [payOrOther(), OUTAGE, CALLBACK], asks: 'ayuda' });
       }
       return menu('Aquí sigo por si necesita algo más.');
 
-    case 'espera_larga':
-      return done({
-        text: 'Siguen ocupados, gracias por la paciencia. Su lugar en la fila está guardado. Si quiere, mientras tanto yo le puedo ayudar.',
-        mood: 'warm',
-        choices: s.account ? [PAY, OUTAGE] : [PAY, OUTAGE, CALLBACK],
-      });
+    case 'espera_larga': {
+      // Ya está dejando su teléfono: no se le interrumpe para ofrecerle justo eso.
+      if (!human && s.step === 'pedir_telefono') return done(null);
+      if (!human) {
+        const when = ctx.availability.nextOpening;
+        return done({
+          text: `${ctx.availability.open || !when ? 'Disculpe, ya no hay asesores conectados.' : `Disculpe, los asesores ya se fueron; vuelven ${when}.`} Yo le puedo ayudar, o pido que le llamen.`,
+          mood: 'concerned',
+          choices: [payOrOther(), OUTAGE, CALLBACK],
+          asks: 'ayuda',
+        });
+      }
+      const text = 'Siguen ocupados, gracias por la paciencia. Su lugar en la fila está guardado.';
+      // A quien está marcando su código o viendo su cuenta no se le quita de la pantalla.
+      if (['pedir_codigo', 'pedir_telefono', 'ofrecer_pago', 'confirmar_falla'].includes(s.step)) return aside({ text, mood: 'warm' });
+      return done({ text: `${text} Si quiere, mientras tanto yo le puedo ayudar.`, mood: 'warm', choices: [payOrOther(), OUTAGE, CALLBACK] });
+    }
 
     case 'silencio':
-      return s.last && s.step !== 'despedida' ? done({ ...s.last, text: `Tómese su tiempo. ${s.last.text.replace(/^Tómese su tiempo\. /, '')}`, speech: 'Tómese su tiempo, aquí estoy.' }) : done(null);
+      return s.last && s.step !== 'despedida' ? done({ ...s.last, asks: s.asked, text: `Tómese su tiempo. ${s.last.text.replace(/^Tómese su tiempo\. /, '')}`, speech: 'Tómese su tiempo, aquí estoy.' }) : done(null);
 
-    case 'toca':
+    case 'toca': {
       if (s.step === 'pedir_codigo' && ev.id === 'codigo' && ev.value) return lookup(ev.value);
       if (s.step === 'pedir_telefono' && ev.id === 'telefono' && ev.value) return onIntent({ intent: 'dato', digits: ev.value });
-      if (['persona', 'pagar', 'sin_servicio', 'que_me_llamen', 'si', 'no', 'adios', 'detener'].includes(ev.id)) return onIntent({ intent: ev.id as Understanding['intent'] });
-      return done(null);
+      const id = TAPS.find((x) => x === ev.id);
+      // Un segundo toque en "Pagar" no necesita respuesta: el lector ya se está encendiendo.
+      if (!id || (s.step === 'cobrando' && id !== 'persona' && id !== 'no' && id !== 'detener')) return done(null);
+      // El botón dice lo que hace, sin importar qué se haya preguntado después.
+      if (id === 'si') s.asked = s.step === 'ofrecer_pago' ? 'pagar' : s.step === 'confirmar_falla' ? 'falla' : (s.asked ?? null);
+      return onIntent({ intent: id });
+    }
 
     case 'dice':
       return onIntent(ev.heard);
   }
 
   function onIntent(h: Understanding): Step {
+    if (h.intent === 'nada') return done(null);
     // Con el lector encendido solo cuentan detenerse o pedir ayuda: nada más mueve dinero.
     if (s.step === 'cobrando') {
-      if (h.intent === 'detener') {
-        effects.push({ type: 'detener_cobro' });
-        return done(null);
-      }
-      if (h.intent === 'persona') return person();
-      if (h.intent === 'repetir' && s.last) return done(s.last);
+      if (h.intent === 'persona' && (human || !ctx.cardIn)) return person();
+      if (ctx.cardIn || !['detener', 'no', 'otra_cuenta'].includes(h.intent)) return readerOn();
+      if (h.intent === 'otra_cuenta') s.account = null;
+      effects.push({ type: 'detener_cobro' });
       return done(null);
     }
     if (s.step === 'buscando' && h.intent !== 'persona') return done(null);
+    if (s.step === 'despedida') {
+      if (h.intent === 'no' || h.intent === 'repetir') return done(null);
+      // Es alguien más, o la misma persona con otra cosa: se empieza de cero.
+      if (h.intent !== 'gracias' && h.intent !== 'adios') Object.assign(s, { step: 'inicio', goal: null, last: null });
+    }
+    if (h.intent !== 'pregunta') s.unclear = 0;
 
     switch (h.intent) {
       case 'persona':
-        return ctx.waiting ? done({ text: 'Ya avisé a mis compañeros; en un momento lo atienden.', mood: 'warm' }) : person();
+        return person();
       case 'pagar':
+        s.claims = false;
         return startGoal('pagar', h.digits);
       case 'saldo':
         return startGoal('saldo', h.digits);
@@ -380,6 +489,27 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         return startGoal('sin_servicio', h.digits);
       case 'que_me_llamen':
         return startGoal('que_me_llamen');
+      case 'otra_cuenta':
+        // Recién anotado el teléfono, lo equivocado es el teléfono.
+        if (s.step === 'pedir_telefono' || /^Anotado/.test(s.last?.text ?? '')) return askPhone('No hay problema. ');
+        s.account = null;
+        if (s.goal !== 'sin_servicio') s.goal = 'pagar';
+        return askCode('No hay problema, busquemos otra vez. ');
+      case 'reclamo':
+        if (s.account) return dispute(s.account);
+        s.claims = true;
+        s.goal ??= 'saldo';
+        return askCode('Vamos a revisarlo. ');
+      case 'sin_tarjeta':
+        return menu(`Aquí solo puedo cobrar con tarjeta de débito o crédito. Si no tiene, le explicamos otras formas de pagar. ${offer}`, {
+          choices: [...help, { ...PAY, label: 'Pagar con tarjeta', kind: 'secondary' }, DONE],
+          asks: offered,
+        });
+      case 'ayuda':
+        if (s.step === 'pedir_codigo') return aside({ text: `No se preocupe. El código viene arriba en su recibo. Si no lo tiene a mano, se lo buscamos por su nombre. ${offer}`, mood: 'warm', asks: offered });
+        return aside({ text: `No se preocupe, con calma. ${offer}`, mood: 'warm', asks: offered });
+      case 'espere':
+        return aside({ text: 'Con calma, aquí le espero.', mood: 'warm', asks: s.asked });
       case 'horario': {
         const o = ctx.availability;
         return menu(o.open || !o.nextOpening ? 'Ahora mismo estamos atendiendo. ¿Le ayudo con algo?' : `Los asesores vuelven ${o.nextOpening}. Yo estoy aquí siempre. ¿Le ayudo con algo?`);
@@ -389,48 +519,51 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         if (s.step === 'pedir_telefono') {
           if (d.length !== PHONE_LENGTH) return askPhone(`Necesito los ${toWords(PHONE_LENGTH)} números del teléfono. `);
           effects.push({ type: 'pedir_llamada', phone: d });
-          return menu(`Anotado. Le van a llamar al ${d.slice(0, 4)}-${d.slice(4)}. ¿Le ayudo con algo más?`, 'warm', true);
+          const line = (n: string) => `Anotado. Le van a llamar al ${n}. ¿Le ayudo con algo más?`;
+          return menu(line(`${d.slice(0, 4)}-${d.slice(4)}`), { speech: line(`${spellDigits(d.slice(0, 4))}. ${spellDigits(d.slice(4))}`), personal: true });
         }
-        if (d.length === CODE_LENGTH) {
-          s.goal ??= 'pagar';
-          return lookup(d);
-        }
-        return askCode(`Escuché ${toWords(d.length)} números y son ${toWords(CODE_LENGTH)}. `);
+        if (d.length === CODE_LENGTH) return startGoal(s.goal === null || s.goal === 'que_me_llamen' ? 'pagar' : s.goal, d);
+        return s.step === 'ofrecer_pago' && s.account ? confirmPay(s.account) : askCode(`Escuché ${toWords(d.length)} números y son ${toWords(CODE_LENGTH)}. `);
       }
       case 'si':
-        if (s.step === 'ofrecer_pago') return charge();
-        if (s.step === 'confirmar_falla') {
+        if (s.asked === 'pagar') return charge();
+        if (s.asked === 'falla') {
           effects.push({ type: 'reportar_falla' });
           return menu('Ya quedó reportada la falla. Un técnico la va a revisar y le avisamos por teléfono. ¿Le ayudo con algo más?');
         }
-        if (s.step === 'ofrecer_llamada') return askPhone();
-        if (s.step === 'algo_mas' && /un asesor/.test(s.last?.text ?? '')) return human ? person() : askPhone('Claro. ');
+        if (s.asked === 'ayuda') return human ? person() : askPhone('Claro. ');
+        // Entre la pregunta y el "sí" se habló de otra cosa: se vuelve a preguntar.
+        if ((s.step === 'ofrecer_pago' || s.step === 'confirmar_falla') && s.account) return s.step === 'ofrecer_pago' ? confirmPay(s.account) : presentAccount(s.account);
         if (s.step === 'algo_mas') return menu('Dígame, ¿con qué le ayudo?');
-        return s.last ? done(s.last) : done(null);
+        return s.step === 'inicio' ? aside({ text: 'Dígame, ¿en qué le ayudo?', mood: 'warm' }) : again();
       case 'no':
       case 'detener':
+        s.claims = false;
+        // Dijo que no a la persona o a la llamada, no a lo demás.
+        if (s.asked === 'ayuda' && s.step === 'pedir_codigo') return askCode('Está bien. ');
+        if (s.asked === 'ayuda' && s.step === 'algo_mas') return menu('Está bien. ¿Le ayudo con algo más?');
         if (s.step === 'algo_mas') return bye();
+        // Quizá no era su cuenta: la próxima vez se vuelve a pedir el código.
+        if (s.step === 'ofrecer_pago') s.account = null;
         if (s.step === 'pedir_telefono' || s.step === 'ofrecer_pago' || s.step === 'confirmar_falla' || s.step === 'pedir_codigo') return menu('Está bien, no hay problema. ¿Le ayudo con algo más?');
         return menu('Está bien. Dígame con qué le puedo ayudar.');
       case 'adios':
         return bye();
       case 'gracias':
-        return s.step === 'algo_mas' ? bye() : done({ ...(s.last ?? {}), text: 'Con mucho gusto.', speech: 'Con mucho gusto.', mood: 'joy' });
+        return s.step === 'algo_mas' ? bye() : aside({ text: 'Con mucho gusto.', mood: 'joy', asks: s.asked });
       case 'repetir':
-        return s.last ? done(s.last) : done(null);
+        return again();
       case 'saludo':
-        return s.step === 'inicio' ? done({ text: '¡Hola! Dígame, ¿en qué le ayudo?', mood: 'warm', choices: [PAY, OUTAGE, ...help] }) : s.last ? done(s.last) : done(null);
+        return s.step === 'inicio' || !s.last ? done({ text: '¡Hola! Dígame, ¿en qué le ayudo?', mood: 'warm', choices: [PAY, OUTAGE, ...help] }) : again();
       case 'pregunta':
-        if (h.answer) return done({ text: h.answer, mood: 'warm', view: s.last?.view ?? NONE, choices: s.last?.choices?.length ? s.last.choices : [PAY, OUTAGE, ...help] });
-        s.misses++;
-        return done({
-          text: s.misses < 2 ? 'Disculpe, no le entendí bien. ¿Me lo dice de otra forma?' : human ? 'Disculpe, no le estoy entendiendo. ¿Quiere que lo comunique con una persona?' : 'Disculpe, no le entendí. Puede tocar una de estas opciones.',
-          mood: 'concerned',
-          view: s.last?.view ?? NONE,
-          choices: s.last?.choices?.length ? s.last.choices : [PAY, OUTAGE, ...help],
-        });
-      case 'nada':
-        return done(null);
+        if (h.answer) {
+          // Un dato deja en pie la pregunta de antes; un ofrecimiento no: el "sí" sería a eso y no al cobro.
+          const offers = /\?|\bsi (prefiere|quiere|gusta|desea)\b/i.test(h.answer);
+          return aside({ text: h.answer, mood: 'warm', asks: !offers ? s.asked : /asesor|persona|alguien/i.test(h.answer) ? offered : null });
+        }
+        s.unclear = (s.unclear ?? 0) + 1;
+        if (s.unclear < 2) return aside({ text: 'Disculpe, no le entendí bien. ¿Me lo dice de otra forma?', mood: 'concerned', asks: s.asked });
+        return aside({ text: `Disculpe, no le estoy entendiendo. Puede tocar una opción. ${offer}`, mood: 'concerned', asks: offered });
     }
   }
 }

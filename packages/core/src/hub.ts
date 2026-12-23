@@ -84,6 +84,8 @@ interface Session {
   assistant: AssistantState;
   /** Cuenta abierta por el asesor o por el avatar en esta atención. */
   customerCode: string | null;
+  /** La última que se atendió, para el registro: despedirse suelta la cuenta de la pantalla. */
+  servedCode?: string | null;
   transcript: TranscriptLine[];
   absentSince: number | null;
   kioskLostAt: number | null;
@@ -535,7 +537,7 @@ export class Hub {
     this.forgetPayments();
     this.toKiosk(s.kioskId, { t: 'sesion_fin' });
     await this.d.data.saveSession({
-      id: s.id, kioskId: s.kioskId, startedAt: s.startedAt, endedAt: this.d.now(), goal: s.assistant.goal, customerCode: s.customerCode,
+      id: s.id, kioskId: s.kioskId, startedAt: s.startedAt, endedAt: this.d.now(), goal: s.assistant.goal, customerCode: s.customerCode ?? s.servedCode ?? null,
       operatorId: s.lastOperatorId, talkedToPerson: s.talkedToPerson, paidCents: s.paidCents, stars: s.stars,
     });
     this.broadcastFloor();
@@ -562,9 +564,16 @@ export class Hub {
       availability: this.availability(),
       hour: localTime(now, this.d.company.schedule.timeZone).hour,
       waiting: s.mode === 'espera',
+      cardIn: this.livePayment(s.kioskId)?.state === 'procesando',
     };
+    const had = s.assistant.account;
     const r = advance(s.assistant, ev, ctx);
     s.assistant = r.state;
+    if (had && !r.state.account && s.mode !== 'llamada') {
+      // "No es mi cuenta", "ahora no" o se despidió: que el asesor o la llamada no salgan con la de antes.
+      if (r.state.step !== 'pedir_codigo' || s.paidCents) s.servedCode = s.customerCode;
+      s.customerCode = null;
+    }
     if (r.say) {
       this.note(s, 'avatar', r.say.text);
       this.toKiosk(s.kioskId, { t: 'avatar', say: r.say, waiting: s.mode === 'espera' });

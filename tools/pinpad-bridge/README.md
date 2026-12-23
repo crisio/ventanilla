@@ -138,7 +138,7 @@ WebSocket en `ws://127.0.0.1:<puerto>`, subprotocolo `ventanilla-pinpad.v1`, men
 |---|---|
 | `{t:'lista', v:1, terminal, simulated, ready, busy, pending:[{paymentId, outcome}]}` | Al conectar. `pending` son resultados sin confirmar. |
 | `{t:'terminal', ready, busy}` | La terminal cambió. |
-| `{t:'cobro', paymentId, phase, outcome?, message?}` | `esperando`, `con_tarjeta`, `incierto`, `final`, `cancelado`, `no_existe` o `rehusado`. |
+| `{t:'cobro', paymentId, phase, outcome?, message?}` | `outcome` viene firmado en `final` y en `cancelado`. Fases: `esperando`, `con_tarjeta`, `incierto`, `final`, `cancelado`, `no_existe` o `rehusado`. |
 | `{t:'error', message}` | Mensaje que no se entendió. |
 
 Cierres: `4001` se abrió en otra pantalla, `4003` clave incorrecta, `1001` se apagó, `1013` todavía está encendiendo.

@@ -141,7 +141,7 @@ La tabla escapa las barras por ser Markdown; el texto lleva `|` sin nada antes.
 - **El aprobado llega tarde**, con el cobro ya vencido. El dinero ya salió, así que se paga la factura y se reactiva, y queda en *Pendientes → Cobros* para que una persona lo compare con el banco.
 - **El banco nunca contesta**, con la tarjeta puesta. El cobro queda *sin confirmar* y esas facturas no se pueden cobrar otra vez hasta que alguien lo aclare. Ver [pagos](../../docs/pagos.md#cuando-el-banco-contesta-tarde).
 - **El mismo resultado llega varias veces.** Se aplica una.
-- **Se va la luz en una oficina, o el asesor cierra la laptop.** Nadie avisa: se nota por el silencio, a los tiempos del código 4000. Se revisa cada 10 segundos en una llamada y cada 30 si no. De ahí corren 15 segundos para volver a donde iba.
+- **Se va la luz en una oficina, o el asesor cierra la laptop.** Nadie avisa: se nota por el silencio, a los tiempos del código 4000. Se revisa cada 10 segundos en una llamada y cada 30 si no. De ahí corren 15 segundos para volver a donde iba. En una llamada, el tótem no espera tanto: a los 20 segundos sin imagen ni sonido lo dice (`sin_senal`) y el cliente vuelve al frente de la fila.
 - **La IA falla o tarda.** La voz pasa al navegador y Lucía ofrece los botones. El modelo de lenguaje no puede encender el lector ni confirmar nada: eso lo decide el cliente con un toque o una frase que el núcleo reconoce por sí mismo.
 
 ## Límites

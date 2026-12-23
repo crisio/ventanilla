@@ -111,6 +111,7 @@ De noche es igual sin la columna del asesor: Lucía pide el código, dice cuánt
 | Falla | Qué pasa |
 |---|---|
 | Se corta la red del tótem | 15 segundos para volver a la misma atención. Con un cobro en marcha se espera más. |
+| Se desconecta la cámara, el micrófono o el lector | La consola del asesor dice qué le falta a ese tótem. Al conectarlo otra vez, vuelve solo. |
 | Se corta el asesor | 15 segundos para volver. Si no, el cliente regresa a la fila con su hora de llegada, no al final. |
 | No hay asesores | Lucía ofrece seguir ella o pedir que lo llamen. |
 | No hay Workers AI | Voz del navegador, subtítulos y botones. |
@@ -118,6 +119,8 @@ De noche es igual sin la columna del asesor: Lucía pide el código, dice cuánt
 | No carga el 3D | Un retrato fijo. La atención funciona igual. |
 | Se abre el mismo tótem dos veces | Gana el más nuevo; el anterior lo dice en pantalla. |
 
-Esos 15 segundos corren desde que el servidor nota el corte. Si alguien cierra o recarga la página, lo nota enseguida. Si se cae el internet o el asesor cierra la laptop, nadie avisa y se nota por el silencio: en una llamada, el cliente vuelve a la fila unos 50 segundos después del corte, un minuto a lo más. Mientras tanto ve "Conectando…" y puede terminar la llamada. Sin llamada se espera más.
+Esos 15 segundos corren desde que el servidor nota el corte. Si alguien cierra o recarga la página, lo nota enseguida. Si se cae el internet o el asesor cierra la laptop, nadie avisa y se nota por el silencio. En una llamada, el tótem reclama a los 20 segundos sin imagen ni sonido y el cliente vuelve al frente de la fila; si es el tótem el que se quedó sin red, el servidor lo nota en 35 segundos. Mientras tanto el cliente ve "Conectando…" y puede terminar la llamada. Sin llamada se espera más.
+
+A quien la cámara deja de ver se le espera 15 segundos; 90 si tiene su recibo en pantalla y 3 minutos si está en la fila, para que pueda sentarse. Hablar o tocar la pantalla también cuenta como estar ahí.
 
 Los mensajes entre pantallas y hub están en `packages/core/src/protocol.ts`, y todo lo que llega por la red pasa por ese validador antes de usarse.
