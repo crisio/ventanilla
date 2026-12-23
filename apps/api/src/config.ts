@@ -28,6 +28,8 @@ export const LIFE = {
   /** Un enlace de una sola vez que nadie abrió. */
   link: 7 * DAY,
   ticket: 30_000,
+  /** Lo que una consola sigue conectada sin volver a comprobar su sesión. */
+  liveCheck: 12 * HOUR,
   pairing: 15 * MIN,
   /** Más que cualquier llamada, para que las credenciales de TURN no venzan a la mitad. */
   turnSeconds: 4 * 60 * 60,
@@ -58,6 +60,9 @@ export const LIFE = {
   /** La bitácora dura más: es con lo que se aclara un reclamo. */
   auditDays: 730,
 };
+
+/** Equipos recordados por persona. Al sumar otro se olvida el que lleva más tiempo sin usarse. */
+export const MAX_DEVICES = 20;
 
 export const LOGIN = {
   windowMs: 15 * MIN,

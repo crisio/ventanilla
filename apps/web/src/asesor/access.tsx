@@ -9,7 +9,7 @@ import { Spinner } from './bits.tsx';
 import { Arrival, Tick } from './enlace.tsx';
 import { deriveKey, passwordProblem } from './key.ts';
 import { Facade, FacadePerson } from './scene.tsx';
-import { enterLocal, farewell, install, invite, savedName, server, serverHost, signIn } from './session.ts';
+import { enterLocal, farewell, inside, install, invite, savedName, server, serverHost, session, signIn } from './session.ts';
 
 export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; retry(): void }) {
   const plate = useSignal(IS_LOCAL ? savedName() : { name: '', title: '' });
@@ -29,9 +29,9 @@ export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; r
         <div class="acceso-caja">
           {IS_LOCAL ? <LocalForm plate={plate} />
             : boot === 'cargando' ? <p class="acceso-carga" role="status"><Spinner /> Conectando con el servidor</p>
-            : boot !== 'listo' ? <Broken text={boot} retry={retry} />
+            : boot !== 'listo' && !session.value ? <Broken text={boot} retry={retry} />
             : server.value?.installed === false ? <InstallForm onPlate={(name, title) => { plate.value = { name, title }; }} />
-            : invite.value ? <Arrival />
+            : invite.value || inside.value.length ? <Arrival />
             : <LoginForm />}
         </div>
       </main>

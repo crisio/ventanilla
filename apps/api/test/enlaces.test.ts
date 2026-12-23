@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cleanUp, type OperatorRow } from '../src/admin.ts';
-import { readOperator, type Login, type Role } from '../src/auth.ts';
+import { newLink, readOperator, type Login, type Role } from '../src/auth.ts';
 import { sha256 } from '../src/crypto.ts';
-import { api, audits, hub, key, newIp, newKiosk, newOperator, operatorScreen, SETUP, ticketFor, upgrade } from './kit.ts';
+import { api, asCaller, audits, hub, key, newIp, newKiosk, newOperator, operatorScreen, SETUP, ticketFor, upgrade } from './kit.ts';
 
 /** Entrar con un enlace, una sola vez, y que el equipo quede recordado. */
 
@@ -13,11 +13,8 @@ let boss: Login;
 
 const person = async (user: string, role: Role = 'asesor') =>
   (await api<{ operator: { id: string } }>('/api/asesores', { token: boss.token, body: { user, name: 'Ana Prueba', title: 'Asesora', role } })).data.operator.id;
-const link = async (id: string, always = false): Promise<Link> => {
-  const r = await api<Link>(`/api/asesores/${id}/enlace`, { token: boss.token, body: always ? { always } : {} });
-  expect(r.status).toBe(201);
-  return r.data;
-};
+/** Sin pasar por la ruta, que frena a quien hace más de veinte por minuto. */
+const link = async (id: string, always = false): Promise<Link> => (await newLink(env, await asCaller(boss.token), id, always))!;
 const enter = (token: unknown) => api<Login>('/api/sesion/enlace', { body: { token } });
 const device = async (id: string): Promise<Login> => (await enter((await link(id)).token)).data;
 const status = async (token: string) => (await api('/api/sesion', { token })).status;
@@ -35,7 +32,9 @@ beforeAll(async () => {
 describe('enlace de una vez', () => {
   it('entra sin contraseña y deja el equipo recordado', async () => {
     const id = await person('ana@correo.prueba');
-    const l = await link(id);
+    const made = await api<Link>(`/api/asesores/${id}/enlace`, { token: boss.token, body: {} });
+    expect(made.status).toBe(201);
+    const l = made.data;
     expect(l.token).toMatch(/^ve_[\w-]{43}$/);
     expect(daysLeft(l.expiresAt!)).toBeCloseTo(7, 1);
     const r = await enter(l.token);
@@ -320,10 +319,15 @@ describe('cerrar en todos sus equipos', () => {
   it('un boleto que venía en camino cuando se cerró la sesión tampoco abre', async () => {
     const id = await person('en.camino');
     const [a, b] = [await device(id), await device(id)];
-    const who = async (l: Login) => ({ role: 'asesor' as const, info: l.operator, sid: await sha256(l.token), expiresAt: l.expiresAt });
-    await hub().endLogin(await sha256(a.token));
-    expect(await hub().issueTicket(await who(a))).toBeNull();
-    expect(await hub().issueTicket(await who(b))).toEqual(expect.any(String));
+    // El pedido ya había pasado la revisión y le llega al hub después del cierre.
+    const ticket = async (l: Login) => (await hub().issueTicket({ role: 'asesor', info: l.operator, sid: await sha256(l.token), expiresAt: l.expiresAt }))!;
+    expect((await api('/api/sesion', { method: 'DELETE', token: a.token })).status).toBe(200);
+    expect((await upgrade(await ticket(a))).status).toBe(401);
+    const kept = await upgrade(await ticket(b));
+    expect(kept.status).toBe(101);
+    kept.webSocket!.accept();
+    await api(`/api/asesores/${id}/equipos`, { method: 'DELETE', token: boss.token });
+    expect((await upgrade(await ticket(b))).status).toBe(401);
   });
 
   it('sobre uno mismo conserva el que está usando y cierra los demás', async () => {

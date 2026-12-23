@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /** Entrar con enlace y recordar el equipo, contra un servidor de mentira que lleva la cuenta de lo que se le pide. */
-vi.mock('./desk.ts', () => ({ Desk: class { live = { value: null }; constructor(readonly operator: object, readonly company: string) {} dispose() {} } }));
+vi.mock('./desk.ts', () => ({ Desk: class { live = { value: null }; notice = { value: null }; said: string[] = []; constructor(readonly operator: object, readonly company: string) {} dispose() {} say(t: string) { this.said.push(t); } } }));
 vi.mock('../lib/link.ts', () => ({ linkOperatorRemote: () => ({}), linkOperatorLocal: () => ({}) }));
 
 const LINK = `ve_${'a'.repeat(43)}`;
@@ -10,21 +10,36 @@ const BETO = { id: '2', name: 'Beto Mejía', title: 'Asesor' };
 
 class Store {
   private m = new Map<string, string>();
+  full = false;
   getItem = (k: string) => this.m.get(k) ?? null;
-  setItem = (k: string, v: string) => void this.m.set(k, v);
+  setItem = (k: string, v: string) => {
+    if (this.full) throw new DOMException('lleno', 'QuotaExceededError');
+    this.m.set(k, v);
+  };
   removeItem = (k: string) => void this.m.delete(k);
+  dump = () => JSON.stringify([...this.m]);
 }
 let tab: Store;
 let machine: Store;
 let log: string[];
 let sent: Record<string, unknown>;
 /** Las sesiones que el servidor reconoce. */
-let live: Map<string, { operator: object; role: string; remembered: boolean }>;
+let live: Map<string, { operator: object; role: string; remembered: boolean; last?: boolean }>;
 /** El enlace que todavía sirve. */
 let good: string | null;
+let offline: boolean;
+/** Lo que pasa en el servidor justo antes de contestar que cerró. */
+let onClose: () => void;
 const KEY = 'ventanilla.asesor.sesion';
+const CLOSING = 'ventanilla.asesor.por_cerrar';
+/** Deja a alguien con este equipo recordado. */
+function remember(token: string, operator: object, last?: boolean) {
+  machine.setItem(KEY, token);
+  live.set(token, { operator, role: 'supervisor', remembered: true, ...(last ? { last } : {}) });
+}
 
 async function server(input: unknown, init: RequestInit = {}): Promise<Response> {
+  if (offline) throw new TypeError('sin red');
   const path = String(input).replace('http://api', '');
   const method = init.method ?? 'GET';
   const token = new Headers(init.headers).get('authorization')?.slice(7) ?? '';
@@ -44,14 +59,18 @@ async function server(input: unknown, init: RequestInit = {}): Promise<Response>
   }
   if (path === '/api/instalacion') return open(ANA, 'va_instalar', body.remember === true);
   if (path === '/api/sesion' && method === 'POST') return open(ANA, 'va_clave', body.remember === true);
-  if (path === '/api/sesion' && method === 'DELETE') return live.delete(token) ? Response.json({ ok: true }) : no('sin_sesion');
+  if (path.startsWith('/api/sesion') && method === 'DELETE') {
+    if (live.get(token)?.last && !path.endsWith('?aun=1')) return Response.json({ error: { code: 'ultima_puerta', message: 'x' } }, { status: 409 });
+    onClose();
+    return live.delete(token) ? Response.json({ ok: true }) : no('sin_sesion');
+  }
   if (path === '/api/sesion') return live.has(token) ? Response.json({ expiresAt: 1, ...live.get(token) }) : no('sin_sesion');
   throw new Error(`ruta sin preparar: ${path}`);
 }
 
 async function open(address: string, api = 'http://api') {
   const url = new URL(address);
-  const place = { get href() { return url.href; }, origin: url.origin, pathname: url.pathname, search: url.search, hash: url.hash };
+  const place = { get href() { return url.href; }, origin: url.origin, pathname: url.pathname, search: url.search, hash: url.hash, loads: [] as string[], replace(to: string) { place.loads.push(to); place.hash = ''; } };
   Object.assign(globalThis, {
     window: globalThis, location: place, sessionStorage: tab, localStorage: machine, fetch: server,
     history: { state: null, replaceState: (_: unknown, __: string, to: string) => { place.hash = new URL(to, url).hash; place.search = new URL(to, url).search; } },
@@ -61,6 +80,18 @@ async function open(address: string, api = 'http://api') {
   return { ...(await import('./session.ts')), place };
 }
 const SITE = 'https://oficina.prueba/ventanilla/asesor/';
+/** Abre un enlace como lo hace el navegador: la página lo guarda, se vuelve a cargar limpia y sigue. */
+async function arrive(link = LINK) {
+  const first = await open(`${SITE}#entrar=${link}`);
+  if (first.takeInvite() !== 'recarga') {
+    await first.start();
+    return first;
+  }
+  const s = await open(first.place.origin + first.place.loads[0]);
+  s.takeInvite();
+  await s.start();
+  return s;
+}
 
 beforeEach(() => {
   tab = new Store();
@@ -69,6 +100,8 @@ beforeEach(() => {
   sent = {};
   live = new Map();
   good = LINK;
+  offline = false;
+  onClose = () => undefined;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -83,21 +116,24 @@ it('reconoce el enlace aunque le peguen un punto, y distingue el que viene incom
   expect(readInvite('')).toBeNull();
 });
 
-it('quita el enlace de la dirección y no lo gasta al abrir', async () => {
-  const s = await open(`${SITE}?x=1#entrar=${LINK}`);
-  expect(s.takeInvite()).toBe(true);
-  expect(s.place.hash).toBe('');
-  expect(s.place.search).toBe('?x=1');
-  await s.start();
-  expect(log).toEqual(['GET /api/estado']);
-  expect(s.invite.value).toBe(LINK);
-  expect(s.present()).toBeNull();
+it('quita el enlace de la dirección, no lo gasta al abrir y aguanta una recarga', async () => {
+  const first = await open(`${SITE}?x=1#entrar=${LINK}`);
+  // Se vuelve a cargar en lugar de solo cambiar la dirección: así la visita con el enlace no sale en el historial.
+  expect(first.takeInvite()).toBe('recarga');
+  expect(first.place.loads).toEqual(['/ventanilla/asesor/?x=1']);
+  expect(log).toEqual([]);
+  for (let i = 0; i < 2; i++) {
+    const s = await open(`${SITE}?x=1`);
+    expect(s.takeInvite()).toBe('nada');
+    await s.start();
+    expect(s.invite.value).toBe(LINK);
+    expect(s.inside.value).toEqual([]);
+  }
+  expect(log).toEqual(['GET /api/estado', 'GET /api/estado']);
 });
 
 it('con el enlace, el equipo queda recordado y al volver entra solo', async () => {
-  const s = await open(`${SITE}#entrar=${LINK}`);
-  s.takeInvite();
-  await s.start();
+  const s = await arrive();
   await s.acceptInvite();
   expect(sent).toEqual({ token: LINK });
   expect(s.session.value).toMatchObject({ token: 'va_enlace', remembered: true, desk: { operator: BETO } });
@@ -107,60 +143,104 @@ it('con el enlace, el equipo queda recordado y al volver entra solo', async () =
 
   tab = new Store();
   const later = await open(SITE);
+  later.takeInvite();
   await later.start();
   expect(later.session.value).toMatchObject({ token: 'va_enlace', remembered: true });
 });
 
+it('volver a abrir el mismo enlace entra directo, y en el equipo solo queda su huella', async () => {
+  await (await arrive()).acceptInvite();
+  log = [];
+  let s = await arrive();
+  expect(s.session.value).toMatchObject({ token: 'va_enlace' });
+  expect(s.invite.value).toBeNull();
+  expect(log).toEqual(['GET /api/estado', 'GET /api/sesion va_enlace']);
+  expect(machine.dump() + tab.dump()).not.toContain(LINK);
+  // También si lo pegan con la consola abierta: ni siquiera se abre otra vez.
+  const same = s.session.value;
+  s.place.hash = `#entrar=${LINK}`;
+  expect(s.takeInvite()).toBe('llego');
+  await s.start();
+  expect(s.invite.value).toBeNull();
+  expect(s.session.value).toBe(same);
+  // Y en una pestaña donde lo tenía abierto desde antes de entrar en la otra.
+  machine.removeItem(KEY);
+  good = LINK;
+  const [one, two] = [await arrive(), await arrive()];
+  await one.acceptInvite();
+  await two.acceptInvite();
+  expect(two.session.value).toMatchObject({ token: 'va_enlace' });
+  // Si en la pestaña hay otra persona, pregunta: entrar la cerraría.
+  tab.setItem(KEY, 'va_ana');
+  live.set('va_ana', { operator: ANA, role: 'supervisor', remembered: false });
+  s = await arrive();
+  expect([s.session.value, s.inside.value]).toEqual([null, ['Ana Torres', 'Beto Mejía']]);
+  expect(live.has('va_ana')).toBe(true);
+  tab.removeItem(KEY);
+  // Otro enlace sí pregunta. Y el mismo también, si la sesión que hay ya no es la suya.
+  s = await arrive(`ve_${'b'.repeat(43)}`);
+  expect(s.inside.value).toEqual(['Beto Mejía']);
+  s.stay();
+  await s.signIn('ana', 'k', true);
+  s = await arrive();
+  expect(s.inside.value).toEqual(['Ana Torres']);
+});
+
 it('un enlace gastado deja la explicación y el formulario normal', async () => {
   good = null;
-  const s = await open(`${SITE}#entrar=${LINK}`);
-  s.takeInvite();
-  await s.start();
+  const s = await arrive();
   await expect(s.acceptInvite()).rejects.toThrow('Este enlace ya se usó');
   expect(s.invite.value).toBeNull();
   expect(s.farewell.value).toBe('Este enlace ya se usó o venció.');
+  expect(tab.dump()).not.toContain(LINK);
 });
 
 it('sin internet el enlace no se da por perdido', async () => {
-  const s = await open(`${SITE}#entrar=${LINK}`);
-  s.takeInvite();
-  await s.start();
-  Object.assign(globalThis, { fetch: async () => { throw new TypeError('sin red'); } });
+  const s = await arrive();
+  offline = true;
   await expect(s.acceptInvite()).rejects.toThrow();
   expect(s.invite.value).toBe(LINK);
 });
 
-it('un enlace incompleto se explica', async () => {
-  const s = await open(`${SITE}#entrar=ve_cortado`);
-  expect(s.takeInvite()).toBe(false);
+it('un enlace incompleto se explica, también cuando ya hay alguien dentro', async () => {
+  let s = await arrive('ve_cortado');
   expect(s.place.hash).toBe('');
   expect(s.farewell.value).toMatch(/incompleto/);
+  expect(s.inside.value).toEqual([]);
+
+  remember('va_ana', ANA);
+  s = await arrive('ve_cortado');
+  expect(s.session.value).toBeNull();
+  expect(s.farewell.value).toMatch(/incompleto/);
+  expect(s.inside.value).toEqual(['Ana Torres']);
+  s.stay();
+  expect(s.session.value).toMatchObject({ token: 'va_ana' });
+  expect(s.farewell.value).toBeNull();
 });
 
 it('si ya hay alguien dentro puede seguir igual, sin gastar el enlace', async () => {
-  machine.setItem(KEY, 'va_ana');
-  live.set('va_ana', { operator: ANA, role: 'supervisor', remembered: true });
-  const s = await open(`${SITE}#entrar=${LINK}`);
-  s.takeInvite();
-  await s.start();
+  remember('va_ana', ANA);
+  const s = await arrive();
   expect(s.session.value).toBeNull();
-  expect(s.present()).toEqual(ANA);
+  expect(s.inside.value).toEqual(['Ana Torres']);
   s.stay();
   expect(s.session.value).toMatchObject({ token: 'va_ana', role: 'supervisor' });
   expect(s.invite.value).toBeNull();
+  expect(tab.dump()).not.toContain(LINK);
   expect(good).toBe(LINK);
   expect(live.has('va_ana')).toBe(true);
 });
 
 it('o entrar con el enlace, y la sesión anterior se cierra en el servidor', async () => {
-  machine.setItem(KEY, 'va_ana');
-  live.set('va_ana', { operator: ANA, role: 'supervisor', remembered: true });
+  remember('va_ana', ANA);
   const s = await open(SITE);
   await s.start();
-  // Lo pegan con la consola ya abierta.
+  // Lo pegan con la consola ya abierta: no se vuelve a cargar, porque puede estar en una llamada.
   s.place.hash = `#entrar=${LINK}`;
-  expect(s.takeInvite()).toBe(true);
-  expect(s.present()).toEqual(ANA);
+  expect(s.takeInvite()).toBe('llego');
+  expect(s.place.loads).toEqual([]);
+  await s.start();
+  expect(s.inside.value).toEqual(['Ana Torres']);
   await s.acceptInvite();
   expect(s.session.value).toMatchObject({ token: 'va_enlace', desk: { operator: BETO } });
   expect([...live.keys()]).toEqual(['va_enlace']);
@@ -169,15 +249,77 @@ it('o entrar con el enlace, y la sesión anterior se cierra en el servidor', asy
 
 it('si el enlace falla y hay alguien dentro, esa persona no pierde su sesión', async () => {
   good = null;
-  machine.setItem(KEY, 'va_ana');
-  live.set('va_ana', { operator: ANA, role: 'supervisor', remembered: true });
-  const s = await open(`${SITE}#entrar=${LINK}`);
-  s.takeInvite();
-  await s.start();
+  remember('va_ana', ANA);
+  const s = await arrive();
   await expect(s.acceptInvite()).rejects.toThrow();
-  expect(s.present()).toEqual(ANA);
+  expect(s.inside.value).toEqual(['Ana Torres']);
   s.stay();
   expect(s.session.value).toMatchObject({ token: 'va_ana' });
+});
+
+it('la última puerta se avisa antes de gastar el enlace, aunque lo sea desde hace un instante', async () => {
+  remember('va_ana', ANA);
+  let s = await arrive();
+  expect(s.lastDoor.value).toBe(false);
+  live.get('va_ana')!.last = true;
+  await s.acceptInvite();
+  expect([s.lastDoor.value, s.session.value, good]).toEqual([true, null, LINK]);
+  expect(live.has('va_ana')).toBe(true);
+
+  s = await arrive();
+  expect(s.lastDoor.value).toBe(true);
+  // Ya lo sabe y sigue: entonces sí se cierra.
+  await s.acceptInvite();
+  await vi.waitFor(() => expect([...live.keys()]).toEqual(['va_enlace']));
+  expect(log).toContain('DELETE /api/sesion?aun=1 va_ana');
+});
+
+it('Salir de la última puerta no cierra nada hasta que la persona lo confirme', async () => {
+  remember('va_ana', ANA, true);
+  const s = await open(SITE);
+  await s.start();
+  expect(await s.signOut()).toBe(false);
+  expect(s.session.value).toMatchObject({ token: 'va_ana' });
+  expect([machine.getItem(KEY), machine.getItem(CLOSING), live.has('va_ana')]).toEqual(['va_ana', null, true]);
+  expect(await s.signOut(true)).toBe(true);
+  expect([s.session.value, machine.getItem(KEY), live.size]).toEqual([null, null, 0]);
+});
+
+it('salir sin red queda anotado y se cierra cuando vuelve', async () => {
+  remember('va_ana', ANA);
+  const s = await open(SITE);
+  await s.start();
+  offline = true;
+  expect(await s.signOut()).toBe(true);
+  expect([s.session.value, machine.getItem(KEY), live.has('va_ana')]).toEqual([null, null, true]);
+  expect(s.farewell.value).toMatch(/Salió sin conexión/);
+  await s.settle();
+  offline = false;
+  expect(await s.settle()).toEqual([]);
+  expect([live.size, machine.getItem(CLOSING)]).toEqual([0, null]);
+});
+
+it('y si al volver la red resulta ser la última puerta, se le pregunta en lugar de dejarla perdida', async () => {
+  remember('va_ana', ANA, true);
+  let s = await open(SITE);
+  await s.start();
+  offline = true;
+  await s.signOut();
+  offline = false;
+  s = await open(SITE);
+  await s.start();
+  expect([s.session.value, s.inside.value, s.lastDoor.value]).toEqual([null, ['Ana Torres'], true]);
+  s.stay();
+  expect(s.session.value).toMatchObject({ token: 'va_ana', remembered: true });
+  expect([machine.getItem(KEY), machine.getItem(CLOSING)]).toEqual(['va_ana', null]);
+
+  offline = true;
+  await s.signOut();
+  offline = false;
+  s = await open(SITE);
+  await s.start();
+  await s.closeAnyway();
+  expect([s.inside.value, live.size, machine.getItem(CLOSING)]).toEqual([[], 0, null]);
 });
 
 it('sin recordar, la sesión se queda en la pestaña; la instalación sí recuerda', async () => {
@@ -214,16 +356,65 @@ it('lee primero la de la pestaña; si ya no sirve, la olvida y prueba la del equ
   expect(machine.getItem(KEY)).toBeNull();
 });
 
-it('Salir borra las dos fichas, también en el servidor', async () => {
-  tab.setItem(KEY, 'va_ana');
-  machine.setItem(KEY, 'va_beto');
-  live.set('va_ana', { operator: ANA, role: 'supervisor', remembered: false });
-  live.set('va_beto', { operator: BETO, role: 'asesor', remembered: true });
+it('Salir cierra solo la sesión de esa pestaña, no la de otra persona en el mismo navegador', async () => {
+  remember('va_ana', ANA);
+  tab.setItem(KEY, 'va_beto');
+  live.set('va_beto', { operator: BETO, role: 'asesor', remembered: false });
   const s = await open(SITE);
   await s.start();
-  s.leave();
-  expect([tab.getItem(KEY), machine.getItem(KEY)]).toEqual([null, null]);
-  await vi.waitFor(() => expect(live.size).toBe(0));
+  // El servidor corta la conexión antes de contestar. Eso no es «Su sesión terminó».
+  onClose = () => s.leave('Su sesión terminó.');
+  expect(await s.signOut()).toBe(true);
+  expect(s.farewell.value).toBeNull();
+  expect([tab.getItem(KEY), machine.getItem(KEY)]).toEqual([null, 'va_ana']);
+  expect([...live.keys()]).toEqual(['va_ana']);
+});
+
+it('quien toma el lugar del recordado cierra su sesión; si era la última puerta, no, y se dice', async () => {
+  remember('va_ana', ANA, true);
+  const s = await open(SITE);
+  await s.signIn('beto', 'k', true);
+  await vi.waitFor(() => expect((s.session.value!.desk as unknown as { said: string[] }).said[0]).toMatch(/sigue abierta/));
+  expect([machine.getItem(KEY), live.has('va_ana')]).toEqual(['va_clave', true]);
+  // Al salir se le ofrece volver a la otra.
+  await s.signOut();
+  expect(s.inside.value).toEqual(['Ana Torres']);
+});
+
+it('si el equipo ya no está recordado, lo dice en lugar de solo pedir la contraseña', async () => {
+  machine.setItem(KEY, 'va_vencida');
+  let s = await open(SITE);
+  await s.start();
+  expect(s.farewell.value).toMatch(/ya no está recordado/);
+  tab.setItem(KEY, 'va_vencida');
+  s = await open(SITE);
+  await s.start();
+  expect(s.farewell.value).toMatch(/Su sesión terminó/);
+  s = await open(SITE);
+  await s.start();
+  expect(s.farewell.value).toBeNull();
+});
+
+it('si el navegador no deja guardar, entra igual y lo dice', async () => {
+  machine.full = true;
+  const s = await arrive();
+  await s.acceptInvite();
+  expect(s.session.value).toMatchObject({ token: 'va_enlace', remembered: false, desk: { notice: { value: { text: expect.stringMatching(/no deja recordar/) } } } });
+  expect(tab.getItem(KEY)).toBe('va_enlace');
+  // Ni eso, y ni siquiera deja leer.
+  good = LINK;
+  const t = await arrive();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new DOMException('no', 'SecurityError'); } });
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new DOMException('no', 'SecurityError'); } });
+  try {
+    t.place.hash = `#entrar=${LINK}`;
+    expect(t.takeInvite()).toBe('llego');
+    await t.start();
+    await t.acceptInvite();
+    expect(t.session.value).toMatchObject({ token: 'va_enlace' });
+  } finally {
+    for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: null });
+  }
 });
 
 it('a quien sacan de una pestaña no le borra la ficha nueva que guardó otra', async () => {
@@ -240,7 +431,7 @@ it('a quien sacan de una pestaña no le borra la ficha nueva que guardó otra', 
 it('la demostración local nunca lee enlaces ni toca la sesión del equipo', async () => {
   machine.setItem(KEY, 'va_ana');
   const s = await open(`${SITE}#entrar=${LINK}`, '');
-  expect(s.takeInvite()).toBe(false);
+  expect(s.takeInvite()).toBe('nada');
   expect(s.place.hash).toBe(`#entrar=${LINK}`);
   s.enterLocal('Daniel Reyes', 'Asesor');
   s.leave();
@@ -260,6 +451,9 @@ it('dice con qué puede entrar cada quien', async () => {
   expect(accessWords({ devices: 0, link: null, linkExpiresAt: null })).toBe('Ningún equipo recordado.');
   expect(accessWords({ devices: 1, link: 'siempre', linkExpiresAt: null })).toBe('1 equipo recordado. Tiene un enlace que sirve siempre.');
   expect(accessWords({ devices: 2, link: 'pendiente', linkExpiresAt: at })).toMatch(/^2 equipos recordados\. Tiene un enlace sin usar, vence el miércoles, 30 de diciembre, 10:05\sa\.\sm\.$/);
-  expect(closedWords(BETO, 1)).toBe('Se cerró 1 sesión de Beto Mejía.');
-  expect(closedWords(BETO, 0)).toMatch(/no tenía/);
+  const beto = { name: BETO.name, link: null };
+  expect(closedWords(beto, 1, false)).toBe('Se cerró 1 sesión de Beto Mejía.');
+  expect(closedWords(beto, 0, false)).toBe('Beto Mejía no tenía sesiones abiertas.');
+  expect(closedWords({ ...beto, link: 'pendiente' }, 0, false)).toBe('Beto Mejía no tenía sesiones abiertas. Su enlace ya no sirve.');
+  expect(closedWords({ ...beto, link: 'pendiente' }, 0, true)).toBe('Usted no tenía otras sesiones abiertas. El enlace que tenía ya no sirve.');
 });

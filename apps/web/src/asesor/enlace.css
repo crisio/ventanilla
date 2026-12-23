@@ -11,7 +11,7 @@
   align-items: center;
 }
 /* Vacíos no ocupan un renglón, pero siguen ahí para que el lector de pantalla los anuncie. */
-.enlace-aviso:empty,
+.enlace-respuesta:not(:has(p)),
 .acceso-caja > [role='alert']:empty {
   position: absolute;
 }
@@ -21,6 +21,15 @@
   border-radius: var(--r2);
   background: var(--anil-hondo);
   font-size: 17px;
+}
+
+.enlace-a-mano {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+/* En la fila de una persona, debajo de sus botones. */
+.grupo li > .enlace-respuesta {
+  flex: 1 1 100%;
 }
 
 /* La casilla se toca en todo el renglón, no solo en el cuadrito. */

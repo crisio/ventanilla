@@ -2,7 +2,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { isShotId } from '@ventanilla/core';
 import { cleanUp, createKiosk, listKiosks, listOperators, pending, receipt, recodeKiosk, removeKiosk, resolvePending, rotateBridge } from './admin.ts';
-import { closeDevices, createOperator, hubOf, identify, install, isInstalled, login, loginByLink, logout, newLink, pair, readOperator, removeOperator, type Caller } from './auth.ts';
+import { closeDevices, createOperator, hubOf, identify, install, isInstalled, isLastDoor, login, loginByLink, logout, newLink, pair, readOperator, removeOperator, type Caller, type Operator } from './auth.ts';
 import { allowedOrigins, companyOf, isSimulated, SIZE } from './config.ts';
 import { choosePortrait, isSigned, orderPortraits, orderShots, ownPortrait, portraitImage, project, rawTake, rejectTake } from './filming.ts';
 import { dropHiggsfield, higgsfieldStatus, saveHiggsfield, testHiggsfield } from './higgsfield.ts';
@@ -15,7 +15,6 @@ import { listen, speak } from './voice.ts';
 
 export { HubDO } from './hub-do.ts';
 
-type Operator = Extract<Caller, { kind: 'asesor' }>;
 type Kiosk = Extract<Caller, { kind: 'totem' }>;
 type App = { Bindings: Env };
 type Ctx = Context<App>;
@@ -144,10 +143,11 @@ app.post('/api/sesion/enlace', async (c) => {
 });
 app.get('/api/sesion', async (c) => {
   const who = await operator(c);
-  return c.json({ operator: who.operator, role: who.role, expiresAt: who.expiresAt, remembered: who.remembered });
+  const last = await isLastDoor(c.env, who);
+  return c.json({ operator: who.operator, role: who.role, expiresAt: who.expiresAt, remembered: who.remembered, ...(last ? { last } : {}) });
 });
 app.delete('/api/sesion', async (c) => {
-  await logout(c.env, await operator(c));
+  await logout(c.env, await operator(c), c.req.query('aun') === '1');
   return c.json({ ok: true });
 });
 
@@ -192,19 +192,20 @@ app.post('/api/asesores', async (c) => {
   const who = await supervisor(c);
   const f = await readJson(c.req.raw);
   if (f.role !== 'asesor' && f.role !== 'supervisor') throw bad('Escoja si la persona es asesor o supervisor.');
-  return c.json({ operator: await createOperator(c.env, who.operator.id, readOperator(f, true), f.role) }, 201);
+  return c.json({ operator: await createOperator(c.env, who, readOperator(f, true), f.role) }, 201);
 });
 app.delete('/api/asesores/:id', async (c) => {
   const who = await supervisor(c);
   const id = param(c, 'id');
   // Así siempre queda al menos un supervisor: el que está dando la baja.
   if (id === who.operator.id) throw new ApiError(409, 'es_usted', 'No puede darse de baja a sí mismo. Pídaselo a otro supervisor.');
-  if (!(await removeOperator(c.env, who.operator.id, id))) throw noOperator();
+  if (!(await removeOperator(c.env, who, id))) throw noOperator();
   return c.json({ ok: true });
 });
 app.post('/api/asesores/:id/enlace', async (c) => {
   const who = await supervisor(c);
-  const link = await newLink(c.env, who.operator.id, param(c, 'id'), (await readJson(c.req.raw)).always === true);
+  await throttle(c.env.RL_ACCESO, `enlace:${who.operator.id}`);
+  const link = await newLink(c.env, who, param(c, 'id'), (await readJson(c.req.raw)).always === true);
   if (!link) throw noOperator();
   return c.json(link, 201);
 });
@@ -374,10 +375,10 @@ app.post('/api/pendientes/:kind/:id/resolver', async (c) => {
 
 app.post('/api/ticket', async (c) => {
   const who = await caller(c);
-  const id: Who = who.kind === 'totem' ? { role: 'totem', info: who.kiosk } : { role: 'asesor', info: who.operator, sid: who.sid, expiresAt: who.expiresAt };
+  const id: Who = who.kind === 'totem' ? { role: 'totem', info: who.kiosk } : { role: 'asesor', info: who.operator, sid: who.sid, expiresAt: who.expiresAt, take: c.req.query('tomar') === '1' };
   await throttle(c.env.RL_TOKEN, `boleto:${id.role}:${id.info.id}`);
   const ticket = await hubOf(c.env).issueTicket(id);
-  if (!ticket) throw unauthorized();
+  if (!ticket) throw new ApiError(409, 'en_llamada', 'Su cuenta está en una llamada en otro equipo.');
   return c.json({ ticket });
 });
 

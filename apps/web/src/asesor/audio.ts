@@ -1,4 +1,5 @@
 import { effect, signal } from '@preact/signals';
+import { keep, recall } from '../lib/store.ts';
 
 /** Un solo contexto de audio para el timbre y el medidor del micrófono. */
 let ctx: AudioContext | null = null;
@@ -47,8 +48,8 @@ export function chime(gain = 0.2): void {
 }
 
 const KEY = 'ventanilla.asesor.timbre';
-export const ringOn = signal(localStorage.getItem(KEY) !== 'no');
-effect(() => localStorage.setItem(KEY, ringOn.value ? 'si' : 'no'));
+export const ringOn = signal(recall('localStorage', KEY) !== 'no');
+effect(() => void keep('localStorage', KEY, ringOn.value ? 'si' : 'no'));
 
 let timer = 0;
 let rings = 0;

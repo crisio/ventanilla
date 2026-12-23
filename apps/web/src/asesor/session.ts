@@ -1,11 +1,14 @@
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { DEMO_COMPANY, type HumanPack, type HumanProject, type HumanSummary, type KioskInfo, type OperatorInfo, type Payment, type Persona, type ShotId } from '@ventanilla/core';
 import { API_URL, ApiError, api_, IS_LOCAL } from '../lib/config.ts';
 import { linkOperatorLocal, linkOperatorRemote } from '../lib/link.ts';
+import { keep, recall } from '../lib/store.ts';
 import { Desk } from './desk.ts';
+import { hex } from './key.ts';
 
 export type Role = 'asesor' | 'supervisor';
-interface Granted { token: string; operator: OperatorInfo; role: Role; expiresAt: number; remembered?: boolean }
+/** `last`: es la última puerta. Si esta sesión se cierra, después nadie podría entrar a administrar. */
+interface Granted { token: string; operator: OperatorInfo; role: Role; expiresAt: number; remembered?: boolean; last?: boolean }
 
 export interface Session {
   desk: Desk;
@@ -19,13 +22,23 @@ export interface Session {
 export const session = signal<Session | null>(null);
 /** Por qué volvió a la entrada: sesión vencida, usuario dado de baja… */
 export const farewell = signal<string | null>(null);
-/** El enlace con que llegó y que todavía no ha usado. */
+/** El enlace con que llegó y que todavía no ha usado. Vacío: venía incompleto. */
 export const invite = signal<string | null>(null);
-/** La sesión guardada que ya había al llegar con un enlace. */
-const kept = signal<Granted | null>(null);
+/** Las sesiones que ya había en este equipo, mientras la persona decide con cuál sigue. */
+const kept = signal<Granted[]>([]);
+/** Quién está dentro de este equipo mientras decide. */
+export const inside = computed(() => (kept.value.length ? [...new Set(kept.value.map((g) => g.operator.name))] : session.value ? [session.value.desk.operator.name] : []));
+/** Si se cierra lo que ya había aquí, después nadie podría entrar a administrar. */
+export const lastDoor = computed(() => kept.value.some((g) => g.last === true));
 
 /* Recordada, la sesión vive en el equipo (`localStorage`). Si no, solo en la pestaña: en una oficina la computadora se comparte. */
 const KEY_TOKEN = 'ventanilla.asesor.sesion';
+/** La huella del enlace con que se abrió la sesión recordada; nunca el enlace. */
+const KEY_PRINT = 'ventanilla.asesor.huella';
+/** El enlace sin usar, solo en esta pestaña: así aguanta una recarga. */
+const KEY_INVITE = 'ventanilla.asesor.enlace';
+/** Las fichas que ya no se usan aquí y que falta cerrar en el servidor. */
+const KEY_CLOSING = 'ventanilla.asesor.por_cerrar';
 const KEY_NAME = 'ventanilla.asesor.nombre';
 const KEY_IN = 'ventanilla.asesor.dentro';
 
@@ -61,22 +74,80 @@ export interface ServerState { installed: boolean; company: { name: string; assi
 export const server = signal<ServerState | null>(null);
 
 /** Las fichas guardadas: primero la de esta pestaña, después la del equipo. */
-const saved = (): string[] => [...new Set([sessionStorage.getItem(KEY_TOKEN), localStorage.getItem(KEY_TOKEN)])].filter((t) => t !== null);
+const saved = (): string[] => [...new Set([recall('sessionStorage', KEY_TOKEN), recall('localStorage', KEY_TOKEN)])].filter((t) => t !== null);
 
 /** Borra solo esa ficha: otra pestaña pudo haber entrado ya con una nueva. */
 function forget(token: string): void {
-  for (const store of [sessionStorage, localStorage]) if (store.getItem(KEY_TOKEN) === token) store.removeItem(KEY_TOKEN);
+  if (recall('sessionStorage', KEY_TOKEN) === token) keep('sessionStorage', KEY_TOKEN, null);
+  if (recall('localStorage', KEY_TOKEN) !== token) return;
+  keep('localStorage', KEY_TOKEN, null);
+  keep('localStorage', KEY_PRINT, null);
 }
 
-const closeSession = (token: string): void => void api_('/api/sesion', { method: 'DELETE', token }).catch(() => undefined);
+/** Cada ficha por cerrar, y si se cierra aunque sea la última puerta. */
+function closing(): Record<string, boolean> {
+  try {
+    return (JSON.parse(recall('localStorage', KEY_CLOSING) ?? '{}') ?? {}) as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+function note(token: string, anyway: boolean | null): void {
+  const { [token]: _, ...rest } = closing();
+  const all = anyway === null ? rest : { ...rest, [token]: anyway };
+  keep('localStorage', KEY_CLOSING, Object.keys(all).length ? JSON.stringify(all) : null);
+}
 
-function grant(g: Granted): void {
+/** Cierra una sesión en el servidor. Si no hay red queda anotada para después. `false`: es la última puerta y sigue abierta. */
+async function close(token: string, anyway = false): Promise<boolean> {
+  note(token, anyway);
+  try {
+    await api_(`/api/sesion${anyway ? '?aun=1' : ''}`, { method: 'DELETE', token, signal: AbortSignal.timeout(8000) });
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'ultima_puerta') return false;
+    if (!(e instanceof ApiError && e.status === 401)) return true;
+  }
+  note(token, null);
+  return true;
+}
+
+/** Reintenta lo que quedó sin cerrar. Devuelve las que siguen abiertas por ser la última puerta. */
+export async function settle(): Promise<string[]> {
+  const done = await Promise.all(Object.entries(closing()).map(async ([token, anyway]) => ((await close(token, anyway)) ? null : token)));
+  return done.filter((t) => t !== null);
+}
+
+/** Cierra la sesión que deja su lugar a otra en este equipo. */
+function replace(token: string, anyway = false): void {
+  forget(token);
+  void close(token, anyway).then((ok) => {
+    if (!ok) session.value?.desk.say('En este equipo sigue abierta la sesión anterior: sin ella nadie podría entrar a administrar. Al salir de esta podrá volver a ella.', 'error');
+  });
+}
+
+/** Con ella se reconoce un enlace sin guardarlo. Sin https no se puede calcular. */
+const fingerprint = async (token: string): Promise<string | null> => (crypto.subtle ? hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))) : null);
+
+function hold(token: string | null): void {
+  invite.value = token;
+  keep('sessionStorage', KEY_INVITE, token || null);
+}
+
+/** `link`: la huella del enlace, si entró con uno. */
+function grant(g: Granted, link: string | null = null): void {
   const remembered = g.remembered === true;
-  (remembered ? localStorage : sessionStorage).setItem(KEY_TOKEN, g.token);
-  if (remembered) sessionStorage.removeItem(KEY_TOKEN);
-  invite.value = null;
-  kept.value = null;
-  enter(g.operator, server.value?.company.name ?? 'su compañía', g.role, g.token, remembered);
+  // La recordada toma el lugar de las dos; la otra, solo el de su pestaña.
+  for (const old of remembered ? saved() : [recall('sessionStorage', KEY_TOKEN)]) if (old && old !== g.token) replace(old);
+  const fresh = !saved().includes(g.token);
+  const stays = remembered && keep('localStorage', KEY_TOKEN, g.token);
+  if (stays) keep('sessionStorage', KEY_TOKEN, null);
+  else keep('sessionStorage', KEY_TOKEN, g.token);
+  if (stays && fresh) keep('localStorage', KEY_PRINT, link);
+  note(g.token, null);
+  hold(null);
+  kept.value = [];
+  enter(g.operator, server.value?.company.name ?? 'su compañía', g.role, g.token, stays);
+  if (remembered && !stays) session.value!.desk.notice.value = { id: 0, tone: 'error', text: 'Este navegador no deja recordar el equipo. Puede trabajar, pero cuando cierre esta ventana va a necesitar otro enlace, o su contraseña si tiene.' };
 }
 
 export async function signIn(user: string, key: string, remember: boolean): Promise<void> {
@@ -87,7 +158,18 @@ export async function install(i: { setupToken: string; user: string; name: strin
   grant(await api_<Granted>('/api/instalacion', { body: { ...i, user: i.user.trim().toLowerCase(), remember: true } }));
 }
 
-/** Al abrir la página: pregunta por el servidor y recupera la sesión guardada. */
+/** De quién es una ficha guardada. Si ya no sirve, la olvida. */
+async function whose(token: string): Promise<Granted | null> {
+  try {
+    return { ...(await api_<Omit<Granted, 'token'>>('/api/sesion', { token })), token };
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 401)) throw e;
+    forget(token);
+    return null;
+  }
+}
+
+/** Al abrir la página, o al pegar un enlace: pregunta por el servidor y por las sesiones que ya hay aquí. */
 export async function start(): Promise<void> {
   if (IS_LOCAL) {
     if (sessionStorage.getItem(KEY_IN)) {
@@ -97,32 +179,58 @@ export async function start(): Promise<void> {
     return;
   }
   server.value = await api_<ServerState>('/api/estado');
-  for (const token of saved()) {
-    try {
-      const g = { ...(await api_<Omit<Granted, 'token'>>('/api/sesion', { token })), token };
-      // Llegó con un enlace: antes de abrir la consola escoge con cuál de las dos sigue.
-      if (invite.value) kept.value = g;
+  const stuck = await settle();
+  const open = session.value?.token;
+  const had = recall('localStorage', KEY_TOKEN);
+  const before = saved();
+  const link = invite.value ? await fingerprint(invite.value) : null;
+  const found: Granted[] = [];
+  for (const token of new Set([...(open ? [open] : []), ...before, ...stuck])) {
+    const g = await whose(token);
+    if (!g) continue;
+    // El mismo enlace con que ya había entrado aquí, y nadie más dentro: no hay nada que escoger.
+    const same = link !== null && !found.length && recall('localStorage', KEY_TOKEN) === token && recall('localStorage', KEY_PRINT) === link;
+    if (same || (invite.value === null && !stuck.includes(token))) {
+      if (token === open) hold(null);
       else grant(g);
       return;
-    } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401)) throw e;
-      forget(token);
     }
+    found.push(g);
   }
+  kept.value = found;
+  if (invite.value !== null) return;
+  if (found.length) farewell.value = null;
+  else if (before.length) farewell.value = had ? 'Este equipo ya no está recordado. Pídale otro enlace a un supervisor, o entre con su contraseña si tiene.' : 'Su sesión terminó. Entre otra vez para seguir atendiendo.';
 }
 
+/** La sesión de esta pestaña ya no sirve. Con `why`, porque lo sacaron. */
 export function leave(why: string | null = null): void {
   const s = session.value;
   if (!s) return;
-  // Al salir, el equipo queda sin ninguna ficha, ni aquí ni en el servidor. Si lo sacaron, solo se olvida la que ya no sirve.
-  for (const token of !s.token ? [] : why ? [s.token] : new Set([s.token, ...saved()])) {
-    if (!why) closeSession(token);
-    forget(token);
-  }
-  sessionStorage.removeItem(KEY_IN);
+  forget(s.token);
+  keep('sessionStorage', KEY_IN, null);
   s.desk.dispose();
   session.value = null;
-  farewell.value = why;
+  // El servidor corta la conexión antes de contestar que cerró: eso no es que lo sacaran.
+  farewell.value = s.token && s.token === going ? null : why;
+}
+
+let going: string | null = null;
+/** Sale también en el servidor. `false`: después nadie podría entrar a administrar, y sigue dentro. */
+export async function signOut(anyway = false): Promise<boolean> {
+  const s = session.value;
+  if (!s) return true;
+  going = s.token;
+  const ok = !s.token || (await close(s.token, anyway));
+  going = null;
+  if (!ok) note(s.token, null);
+  else {
+    if (session.value === s) leave();
+    if (s.token in closing()) farewell.value = 'Salió sin conexión: su sesión se cierra en el servidor cuando esta página vuelva a tener internet.';
+    // Había otra sin cerrar: se le pregunta qué hacer con ella.
+    else if (Object.keys(closing()).length) await start().catch(() => undefined);
+  }
+  return ok;
 }
 
 /* ───────── entrar con enlace ───────── */
@@ -133,45 +241,68 @@ export function readInvite(hash: string): string | null {
   return /^#entrar=(ve_[\w-]{43})(?![\w-])/.exec(hash)?.[1] ?? '';
 }
 
-/** Lo toma de la dirección y lo quita de ahí enseguida. No lo gasta: eso pasa al tocar el botón. */
-export function takeInvite(): boolean {
-  const token = IS_LOCAL ? null : readInvite(location.hash);
-  if (token === null) return false;
-  history.replaceState(history.state, '', location.pathname + location.search);
-  if (token) invite.value = token;
-  else farewell.value = 'Ese enlace está incompleto. Cópielo entero del mensaje o pídale otro a su supervisor.';
-  return token !== '';
+/**
+ * Lo toma de la dirección y lo quita de ahí enseguida. No lo gasta: eso pasa al tocar el botón.
+ * Cargando la página otra vez, la visita con el enlace tampoco sale en la lista del historial.
+ * `recarga`: eso está por pasar, no hay que hacer nada más.
+ */
+export function takeInvite(): 'nada' | 'llego' | 'recarga' {
+  if (IS_LOCAL) return 'nada';
+  const token = readInvite(location.hash);
+  if (token === null) {
+    invite.value ??= recall('sessionStorage', KEY_INVITE);
+    return 'nada';
+  }
+  const clean = location.pathname + location.search;
+  hold(token);
+  if (token && !session.value && recall('sessionStorage', KEY_INVITE) === token) {
+    location.replace(clean);
+    return 'recarga';
+  }
+  history.replaceState(history.state, '', clean);
+  if (!token) farewell.value = 'Ese enlace está incompleto. Cópielo entero del mensaje o pídale otro a su supervisor.';
+  return 'llego';
 }
-
-/** Quién está dentro de este equipo mientras decide qué hacer con el enlace. */
-export const present = (): OperatorInfo | null => session.value?.desk.operator ?? kept.value?.operator ?? null;
 
 /** Sigue como estaba. El enlace queda sin usar. */
 export function stay(): void {
-  const g = kept.value;
-  invite.value = null;
-  kept.value = null;
-  if (g) grant(g);
+  const [g] = kept.value;
+  hold(null);
+  kept.value = [];
+  farewell.value = null;
+  if (g && !session.value) grant(g);
 }
 
 export async function acceptInvite(): Promise<void> {
   const token = invite.value;
   if (!token) return;
+  const warned = lastDoor.value;
+  // Se mira otra vez: mientras decidía, otra persona pudo salir y dejar a esta de última puerta. Eso se dice antes de gastar el enlace.
+  await start();
+  if (!invite.value || (lastDoor.value && !warned)) return;
+  const link = await fingerprint(token);
   try {
     const g = await api_<Granted>('/api/sesion/enlace', { body: { token } });
-    for (const old of new Set([...(session.value ? [session.value.token] : []), ...saved()])) {
-      closeSession(old);
-      forget(old);
-    }
-    grant(g);
+    for (const old of kept.value) replace(old.token, old.last);
+    grant(g, link);
   } catch (e) {
     // Ya no sirve: si no había nadie dentro, queda el formulario normal con la explicación.
-    if (e instanceof ApiError && e.status === 401 && !present()) {
-      farewell.value = e.message;
-      invite.value = null;
+    if (e instanceof ApiError && e.status === 401) {
+      if (inside.value.length) keep('sessionStorage', KEY_INVITE, null);
+      else {
+        farewell.value = e.message;
+        hold(null);
+      }
     }
     throw e;
   }
+}
+
+/** Cierra de una vez lo que quedó abierto por ser la última puerta. */
+export async function closeAnyway(): Promise<void> {
+  for (const g of kept.value) await close(g.token, true);
+  kept.value = [];
+  farewell.value = null;
 }
 
 /** Para mandárselo a alguien: esta misma página, sin nada más que el enlace. */

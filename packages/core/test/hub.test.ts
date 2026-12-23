@@ -220,6 +220,21 @@ describe('llamadas', () => {
     expect(t.last('totem:k1', 'llamada_fin')).toBeUndefined();
   });
 
+  it('sabe con qué sesión atiende cada quien, también en el rato que se le guarda la llamada', async () => {
+    const t = setup();
+    await t.hub.connectOperator(A, 'c-a1', 'oficina');
+    expect(t.hub.attendsElsewhere('a1', 'casa')).toBe(false); // Sin llamada no hay nada que quitarle.
+    await toCall(t);
+    // Quien ya estaba conectado antes de esta versión no trae sesión: no se le pregunta nada.
+    expect(t.hub.attendsElsewhere('a1', 'casa')).toBe(false);
+    await t.hub.connectOperator(A, 'c-a1', 'oficina');
+    expect([t.hub.attendsElsewhere('a1', 'oficina'), t.hub.attendsElsewhere('a1', 'casa')]).toEqual([false, true]);
+    await t.hub.disconnect('asesor:a1', 'c-a1');
+    expect(t.hub.attendsElsewhere('a1', 'casa')).toBe(true);
+    await t.pass(LIMITS.graceMs + 1);
+    expect(t.hub.attendsElsewhere('a1', 'casa')).toBe(false);
+  });
+
   it('la señalización solo pasa entre los dos de la llamada', async () => {
     const t = setup();
     await toCall(t);

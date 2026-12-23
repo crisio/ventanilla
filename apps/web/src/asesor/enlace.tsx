@@ -1,12 +1,14 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { ApiError } from '../lib/config.ts';
-import { Check, Exit } from '../ui/icons.tsx';
+import { Alert, Check, Exit } from '../ui/icons.tsx';
+import { Logo } from '../ui/logo.tsx';
 import { audio } from './audio.ts';
 import { Spinner } from './bits.tsx';
+import type { Desk } from './desk.ts';
 import './enlace.css';
 import { Problem, Remove } from './preguntas.tsx';
-import { acceptInvite, type AgentRow, type Invite, inviteUrl, leave, present, type Session, stay, words } from './session.ts';
+import { acceptInvite, type AgentRow, closeAnyway, farewell, inside, type Invite, invite, inviteUrl, lastDoor, type Session, signOut, stay, words } from './session.ts';
 import { plural, ZONE } from './words.ts';
 
 /** Entrar con enlace: la pantalla de quien lo recibe y lo que ve el supervisor que lo manda. */
@@ -20,14 +22,18 @@ export function Arrival() {
   const busy = useSignal(false);
   const error = useSignal<string | null>(null);
   const spent = useSignal(false);
-  const who = present();
-  const go = async () => {
+  const names = inside.value;
+  const who = names[0];
+  const last = lastDoor.value;
+  const token = spent.value ? null : invite.value;
+  /** No trajo enlace: salió sin red, y era la última puerta. */
+  const stuck = invite.value === null;
+  const run = async (fn: () => Promise<void>) => {
     if (busy.value) return;
     busy.value = true;
     error.value = null;
-    audio();
     try {
-      await acceptInvite();
+      await fn();
     } catch (e) {
       error.value = words(e);
       spent.value = e instanceof ApiError && e.status === 401;
@@ -35,22 +41,87 @@ export function Arrival() {
       busy.value = false;
     }
   };
+  const go = () => {
+    audio();
+    void run(acceptInvite);
+  };
   return (
     <>
-      <h1>Entre a la consola</h1>
-      <Problem text={error.value} />
-      {!spent.value && <p class="bajada">Este equipo queda recordado: no tendrá que volver a entrar.</p>}
-      {who && <p>Aquí ya está dentro <b>{who.name}</b>.{!spent.value && ' Si entra con el enlace, esa sesión se cierra.'}</p>}
+      <h1>{stuck ? 'Su sesión sigue abierta aquí' : 'Entre a la consola'}</h1>
+      <Problem text={error.value ?? farewell.value} />
+      {token && !who && <p class="bajada">Este equipo queda recordado: no tendrá que volver a entrar.</p>}
+      {who && <p>Aquí ya {names.length > 1 ? 'están' : 'está'} dentro <b>{names.join(' y ')}</b>.{token && !last && (names.length > 1 ? ' Si entra con el enlace, esas sesiones se cierran.' : ' Si entra con el enlace, esa sesión se cierra.')}</p>}
+      {last && (token || stuck) && <p class="problema"><Alert /> <span><b>Si se cierra esa sesión, nadie podrá volver a entrar a administrar.</b> {token ? 'Para usar el enlace, cópielo y ábralo en otro navegador o en una ventana privada.' : MAKE_ANOTHER}</span></p>}
       <div class="enlace-botones">
-        {!spent.value && (
-          <button type="button" class="boton boton-principal boton-grande" aria-disabled={busy.value} onClick={() => void go()}>
-            {busy.value ? <><Spinner /> Entrando</> : 'Entrar en este equipo'}
+        {who && <button type="button" class="boton boton-principal boton-grande" onClick={stay}>Seguir como {who}</button>}
+        {token && (
+          <button type="button" class={`boton boton-grande ${who ? '' : 'boton-principal'}`} aria-disabled={busy.value} onClick={go}>
+            {busy.value ? <><Spinner /> Entrando</> : !who ? 'Entrar en este equipo' : last ? 'Entrar con el enlace de todos modos' : 'Entrar con el enlace'}
           </button>
         )}
-        {who && <button type="button" class="boton boton-grande" onClick={stay}>Seguir como {who.name}</button>}
+        {stuck && <button type="button" class="boton boton-grande" aria-disabled={busy.value} onClick={() => void run(closeAnyway)}>Salir de todos modos</button>}
       </div>
-      {!spent.value && <p class="nota">Use el navegador donde va a trabajar. Abrir esta página no gasta el enlace; tocar el botón, sí.</p>}
+      {token && <p class="nota">Abrir esta página no gasta el enlace.{!last && ' Use el navegador donde va a trabajar. Si es otro, copie el enlace y ábralo ahí.'}</p>}
+      {token && <CopyLink key={token} url={inviteUrl(token)} />}
     </>
+  );
+}
+
+/** Sin permiso para copiar, el enlace queda marcado para hacerlo a mano. `card`: el recién hecho, que se ve desde el principio. */
+function CopyLink({ url, card = false }: { url: string; card?: boolean }) {
+  const text = useRef<HTMLParagraphElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const copied = useSignal<'si' | 'no' | null>(null);
+  useEffect(() => {
+    if (card) button.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (copied.value === 'no') getSelection()?.selectAllChildren(text.current!);
+  }, [copied.value]);
+  const copy = async () => {
+    copied.value = null;
+    copied.value = await navigator.clipboard.writeText(url).then(() => 'si' as const, () => 'no' as const);
+  };
+  return (
+    <>
+      {(card || copied.value === 'no') && <p class={card ? 'codigo-secreto enlace-texto' : 'enlace-a-mano'} ref={text}>{url}</p>}
+      <div class="enlace-botones">
+        <button type="button" class={`boton ${card ? 'boton-claro' : ''}`} ref={button} onClick={() => void copy()}>Copiar enlace</button>
+        <p role="status">{copied.value === 'si' ? <><Check size={20} /> Copiado</> : copied.value === 'no' ? 'Ya está marcado: cópielo usted.' : ''}</p>
+      </div>
+    </>
+  );
+}
+
+const MAKE_ANOTHER = 'Antes haga un enlace para otro equipo suyo, o agregue a otra persona que administre. Las dos cosas están en Administrar, Asesores.';
+
+/* ───────── la cuenta atiende en otro equipo ───────── */
+
+/** Antes de contestar aquí no se enciende la cámara ni se le quita la llamada a nadie. */
+export function Elsewhere({ desk }: { desk: Desk }) {
+  const busy = useSignal(false);
+  const still = useSignal(false);
+  const go = (take: boolean) => {
+    if (busy.value) return;
+    busy.value = true;
+    still.value = false;
+    if (take) audio();
+    void desk.comeIn(take).then((entered) => {
+      busy.value = entered;
+      still.value = !entered;
+    });
+  };
+  return (
+    <main class="reemplazo">
+      <Logo size={96} />
+      <h1>Esta cuenta está en una llamada en otro equipo</h1>
+      <p>Si la sigue aquí, el otro equipo sale de la llamada y se encienden la cámara y el micrófono de este.</p>
+      <div class="enlace-botones">
+        <button type="button" class="boton boton-principal boton-grande" aria-disabled={busy.value} onClick={() => go(true)}>Seguir la llamada aquí</button>
+        <button type="button" class="boton boton-grande" aria-disabled={busy.value} onClick={() => go(false)}>Ver si ya terminó</button>
+      </div>
+      <p role="status">{busy.value ? <><Spinner /> Un momento</> : still.value ? 'Todavía está en la llamada.' : ''}</p>
+    </main>
   );
 }
 
@@ -59,21 +130,38 @@ export function Arrival() {
 /** Volver no es gratis: hace falta otro enlace o la contraseña. Por eso se pregunta. */
 export function Leave({ s }: { s: Session }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const busy = useSignal(false);
+  /** El servidor no la cerró: después nadie podría entrar a administrar. */
+  const last = useSignal(false);
+  const ask = () => {
+    last.value = false;
+    if (s.remembered) ref.current?.showModal();
+    else void out();
+  };
+  const out = async () => {
+    if (busy.value) return;
+    busy.value = true;
+    const done = await signOut(last.value);
+    busy.value = false;
+    if (done) return;
+    last.value = true;
+    // Se abre de nuevo para que el foco vuelva a «Quedarme».
+    ref.current?.close();
+    ref.current?.showModal();
+  };
   return (
     <>
-      <button type="button" class="boton boton-texto" aria-label="Salir" title="Salir" onClick={() => (s.remembered ? ref.current?.showModal() : leave())}><Exit /><span>Salir</span></button>
-      {s.remembered && (
-        <dialog ref={ref} class="despedida" aria-labelledby="despedida-titulo" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
-          <div>
-            <h2 id="despedida-titulo">¿Quitar su cuenta de este equipo?</h2>
-            <p>Para volver a entrar va a necesitar otro enlace o su contraseña. Si solo terminó por hoy, cierre la ventana: mañana entra directo.</p>
-            <div class="enlace-botones">
-              <button type="button" class="boton boton-principal" autofocus onClick={() => ref.current?.close()}>Quedarme</button>
-              <button type="button" class="boton boton-peligro" onClick={() => leave()}>Sí, salir</button>
-            </div>
+      <button type="button" class="boton boton-texto" aria-label="Salir" title="Salir" aria-disabled={busy.value} onClick={ask}><Exit /><span>Salir</span></button>
+      <dialog ref={ref} class="despedida" aria-labelledby="despedida-titulo" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+        <div>
+          <h2 id="despedida-titulo">{last.value ? 'Nadie más puede entrar a administrar' : '¿Quitar su cuenta de este equipo?'}</h2>
+          <p>{last.value ? `Si sale, nadie podrá volver a entrar a administrar. ${MAKE_ANOTHER}` : 'Para volver a entrar va a necesitar un enlace que todavía sirva, o su contraseña si tiene. Si solo terminó por hoy, cierre la ventana: mañana entra directo.'}</p>
+          <div class="enlace-botones">
+            <button type="button" class="boton boton-principal" autofocus onClick={() => ref.current?.close()}>Quedarme</button>
+            <button type="button" class="boton boton-peligro" aria-disabled={busy.value} onClick={() => void out()}>{busy.value ? <><Spinner /> Saliendo</> : last.value ? 'Salir de todos modos' : 'Sí, salir'}</button>
           </div>
-        </dialog>
-      )}
+        </div>
+      </dialog>
     </>
   );
 }
@@ -82,35 +170,14 @@ export function Leave({ s }: { s: Session }) {
 
 /** Un enlace recién hecho. Es la única vez que se ve. */
 export function InviteCard({ name, mine, invite, onClose }: { name: string; mine: boolean; invite: Invite; onClose(): void }) {
-  const url = inviteUrl(invite.token);
-  const text = useRef<HTMLParagraphElement>(null);
   const card = useRef<HTMLElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const copied = useSignal<'si' | 'no' | null>(null);
   // Sale arriba de la lista, y el botón que lo pidió puede estar muy abajo.
-  useEffect(() => {
-    card.current?.scrollIntoView({ block: 'nearest' });
-    button.current?.focus({ preventScroll: true });
-  }, []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      copied.value = 'si';
-    } catch {
-      // Sin permiso para copiar: queda marcado para hacerlo a mano.
-      getSelection()?.selectAllChildren(text.current!);
-      copied.value = 'no';
-    }
-  };
+  useEffect(() => card.current?.scrollIntoView({ block: 'nearest' }), []);
   return (
     <section class="codigo" aria-label="Enlace para entrar" ref={card}>
       <h2>{mine ? 'Enlace para su otro equipo' : `Enlace de ${name}`}</h2>
-      <p class="codigo-secreto enlace-texto" ref={text}>{url}</p>
-      <div class="enlace-botones">
-        <button type="button" class="boton boton-claro" ref={button} onClick={() => void copy()}>Copiar enlace</button>
-        <p role="status">{copied.value === 'si' ? <><Check size={20} /> Copiado</> : copied.value === 'no' ? 'Ya está marcado: cópielo usted.' : ''}</p>
-      </div>
-      <p>{invite.expiresAt === null ? 'Sirve siempre, en cualquier equipo, hasta que lo cambie.' : `Sirve una sola vez y vence el ${until(invite.expiresAt)}`} {mine ? 'Ábralo en el otro equipo.' : 'Mándeselo por donde prefiera.'}</p>
+      <CopyLink url={inviteUrl(invite.token)} card />
+      <p>{invite.expiresAt === null ? 'Sirve siempre, en cualquier equipo, hasta que lo cambie. En una computadora ajena, ábralo en una ventana privada: el navegador guarda en su historial lo que se abre.' : `Sirve una sola vez y vence el ${until(invite.expiresAt)}`} {mine ? 'Ábralo en el otro equipo.' : 'Mándeselo por donde prefiera.'}</p>
       <p><b>Quien tenga este enlace entra como {mine ? 'usted' : name}.</b> Al cerrar este aviso ya no se puede volver a ver, pero puede hacer otro.</p>
       <button type="button" class="boton boton-claro" onClick={onClose}>Listo</button>
     </section>
@@ -124,8 +191,8 @@ export function accessWords(a: Pick<AgentRow, 'devices' | 'link' | 'linkExpiresA
   return `${devices}.${a.link && a.linkExpiresAt ? ` Tiene un enlace sin usar, vence el ${until(a.linkExpiresAt)}` : ''}`;
 }
 
-export const closedWords = (a: { name: string }, n: number): string =>
-  (n === 0 ? `${a.name} no tenía otras sesiones abiertas.` : `Se ${n === 1 ? 'cerró' : 'cerraron'} ${plural(n, 'sesión', 'sesiones')} de ${a.name}.`);
+export const closedWords = (a: Pick<AgentRow, 'name' | 'link'>, n: number, mine: boolean): string =>
+  `${n > 0 ? `Se ${n === 1 ? 'cerró' : 'cerraron'} ${plural(n, 'sesión', 'sesiones')} de ${a.name}.` : mine ? 'Usted no tenía otras sesiones abiertas.' : `${a.name} no tenía sesiones abiertas.`}${a.link ? ` ${mine ? 'El enlace que tenía' : 'Su enlace'} ya no sirve.` : ''}`;
 
 /** Las acciones de una fila. En la propia no se puede quitar, y cerrar deja abierto el equipo que está usando. */
 export function AgentActions({ a, mine, onInvite, onClose, onRemove }: { a: AgentRow; mine: boolean; onInvite(always: boolean): void; onClose(): void; onRemove(): void }) {
@@ -136,7 +203,7 @@ export function AgentActions({ a, mine, onInvite, onClose, onRemove }: { a: Agen
       <button type="button" class="boton" onClick={() => { asking.value = true; }}>{mine ? 'Enlace para otro equipo' : 'Enlace nuevo'}</button>
       {mine
         ? <Remove label="Cerrar en los demás" ask="¿Cerrar su sesión en todos los demás equipos? Aquí sigue dentro. Si tenía un enlace sin usar, se anula." yes="Sí, cerrar en los demás" onYes={onClose} />
-        : <Remove label="Cerrar en todos sus equipos" ask={`¿Cerrar la sesión de ${a.name} en todos sus equipos? Su enlace también deja de servir: para volver necesita uno nuevo.`} yes="Sí, cerrar en todos" onYes={onClose} />}
+        : <Remove label="Cerrar en todos sus equipos" ask={`¿Cerrar la sesión de ${a.name} en todos sus equipos? Su enlace también deja de servir. Para volver va a necesitar uno nuevo, o su contraseña si tiene.`} yes="Sí, cerrar en todos" onYes={onClose} />}
       {!mine && <Remove label="Quitar" ask={`¿Quitar a ${a.name}? Se cierra su sesión enseguida y su enlace deja de servir.`} yes="Sí, quitar" onYes={onRemove} />}
     </div>
   );

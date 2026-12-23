@@ -26,9 +26,11 @@ export function Mirror({ desk }: { desk: Desk }) {
   const busy = desk.mediaBusy.value;
   const heard = useSignal(false);
   const quiet = useSignal(false);
+  // Hasta conectarse no se sabe si esta cuenta ya atiende en otro equipo; mientras tanto no se enciende nada.
+  const linked = desk.status.value === 'conectado';
   useEffect(() => {
-    if (!desk.media.peek().stream) void desk.openCamera();
-  }, [desk]);
+    if (linked && !desk.media.peek().stream) void desk.openCamera();
+  }, [desk, linked]);
   useEffect(() => {
     quiet.value = false;
     const t = setTimeout(() => { quiet.value = true; }, 6000);
@@ -52,7 +54,7 @@ export function Mirror({ desk }: { desk: Desk }) {
           <SelfView stream={m.stream} guide>
             {!desk.hasCam.value && (
               <div class="espejo-vacio">
-                {busy ? <><Spinner /><p>Abriendo la cámara</p></> : <p>{help ? 'Sin imagen' : 'La cámara está apagada'}</p>}
+                {busy || desk.status.value === 'conectando' ? <><Spinner /><p>Abriendo la cámara</p></> : <p>{help ? 'Sin imagen' : 'La cámara está apagada'}</p>}
               </div>
             )}
           </SelfView>

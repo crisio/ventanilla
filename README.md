@@ -158,8 +158,8 @@ INSERT INTO invoices (id, customer_code, period, amount_cents, due_date) VALUES
 Se entra una sola vez, con un enlace, y el equipo queda recordado. No hay correo configurado: el supervisor copia el enlace y lo manda por donde quiera.
 
 1. En *Administrar → Asesores → Agregar un asesor*, ponga nombre, puesto, usuario o correo y qué puede hacer. Sale su enlace: cópielo ahí mismo, porque después ya no se ve.
-2. La persona lo abre en el navegador donde va a trabajar y toca *Entrar en este equipo*. Abrirlo no lo gasta; el botón sí.
-3. De ahí en adelante entra directo, aunque apague la computadora. Para terminar el día basta cerrar la ventana: *Salir* quita su cuenta de ese equipo.
+2. La persona lo abre en el navegador donde va a trabajar y toca *Entrar en este equipo*. Abrirlo no lo gasta; el botón sí. Si lo vuelve a abrir en ese mismo navegador, entra directo.
+3. De ahí en adelante entra directo, aunque apague la computadora. Para terminar el día basta cerrar la ventana: *Salir* quita su cuenta de ese equipo. Si sale sin internet, la sesión se cierra en el servidor cuando ese navegador vuelva a abrir la consola con conexión.
 
 | Enlace | Cómo sirve |
 |---|---|
@@ -173,8 +173,12 @@ En la fila de cada persona:
 
 Lo que conviene saber:
 
-- Cada persona atiende desde una sola ventana. Si la misma cuenta se abre en dos equipos, manda el último y el otro ofrece seguir ahí. Por eso, dos personas a la vez con el mismo enlace que sirve siempre se quitan el puesto.
-- Lo recuerda el navegador, para esa dirección. Si se borran sus datos, en ventana privada o con otra dirección, hace falta otro enlace. Safari los borra por su cuenta si pasa una semana sin abrir la consola.
+- **Tenga dos supervisores.** Si la única que queda entra con enlace, *Salir* le advierte que después nadie podría administrar. Hágase antes un enlace para otro equipo.
+- Para probar el enlace de otra persona, ábralo en una ventana privada. En su propio navegador, entrar con él cierra la sesión de usted; la página lo advierte antes.
+- Cada persona atiende desde una sola ventana. Si la misma cuenta se abre en dos equipos, manda el último y el otro ofrece seguir ahí. Por eso, dos personas a la vez con el mismo enlace que sirve siempre se quitan el puesto. Si el primero está en una llamada, el segundo pregunta antes de tomarla y de encender su cámara.
+- Lo recuerda el navegador, para esa dirección. Si se borran sus datos, en ventana privada o con otra dirección, hace falta un enlace que todavía sirva. Safari los borra por su cuenta si pasa una semana sin abrir la consola.
+- Cada persona puede tener hasta 20 equipos recordados. Al sumar otro, se olvida el que lleva más tiempo sin usarse.
+- El navegador guarda el enlace en su historial. En una computadora ajena, ábralo en una ventana privada, sobre todo si sirve siempre.
 - Contraseña tiene quien hizo la instalación. En una computadora compartida, entre con ella y quite *Recordar este equipo*: así dura 12 horas y solo en esa pestaña.
 
 Qué se gana y qué se arriesga: [SECURITY.md](SECURITY.md#enlaces-y-equipos-recordados).
@@ -260,7 +264,27 @@ Así funciona todo menos los modelos: Lucía usa la voz del navegador y se le co
 
 ## Si nadie puede entrar
 
-Si la única supervisora todavía tiene un equipo recordado, desde ahí puede hacerse un enlace para otro. Si no, y olvidó su contraseña o cambió `AUTH_PEPPER`, hay que volver al paso 5. Si ya borró el secreto `SETUP_TOKEN`, ponga otro y vuelva a correr *API*. Esto borra a los usuarios, no a los clientes ni los pagos. En el panel de Cloudflare, *D1 → ventanilla → Console*:
+Si una supervisora todavía tiene un equipo recordado, desde ahí puede hacerse un enlace para otro. Si no, se pone uno a mano en la base. No borra nada, y sirve aunque haya olvidado la contraseña o cambiado `AUTH_PEPPER`.
+
+1. En una terminal con Node, invente el enlace. Cambie `SU-SITIO` por la dirección donde está publicado, por ejemplo `usuario.github.io/repositorio`:
+
+   ```bash
+   node -e "const c=require('crypto'),t='ve_'+c.randomBytes(32).toString('base64url');console.log('Enlace: https://SU-SITIO/asesor/#entrar='+t);console.log('Huella: '+c.createHash('sha256').update(t).digest('hex'))"
+   ```
+
+2. En el panel de Cloudflare, *D1 → ventanilla → Console*, con esa huella y su usuario:
+
+   ```sql
+   INSERT INTO operator_links (token_hash, operator_id, created_at, expires_at)
+   SELECT 'LA_HUELLA', id, unixepoch() * 1000, (unixepoch() + 3600) * 1000 FROM operators
+   WHERE user = 'su-usuario' AND role = 'supervisor' AND disabled_at IS NULL;
+   ```
+
+   Si no agrega ninguna fila, ese usuario no es de una supervisora activa. Vea quiénes hay: `SELECT user, name FROM operators WHERE role = 'supervisor' AND disabled_at IS NULL;`
+
+3. Antes de una hora, abra el enlace en el navegador donde va a trabajar. Sirve una vez.
+
+Si ya no hay ninguna supervisora activa, hay que volver al paso 5. Si ya borró el secreto `SETUP_TOKEN`, ponga otro y vuelva a correr *API*. Esto borra a los usuarios, no a los clientes ni los pagos:
 
 ```sql
 DELETE FROM operator_sessions;

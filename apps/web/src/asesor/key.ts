@@ -9,8 +9,9 @@ export async function deriveKey(user: string, password: string): Promise<string>
   const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
   const salt = enc.encode(`ventanilla:v1:${user.trim().toLowerCase()}`);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ROUNDS }, base, 256);
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return hex(bits);
 }
+export const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 export const MIN_PASSWORD = 10;
 

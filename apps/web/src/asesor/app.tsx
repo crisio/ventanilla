@@ -9,10 +9,10 @@ import { chime, ringOn } from './audio.ts';
 import { Spinner } from './bits.tsx';
 import { CallScreen } from './call.tsx';
 import type { Desk } from './desk.ts';
-import { Leave } from './enlace.tsx';
+import { Elsewhere, Leave } from './enlace.tsx';
 import { Floor, useAnswerKey } from './floor.tsx';
 import { Mirror } from './mirror.tsx';
-import { invite, leave, session, start, takeBack, takeInvite, type Session } from './session.ts';
+import { invite, leave, session, settle, start, takeBack, takeInvite, type Session } from './session.ts';
 
 export function App() {
   const boot = useSignal<string>('cargando');
@@ -24,16 +24,21 @@ export function App() {
     );
   };
   useEffect(() => {
-    takeInvite();
-    go();
+    if (takeInvite() !== 'recarga') go();
     // Pegaron un enlace con la página ya abierta.
-    const pasted = () => { if (takeInvite() && !session.value) go(); };
+    const pasted = () => { if (takeInvite() === 'llego') go(); };
+    // Si salió sin red, la sesión se cierra ahora. Y si era la última puerta, se le pregunta.
+    const online = () => void settle().then((stuck) => { if (stuck.length && !session.value && invite.value === null) go(); });
     addEventListener('hashchange', pasted);
-    return () => removeEventListener('hashchange', pasted);
+    addEventListener('online', online);
+    return () => {
+      removeEventListener('hashchange', pasted);
+      removeEventListener('online', online);
+    };
   }, []);
   const s = session.value;
   // Con un enlace por delante, primero escoge; a media llamada no se le interrumpe.
-  if (!s || (invite.value && !s.desk.live.value)) return <Access boot={boot.value} retry={go} />;
+  if (!s || (invite.value !== null && !s.desk.live.value)) return <Access boot={boot.value} retry={go} />;
   return <Console key={s.desk} s={s} />;
 }
 
@@ -63,6 +68,7 @@ function Console({ s }: { s: Session }) {
   useLayoutEffect(() => scrollTo(0, 0), [!live, desk.ready.value]);
 
   if (status === 'reemplazado') return <Replaced />;
+  if (status === 'en_llamada') return <Elsewhere desk={desk} />;
   return (
     <>
       {live ? <CallScreen desk={desk} live={live} /> : (
@@ -114,9 +120,9 @@ function Replaced() {
   return (
     <main class="reemplazo">
       <Logo size={96} />
-      <h1>Usted abrió la consola en otra ventana</h1>
-      <p>Solo una puede recibir llamadas. Puede cerrar esta, o seguir trabajando aquí.</p>
-      <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir en esta ventana</button>
+      <h1>Esta cuenta se abrió en otra ventana o en otro equipo</h1>
+      <p>Solo se atiende desde un lugar a la vez. Puede cerrar esta ventana, o seguir trabajando aquí.</p>
+      <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir aquí</button>
     </main>
   );
 }

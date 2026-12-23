@@ -64,6 +64,23 @@ export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
   );
 }
 
+/** Trae a la vista lo que acaba de salir: el botón que lo pidió puede estar muy lejos. */
+function useSeen(what: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (what) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [what]);
+  return ref;
+}
+
+/** Cómo salió lo que se pidió. */
+const Answer = ({ error, done = null }: { error: string | null; done?: string | null }) => (
+  <div class="enlace-respuesta" ref={useSeen(error ?? done)}>
+    <Problem text={error} />
+    <div role="status">{done && <p class="boveda-bien"><Check /> {done}</p>}</div>
+  </div>
+);
+
 /* ───────── pendientes ───────── */
 
 const More = ({ n }: { n: number }) => (n > 0 ? <p class="grupo-meta">Hay {n} más. {n === 1 ? 'Aparece' : 'Aparecen'} al resolver lo de esta lista.</p> : null);
@@ -85,7 +102,7 @@ function PendingList({ s }: { s: Session }) {
   if (!pendingCount.value) return <div class="cajon-vacio"><Check size={40} /><h2>No hay nada pendiente</h2><p>Aquí aparecen quienes pidieron una llamada, las fallas reportadas y los cobros por revisar.</p></div>;
   return (
     <>
-      <Problem text={error.value} />
+      <Answer error={error.value} />
       {p.llamadas.length > 0 && (
         <section class="grupo">
           <h2>Pidieron que les llamen</h2>
@@ -148,6 +165,8 @@ function Kiosks({ s }: { s: Session }) {
   /** El tótem que no se dejó quitar porque tiene un cobro abierto. */
   const charging = useSignal<string | null>(null);
   const f = useSignal({ name: '', place: '' });
+  const code = useSeen(pairing.value);
+  const reader = useSeen(secret.value);
   const api = admin(s.token);
   const status = new Map(s.desk.kiosks.value?.map((k) => [k.id, k.online]));
   const stateOf = (k: KioskRow): string => ((status.get(k.id) ?? k.online) ? 'Conectado' : k.paired ? 'Sin conexión' : k.codeExpiresAt ? 'Esperando que escriban su código' : 'Falta vincularlo con un código');
@@ -184,10 +203,10 @@ function Kiosks({ s }: { s: Session }) {
 
   return (
     <>
-      <Problem text={error.value} />
-      {pairing.value && <PairingCode s={s} pairing={pairing.value} onClose={() => { pairing.value = null; }} />}
+      <Answer error={error.value} />
+      {pairing.value && <div ref={code}><PairingCode s={s} pairing={pairing.value} onClose={() => { pairing.value = null; }} /></div>}
       {secret.value && (
-        <section class="codigo" aria-label="Secreto del lector">
+        <section class="codigo" aria-label="Secreto del lector" ref={reader}>
           <h2>Lector de {secret.value.name}</h2>
           <p class="codigo-secreto">{secret.value.value}</p>
           <p>Péguelo en el programa del lector, en la computadora de ese tótem, cuando pida el secreto. Con él se firman los pagos. No lo guardamos a la vista: al cerrar este aviso ya no se puede volver a ver.</p>
@@ -247,6 +266,8 @@ function PairingCode({ s, pairing, onClose }: { s: Session; pairing: Pairing & {
 function Agents({ s }: { s: Session }) {
   const list = useSignal<AgentRow[] | null>(null);
   const error = useSignal<string | null>(null);
+  /** Dónde se tocó: la fila de alguien o el formulario. Ahí mismo se contesta, porque la lista puede ser larga. */
+  const at = useSignal<string | null>(null);
   const adding = useSignal(false);
   const busy = useSignal(false);
   const made = useSignal<{ id: string; name: string; invite: Invite } | null>(null);
@@ -254,7 +275,8 @@ function Agents({ s }: { s: Session }) {
   const blank = { name: '', title: 'Asesor', user: '', role: 'asesor' as Role };
   const f = useSignal(blank);
   const api = admin(s.token);
-  const attempt = async (fn: () => Promise<void>) => {
+  const attempt = async (where: string | null, fn: () => Promise<void>) => {
+    at.value = where;
     error.value = null;
     closed.value = null;
     try {
@@ -264,18 +286,19 @@ function Agents({ s }: { s: Session }) {
       error.value = words(e);
     }
   };
-  useEffect(() => void attempt(async () => undefined), []);
+  useEffect(() => void attempt(null, async () => undefined), []);
   const set = (p: Partial<typeof f.value>) => { f.value = { ...f.value, ...p }; };
   const add = (e: TargetedSubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy.value) return;
     busy.value = true;
-    void attempt(async () => {
+    void attempt('forma', async () => {
       const v = f.value;
       const agent = await api.addAgent({ user: v.user.trim().toLowerCase(), name: v.name.trim(), title: v.title.trim(), role: v.role });
       // Ya existe: si el enlace falla, se le hace otro desde la lista.
       f.value = blank;
       adding.value = false;
+      at.value = null;
       list.value = await api.agents();
       await newInvite(agent, false);
     }).finally(() => { busy.value = false; });
@@ -287,19 +310,21 @@ function Agents({ s }: { s: Session }) {
     made.value = { id: a.id, name: a.name, invite: await api.invite(a.id, always) };
   };
   const v = f.value;
+  const me = s.desk.operator.id;
+  const answer = <Answer error={error.value} done={closed.value} />;
   return (
     <>
-      <Problem text={error.value} />
-      {made.value && <InviteCard key={made.value.invite.token} name={made.value.name} mine={made.value.id === s.desk.operator.id} invite={made.value.invite} onClose={() => { made.value = null; }} />}
-      <div role="status" class="enlace-aviso">{closed.value && <p class="boveda-bien"><Check /> {closed.value}</p>}</div>
+      {at.value === null && answer}
+      {made.value && <InviteCard key={made.value.invite.token} name={made.value.name} mine={made.value.id === me} invite={made.value.invite} onClose={() => { made.value = null; }} />}
       {!list.value && !error.value && <p class="hallazgos-nada"><Spinner /> Cargando los asesores</p>}
       <ul class="grupo">
         {list.value?.map((a) => (
           <li key={a.user}>
-            <div><b>{a.name}</b>{a.id === s.desk.operator.id && ' (usted)'}<p>{a.title}. Usuario {a.user}{a.role === 'supervisor' ? ', supervisa' : ''}.</p><p class="grupo-meta">{accessWords(a)}</p></div>
-            <AgentActions a={a} mine={a.id === s.desk.operator.id} onInvite={(always) => void attempt(() => newInvite(a, always))}
-              onClose={() => void attempt(async () => { drop(a.id); closed.value = closedWords(a, await api.closeDevices(a.id)); })}
-              onRemove={() => void attempt(async () => { drop(a.id); await api.removeAgent(a.id); })} />
+            <div><b>{a.name}</b>{a.id === me && ' (usted)'}<p>{a.title}. Usuario {a.user}{a.role === 'supervisor' ? ', supervisa' : ''}.</p><p class="grupo-meta">{accessWords(a)}</p></div>
+            <AgentActions a={a} mine={a.id === me} onInvite={(always) => void attempt(a.id, () => newInvite(a, always))}
+              onClose={() => void attempt(a.id, async () => { drop(a.id); closed.value = closedWords(a, await api.closeDevices(a.id), a.id === me); })}
+              onRemove={() => void attempt(a.id, async () => { drop(a.id); await api.removeAgent(a.id); })} />
+            {at.value === a.id && answer}
           </li>
         ))}
       </ul>
@@ -315,6 +340,7 @@ function Agents({ s }: { s: Session }) {
             <div class="campo"><label for="rol">Puede</label><select id="rol" value={v.role} onChange={(e) => set({ role: e.currentTarget.value as Role })}><option value="asesor">Atender clientes</option><option value="supervisor">Atender y administrar</option></select></div>
           </div>
           <p class="campo-nota">Entra con un enlace, sin contraseña. Se lo damos enseguida para que usted se lo mande.</p>
+          {at.value === 'forma' && answer}
           <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value}>{busy.value ? <><Spinner /> Creando el enlace</> : 'Agregar y ver su enlace'}</button><button type="button" class="boton" onClick={() => { adding.value = false; }}>Cancelar</button></div>
         </form>
       ) : <button type="button" class="boton boton-principal" onClick={() => { adding.value = true; }}>Agregar un asesor</button>}

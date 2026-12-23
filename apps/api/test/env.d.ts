@@ -7,6 +7,10 @@ declare module '*.sql?raw' {
   const text: string;
   export default text;
 }
+declare module '*.md?raw' {
+  const text: string;
+  export default text;
+}
 /** Solo lo que usa la prueba del puente, para no traer los tipos de Node a un Worker. */
 declare module 'node:crypto' {
   interface Hmac { update(text: string): Hmac; digest(encoding: 'hex'): string }
