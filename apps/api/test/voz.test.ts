@@ -135,6 +135,44 @@ describe('escuchar', () => {
   });
 });
 
+describe('escuchar en la demostración pública', () => {
+  const wav = (size = 64): Uint8Array<ArrayBuffer> => {
+    const b = new Uint8Array(size);
+    b.set(new TextEncoder().encode('RIFF'), 0);
+    b.set(new TextEncoder().encode('WAVE'), 8);
+    return b;
+  };
+  const hear = (e: Env, o: Call = {}) => call(e, '/api/demo/escuchar', { raw: wav(), ...o, headers: { 'content-type': 'audio/wav', ...o.headers } });
+  const nova = () => withAI(() => ({ results: { channels: [{ alternatives: [{ transcript: 'mil dos' }] }] } }));
+
+  it('sin ficha, pero solo desde el sitio', async () => {
+    const e = nova();
+    expect(await (await hear(e)).json()).toEqual({ text: 'mil dos' });
+    expect((await hear(e, { origin: 'https://otra.prueba' })).status).toBe(403);
+    expect((await hear(e, { origin: null })).status).toBe(403);
+    expect(e.AI!.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('donde se cobra de verdad no existe', async () => {
+    const e = { ...nova(), PAYMENTS_MODE: 'puente' } as unknown as Env;
+    expect((await hear(e)).status).toBe(404);
+    expect(e.AI!.run).not.toHaveBeenCalled();
+  });
+
+  it('frases cortas, un freno por dirección y un techo diario entre todos', async () => {
+    const e = nova();
+    expect((await hear(e, { raw: wav(480 * 1024 + 1) })).status).toBe(413);
+    await freshMinute();
+    const codes: number[] = [];
+    for (let i = 0; i < 34; i++) codes.push((await hear(e, { ip: '203.0.113.7' })).status);
+    expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
+    expect(codes).toContain(429);
+    await env.DB.prepare("UPDATE voice_usage SET heard_bytes = ?1 WHERE kiosk_id = 'demostracion'").bind(60 * 1024 * 1024).run();
+    const over = await hear(e, { ip: '203.0.113.8' });
+    expect([over.status, ((await over.json()) as { error: { code: string } }).error.code]).toEqual([429, 'voz_agotada']);
+  });
+});
+
 describe('interpretar', () => {
   const read = (v: unknown, said = 'algo raro') => readUnderstanding(typeof v === 'string' ? v : JSON.stringify(v), said, DEMO_COMPANY.knowledge);
   const says = (content: string) => withAI(() => ({ choices: [{ message: { content } }] }));

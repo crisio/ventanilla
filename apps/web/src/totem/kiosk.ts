@@ -5,14 +5,15 @@ import {
 } from '@ventanilla/core';
 import { audioSession, resumeAudio, unlockAudio } from '../avatar/audio.ts';
 import type { AvatarStage } from '../avatar/types.ts';
-import { IS_LOCAL, SOLO } from '../lib/config.ts';
+import { API_URL, IS_LOCAL, SOLO } from '../lib/config.ts';
 import type { KioskLink } from '../lib/link.ts';
 import { openMedia, stopMedia, type MediaProblem } from '../lib/media.ts';
 import { Call, type CallView } from '../lib/rtc.ts';
 import { type BridgePinpad, createPinpad, deliverOutcomes, PinpadError, type SimulatedPinpad } from '../pinpad/driver.ts';
 import type { SimulatedAdviser } from './asesor-simulado.ts';
 import { Eyes } from './eyes.ts';
-import { browserEar, Mouth, serverEar, type Ear } from './voice.ts';
+import { PhoneEar, type Hearing } from './oido-fono.ts';
+import { browserEar, Mouth, serverEar, type Ear, type Heard } from './voice.ts';
 
 export type Phase = 'reposo' | 'avatar' | 'llamada';
 
@@ -62,8 +63,12 @@ export class Kiosk {
   readonly muted = signal(false);
   /** En un teléfono no hay consola al lado: contesta un asesor simulado. */
   readonly adviser = signal<SimulatedAdviser | null>(null);
-  /** Si hay con qué escucharle. Sin eso no se le pide que hable. */
-  readonly hears = signal(false);
+  /** Si se le puede hablar en este momento. Si no, no se le pide. */
+  readonly hearing = signal<Hearing>('sin');
+  /** Hay una cara enfrente. */
+  readonly sees = signal(false);
+  /** El navegador está preguntando si deja usar la cámara y el micrófono. */
+  readonly asking = signal(false);
   /** Ya se encendió y Lucía está por saludar. */
   readonly greeting = signal(false);
   readonly stage = signal<AvatarStage | null>(null);
@@ -163,7 +168,10 @@ export class Kiosk {
     unlockAudio();
     void this.keepAwake();
     if (SOLO) {
+      this.greeting.value = true;
+      await this.phoneSenses();
       this.awake.value = true;
+      this.watch(this.media.value);
       return this.greet();
     }
     navigator.mediaDevices?.addEventListener('devicechange', () => {
@@ -173,10 +181,70 @@ export class Kiosk {
     this.awake.value = true;
   }
 
-  /** En un teléfono no hay cámara que note a nadie: el toque de «Empezar» ya es la visita. */
+  /** En un teléfono: los dos permisos de una vez, y el micrófono se vuelve a soltar hasta que haga falta. */
+  private async phoneSenses(): Promise<void> {
+    this.asking.value = true;
+    audioSession('play-and-record');
+    const { stream } = await openMedia({ small: true });
+    this.asking.value = false;
+    const mics = stream?.getAudioTracks() ?? [];
+    for (const t of mics) {
+      t.stop();
+      stream!.removeTrack(t);
+    }
+    audioSession('playback');
+    // Mientras se contestaba el permiso, el teléfono pudo haber dormido el sonido.
+    await resumeAudio();
+    this.media.value = stream?.getVideoTracks().length ? stream : null;
+    if (mics.length) {
+      const heard = { ...this.senses, onHearing: (s: Hearing) => (this.hearing.value = s) };
+      this.ear = API_URL ? new PhoneEar(heard) : browserEar(heard);
+      this.hearing.value = !this.ear.supported ? 'sin' : API_URL ? 'abre' : 'oye';
+    }
+    addEventListener('pagehide', () => {
+      this.ear?.dispose();
+      stopMedia(this.media.value);
+    });
+  }
+
+  /** Lo que se hace con lo que se oye, venga del oído que venga. */
+  private readonly senses: Heard = {
+    onText: (text) => this.hear(text),
+    onStart: () => {
+      // Un ruido fuerte no es alguien enfrente: eso lo dice la cámara, o lo que se entienda.
+      this.heard.value = '';
+      // Pero a quien está hablando no se le pregunta si sigue ahí.
+      if (this.listening.value) this.waitQuiet();
+    },
+    onLevel: (l) => {
+      this.level.value = l;
+      this.stage.value?.setListeningLevel(l);
+    },
+  };
+
+  /** Empieza a notar si hay alguien enfrente. */
+  private watch(stream: MediaStream | null, lost: () => void = () => undefined): void {
+    if (!stream?.getVideoTracks().length) return;
+    const eyes = new Eyes({
+      presence: (p) => {
+        this.touch(p);
+        // Un teléfono se baja y se deja en la mesa a media visita: que no se le vea no es que se fue.
+        // Y el primer saludo es de `greet`, que espera a que Lucía ya tenga cara y voz.
+        if (!SOLO || (p && !this.greeting.value)) this.tellPresence(p);
+      },
+      face: (f) => this.follow(f),
+    });
+    this.eyes = eyes;
+    eyes.start(stream).catch((e: unknown) => {
+      console.warn('[presencia] sin detector; se atiende al tocar', e);
+      lost();
+    });
+  }
+
+  /** En un teléfono el toque de «Empezar» ya es la visita. Si le alcanza a ver, saluda viéndole; si no, saluda igual. */
   private async greet(): Promise<void> {
     this.greeting.value = true;
-    const ready = () => this.info.value && this.stage.value && (!this.adviser.value || this.availability.value?.free);
+    const ready = () => this.info.value && this.stage.value && (!this.adviser.value || this.availability.value?.free) && (!this.media.value || this.sees.value);
     await Promise.race([when(ready), when(() => !!this.info.value).then(() => sleep(3500))]);
     if (this.phase.value === 'reposo') this.start();
     this.greeting.value = false;
@@ -200,39 +268,16 @@ export class Kiosk {
     // Un permiso negado no se vuelve a pedir solo: le saldría el aviso a un cliente.
     if (problem === 'sin_equipo' || problem === 'ocupado') this.reopen(stream ? 60_000 : 15_000);
 
-    const heard = {
-      onText: (text: string) => this.hear(text),
-      onStart: () => {
-        // Un ruido fuerte no es alguien enfrente: eso lo dice la cámara, o lo que se entienda.
-        this.heard.value = '';
-      },
-      onLevel: (l: number) => {
-        this.level.value = l;
-        this.stage.value?.setListeningLevel(l);
-      },
-    };
-    if (IS_LOCAL) this.ear = browserEar(heard);
+    if (IS_LOCAL) this.ear = browserEar(this.senses);
     else if (stream?.getAudioTracks().length && this.o.token) {
-      const ear = await serverEar(stream, this.o.token, heard).catch(() => null);
+      const ear = await serverEar(stream, this.o.token, this.senses).catch(() => null);
       if (mine !== this.sensing) return ear?.dispose();
       this.ear = ear;
       if (!ear) this.reopen(60_000); // Sin red no se pudo cargar: se prueba otra vez.
     }
-    this.hears.value = !!stream?.getAudioTracks().length && !!this.ear?.supported;
+    this.hearing.value = stream?.getAudioTracks().length && this.ear?.supported ? 'oye' : 'sin';
     if (!stream?.getAudioTracks().length) audioSession('playback');
-    if (stream?.getVideoTracks().length) {
-      this.eyes = new Eyes({
-        presence: (p) => {
-          this.touch(p);
-          this.tellPresence(p);
-        },
-        face: (f) => this.follow(f),
-      });
-      this.eyes.start(stream).catch((e: unknown) => {
-        console.warn('[presencia] sin detector; se atiende al tocar', e);
-        if (mine === this.sensing) this.reopen(60_000);
-      });
-    }
+    this.watch(stream, () => mine === this.sensing && this.reopen(60_000));
     if (this.listening.value) this.ear?.open();
   }
 
@@ -283,6 +328,7 @@ export class Kiosk {
 
   private follow(f: FaceBox | null): void {
     const now = performance.now();
+    this.sees.value = !!f;
     if (f) {
       this.lastFace = now;
       // La cámara mira hacia afuera: su izquierda es la derecha de quien está enfrente.
@@ -340,6 +386,11 @@ export class Kiosk {
     setTimeout(() => {
       if (mine === this.turn && !this.speaking.value && this.phase.value === 'avatar') this.openEar();
     }, 1600);
+  }
+  /** El micrófono se cerró porque nadie hablaba, o no quiso abrir: se intenta otra vez con un toque. */
+  talk(): void {
+    this.touch();
+    if (this.listening.value) this.ear?.open();
   }
   stopWaiting(): void {
     this.touch();

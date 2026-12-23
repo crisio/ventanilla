@@ -72,7 +72,7 @@ Cada pedido se redondea hacia arriba, al centavo. Con la base y las siete indisp
 
 1. **Frases más cortas.** Cada letra que Lucía no dice se ahorra en cada visita. También se agradece del otro lado.
 2. **Whisper en lugar de Nova-3** cuesta la décima parte. Compare los dos con clientes reales, acento y ruido incluidos, antes de cambiar.
-3. **Un tope de gasto.** Configure una alerta de facturación en Cloudflare. El servidor ya corta a cada tótem en 60,000 letras nuevas de voz y 200 MB de audio al día, y en 24 frases por minuto para el modelo de lenguaje. En el peor caso, con una ficha robada usada sin parar, son unos $6 diarios: $2.40 de voz y oído y $3.50 de lenguaje. Los números están en `apps/api/src/config.ts` y `hub-do.ts`.
+3. **Un tope de gasto.** Configure una alerta de facturación en Cloudflare. El servidor ya corta a cada tótem en 60,000 letras nuevas de voz y 200 MB de audio al día, y en 24 frases por minuto para el modelo de lenguaje. En el peor caso, con una ficha robada usada sin parar, son unos $6 diarios: $2.40 de voz y oído y $3.50 de lenguaje. El oído de la demostración pública tiene su propio tope, aparte: 60 MB al día entre todos, unos $0.17. Los números están en `apps/api/src/config.ts` y `hub-do.ts`.
 
 ## Dónde confirmar
 

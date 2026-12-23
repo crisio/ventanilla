@@ -1,0 +1,31 @@
+{
+  "name": "Ventanilla, tótem",
+  "short_name": "Tótem",
+  "description": "La pantalla que ve el cliente en la oficina.",
+  "lang": "es-HN",
+  "dir": "ltr",
+  "start_url": "../totem/",
+  "scope": "../totem/",
+  "display": "fullscreen",
+  "background_color": "#0b1b5e",
+  "theme_color": "#0b1b5e",
+  "icons": [
+    {
+      "src": "ventanilla-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "ventanilla-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "ventanilla-512-recortable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "orientation": "portrait"
+}

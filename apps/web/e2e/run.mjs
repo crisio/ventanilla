@@ -3,18 +3,21 @@
  *   de día  → llega alguien, pide una persona, lo atienden por video, paga y queda reactivado;
  *   en la fila → con la cuenta en pantalla, todos los botones se alcanzan;
  *   de noche → Lucía hace lo mismo sola;
- *   en un teléfono → la demostración de un solo toque, con las reglas de sonido de un iPhone.
+ *   en un teléfono → la demostración de un solo toque, con las reglas de sonido de un iPhone;
+ *   con la voz     → en un teléfono, ve una cara y entiende lo que se le dice;
+ *   la app         → pagar desde el teléfono, y volver a abrirla sin red.
  *
  *   npm run e2e            compila, sirve dist/ y prueba
  *   E2E_URL=http://… npm run e2e   prueba contra algo que ya está corriendo
- *   SOLO=dia|noche|fono    una sola parte
+ *   SOLO=dia|noche|fono|voz|app   una sola parte
  *   AVATAR=1               con el modelo 3D (lento si no hay GPU)
  *   CAPTURAS=carpeta       guarda una imagen de cada paso
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const web = resolve(import.meta.dirname, '..');
@@ -29,11 +32,13 @@ try {
 
 const shots = process.env.CAPTURAS;
 if (shots) mkdirSync(shots, { recursive: true });
+const API = 'https://api.prueba.test';
 const PORT = 5399;
 const url = (process.env.E2E_URL ?? `http://localhost:${PORT}`).replace(/\/$/, '');
 const run = (args, ready) =>
   new Promise((ok, bad) => {
-    const p = spawn('npx', ['vite', ...args], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+    // El servidor lo hace esta prueba: ninguna llamada sale de aquí.
+    const p = spawn('npx', ['vite', ...args], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'], detached: true, env: { ...process.env, VITE_API_URL: API } });
     if (!ready) return p.on('exit', (c) => (c === 0 ? ok(p) : bad(new Error(`vite ${args[0]} terminó con ${c}`))));
     p.stdout.on('data', (d) => String(d).includes('Local') && ok(p));
     p.on('exit', (c) => bad(new Error(`vite ${args[0]} terminó con ${c}`)));
@@ -55,6 +60,8 @@ const browser = await chromium.launch({
   ],
 });
 const problems = [];
+/** Sin red, el navegador anota cada intento como un error. */
+let offline = false;
 const t0 = Date.now();
 const step = (s) => console.log(`  ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${s}`);
 
@@ -62,13 +69,13 @@ async function open(ctx, path, name) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
   p.on('console', (m) => {
-    if (m.type() === 'error' && !/XNNPACK|WebGL/.test(m.text())) problems.push(`${name}: ${m.text()}`);
+    if (m.type() === 'error' && !offline && !/XNNPACK|WebGL/.test(m.text())) problems.push(`${name}: ${m.text()}`);
   });
   await p.goto(`${url}/${path}`);
   return p;
 }
 // Sin GPU el modelo 3D baja a 2 cuadros por segundo; solo se carga para las capturas o con AVATAR=1.
-const TOTEM = `totem/?silencio=1${shots || process.env.AVATAR ? '' : '&avatar=fijo'}`;
+const TOTEM = `totem/?demo&silencio=1${shots || process.env.AVATAR ? '' : '&avatar=fijo'}`;
 const context = async (clock) => {
   const c = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: shots ? 2 : 1, permissions: ['camera', 'microphone'] });
   c.setDefaultTimeout(45_000);
@@ -104,7 +111,7 @@ const said = (p, re) => p.locator('.subtitulo', { hasText: re }).waitFor();
 async function day() {
   console.log('De día, con una persona');
   const ctx = await context('dia');
-  const desk = await open(ctx, 'asesor/', 'asesor');
+  const desk = await open(ctx, 'asesor/?demo', 'asesor');
   await desk.setViewportSize({ width: 1440, height: 900 });
   await desk.getByRole('button', { name: 'Entrar a la consola' }).click();
   await desk.getByRole('button', { name: /Estoy disponible/ }).click();
@@ -174,7 +181,7 @@ async function day() {
 async function line() {
   console.log('En la fila, con dos facturas en pantalla');
   const ctx = await context('dia');
-  const desk = await open(ctx, 'asesor/', 'asesor');
+  const desk = await open(ctx, 'asesor/?demo', 'asesor');
   await desk.getByRole('button', { name: 'Entrar a la consola' }).click();
   await desk.getByRole('button', { name: /Estoy disponible/ }).click();
   const k = await open(ctx, TOTEM, 'tótem en la fila');
@@ -271,11 +278,21 @@ const iphone = () => {
   };
 };
 
+const IPHONE = { ...devices['iPhone 14'], ...(shots ? {} : { deviceScaleFactor: 1 }) };
+/** Los botones de instalar salen solo en un iPhone de verdad: aquí se le parece en lo que se revisa. */
+const apple = () => {
+  Object.defineProperty(Navigator.prototype, 'vendor', { get: () => 'Apple Computer, Inc.' });
+  Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 });
+};
+/** De teléfonos chicos, grandes y uno acostado, ya sin las barras de Safari. */
+const SIZES = [[375, 548], [360, 560], [320, 454], [430, 739], [740, 340]];
+
 async function phone() {
   console.log('En un teléfono');
-  const safari = await chromium.launch({ args: [...GPU, '--autoplay-policy=document-user-activation-required'] });
+  // Aquí nadie da permiso de cámara ni de micrófono: todo se tiene que poder hacer tocando.
+  const safari = await chromium.launch({ args: [...GPU, '--autoplay-policy=document-user-activation-required', '--deny-permission-prompts'] });
   const visit = async (name, before = async () => undefined) => {
-    const ctx = await safari.newContext({ ...devices['iPhone 14'], ...(shots ? {} : { deviceScaleFactor: 1 }) });
+    const ctx = await safari.newContext({ ...IPHONE, serviceWorkers: 'block' });
     ctx.setDefaultTimeout(45_000);
     await ctx.addInitScript(iphone);
     await before(ctx);
@@ -286,7 +303,7 @@ async function phone() {
   /** Todo lo que se toca cabe, dentro de su marco, en un teléfono chico, uno grande y uno acostado. */
   const fitsPhone = async (p, what) => {
     const was = p.viewportSize();
-    for (const [width, height] of [[375, 548], [360, 560], [320, 454], [430, 739], [740, 340]]) {
+    for (const [width, height] of SIZES) {
       await p.setViewportSize({ width, height });
       await p.waitForTimeout(700);
       const cut = await p.evaluate(() => {
@@ -315,6 +332,9 @@ async function phone() {
     await k.getByRole('button', { name: 'Empezar' }).tap();
     await said(k, /ayudar/);
     step('un toque, y Lucía saluda sola');
+    await k.getByText('Toque una opción').waitFor();
+    assert.equal(await k.locator('.yo-chico').count(), 0, 'sin cámara no hay espejo');
+    step('sin permiso de cámara ni micrófono, todo se puede tocando');
     await fitsPhone(p, 'el saludo');
     await k.getByRole('button', { name: 'Hablar con una persona' }).tap();
     await k.locator('.llamada-dice', { hasText: 'le saluda Daniel' }).waitFor();
@@ -390,6 +410,174 @@ async function phone() {
   }
 }
 
+/**
+ * Una cara y una voz para los aparatos de mentira de Chromium, hechas con las del propio sitio:
+ * un video de un solo cuadro (Y4M) y un sonido (WAV) que habla un momento y después calla.
+ */
+async function faceAndVoice() {
+  const dir = mkdtempSync(join(tmpdir(), 'ventanilla-'));
+  const p = await browser.newPage();
+  await p.goto(`${url}/recibo/`);
+  const [video, sound] = await p.evaluate(async () => {
+    const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768)); return btoa(s); };
+    const W = 480, H = 640;
+    const img = await createImageBitmap(await (await fetch('../humanos/daniel/retrato.webp')).blob());
+    const g = new OffscreenCanvas(W, H).getContext('2d');
+    const k = W / img.width;
+    g.drawImage(img, 0, 0, W, img.height * k);
+    const px = g.getImageData(0, 0, W, H).data;
+    const yuv = new Uint8Array((W * H * 3) / 2);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, [r, gr, b] = [px[i], px[i + 1], px[i + 2]];
+      yuv[y * W + x] = 16 + 0.257 * r + 0.504 * gr + 0.098 * b;
+      if (y % 2 || x % 2) continue;
+      const c = W * H + (y / 2) * (W / 2) + x / 2;
+      yuv[c] = 128 - 0.148 * r - 0.291 * gr + 0.439 * b;
+      yuv[c + (W * H) / 4] = 128 + 0.439 * r - 0.368 * gr - 0.071 * b;
+    }
+    const files = Object.values(await (await fetch('../voz/lucia/indice.json')).json());
+    const RATE = 48000, a = new OfflineAudioContext(1, RATE * 12, RATE);
+    const src = new AudioBufferSourceNode(a, { buffer: await a.decodeAudioData(await (await fetch(`../voz/lucia/${files[0]}`)).arrayBuffer()) });
+    src.connect(a.destination);
+    src.start(0.7, 0, 2);
+    const pcm = Int16Array.from((await a.startRendering()).getChannelData(0), (v) => Math.max(-1, Math.min(1, v)) * 32767);
+    const head = new DataView(new ArrayBuffer(44));
+    [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']].forEach(([o, t]) => [...t].forEach((c, i) => head.setUint8(o + i, c.charCodeAt(0))));
+    head.setUint32(4, 36 + pcm.byteLength, true); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+    head.setUint32(24, RATE, true); head.setUint32(28, RATE * 2, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true); head.setUint32(40, pcm.byteLength, true);
+    return [b64(yuv), b64(new Uint8Array([...new Uint8Array(head.buffer), ...new Uint8Array(pcm.buffer)]))];
+  });
+  await p.close();
+  const face = join(dir, 'cara.y4m'), voice = join(dir, 'voz.wav');
+  const frame = Buffer.concat([Buffer.from('FRAME\n'), Buffer.from(video, 'base64')]);
+  writeFileSync(face, Buffer.concat([Buffer.from('YUV4MPEG2 W480 H640 F10:1 Ip A1:1 C420jpeg\n'), ...Array(10).fill(frame)]));
+  writeFileSync(voice, Buffer.from(sound, 'base64'));
+  return [`--use-file-for-fake-video-capture=${face}`, `--use-file-for-fake-audio-capture=${voice}`];
+}
+const senses = async () => chromium.launch({ args: [...GPU, '--autoplay-policy=document-user-activation-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(await faceAndVoice())] });
+
+/** El tótem del teléfono ve a quien lo tiene en la mano y entiende lo que le dice. */
+async function voice() {
+  console.log('Hablándole, en un teléfono');
+  const safari = await senses();
+  try {
+    const ctx = await safari.newContext({ ...IPHONE, serviceWorkers: 'block' });
+    ctx.setDefaultTimeout(40_000);
+    await ctx.addInitScript(iphone);
+    const answers = ['quiero pagar mi internet', '', 'mil dos', 'sí, quiero pagar'];
+    await ctx.route(`${API}/api/demo/escuchar`, (r) => {
+      const wav = r.request().postDataBuffer();
+      assert.ok(wav.length > 20_000 && wav.length < 480 * 1024 && wav.subarray(0, 4).toString() === 'RIFF', `mandó ${wav.length} bytes`);
+      return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { text: answers.shift() ?? '' } });
+    });
+    const p = await open(ctx, 'demo/', 'hablándole');
+    const k = p.frameLocator('iframe');
+    await k.getByRole('button', { name: 'Empezar' }).tap();
+    await k.locator('.yo-chico', { hasText: 'Le veo' }).waitFor();
+    step('le ve la cara');
+    await k.getByText('Le escucho').waitFor();
+    await snap(p, '30-fono-escucha');
+    await said(k, /código de cliente/);
+    step('entendió «quiero pagar mi internet»');
+    await k.getByText('No le escuché bien').waitFor();
+    step('un ruido sin palabras: pide que lo repita');
+    await k.locator('.cuenta', { hasText: 'Ramón M.' }).waitFor();
+    step('entendió «mil dos»');
+    await k.locator('.tarjeta').waitFor();
+    await k.locator('.tarjeta').tap();
+    await k.locator('.aprobado').waitFor();
+    step('entendió que sí, y quedó pagado');
+    const log = await p.evaluate(() => window.sonido);
+    assert.deepEqual(log.filter(([how]) => how !== 'grabada'), [], 'algo no sonó, o no estaba grabado');
+  } finally {
+    await safari.close();
+  }
+}
+
+/** La app de pagos: el código una vez, un toque para pagar, y abre sin red. */
+async function app() {
+  console.log('La app para pagar');
+  const safari = await senses();
+  try {
+    const ctx = await safari.newContext(IPHONE);
+    ctx.setDefaultTimeout(20_000);
+    await ctx.addInitScript(apple);
+    await ctx.route(`${API}/**`, (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { text: '' } }));
+    const p = await open(ctx, 'pagar/', 'app de pagos');
+    /** A lo ancho no se sale nada, y lo que se toca es grande. */
+    const fits = async (what) => {
+      const was = p.viewportSize();
+      for (const [width, height] of SIZES) {
+        await p.setViewportSize({ width, height });
+        await p.waitForTimeout(250);
+        const bad = await p.evaluate(() => {
+          const out = [...document.querySelectorAll('button, input, dialog[open]')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && (q.left < -1 || q.right > innerWidth + 1 || q.height < 44); });
+          return [...(document.documentElement.scrollWidth > innerWidth ? ['la página, a lo ancho'] : []), ...out.map((b) => b.textContent || b.className)];
+        });
+        assert.deepEqual(bad, [], `no cabe en un teléfono de ${width}×${height}: ${what}`);
+      }
+      await p.setViewportSize(was);
+    };
+    const code = p.locator('#codigo');
+    await fits('el código');
+    await code.pressSequentially('9999');
+    await p.getByText('No encontramos el 9999').waitFor();
+    await code.pressSequentially('2045');
+    await p.locator('.deuda-monto', { hasText: '1,599.98' }).waitFor();
+    await fits('la cuenta');
+    await snap(p, '40-app-cuenta');
+    step('con el código sale lo que debe');
+    await p.getByRole('button', { name: 'Pagar ahora' }).tap();
+    await fits('el cobro');
+    await p.getByRole('button', { name: 'Probar un rechazo' }).tap();
+    await p.getByText('No se le cobró nada').waitFor();
+    await p.getByRole('button', { name: 'Intentar otra vez' }).tap();
+    await p.getByText('Su internet está activo').waitFor();
+    await fits('el pago aprobado');
+    await snap(p, '41-app-aprobado');
+    step('un rechazo, otra vez, y quedó pagado');
+    await p.getByRole('button', { name: 'Ver mi recibo' }).tap();
+    await p.frameLocator('.encima iframe').getByText('Pago simulado').waitFor();
+    await p.getByRole('button', { name: 'Volver', exact: true }).tap();
+    await p.getByText('Está al día').waitFor();
+    step('tiene su recibo');
+    await p.getByRole('button', { name: 'Instalar en este teléfono' }).tap();
+    await p.getByText('Agregar a inicio').waitFor();
+    await fits('cómo instalarla');
+    await p.getByRole('button', { name: 'Cerrar' }).tap();
+
+    await p.getByRole('button', { name: 'Cambiar cuenta' }).tap();
+    await p.getByRole('button', { name: 'Probar con el 1002' }).tap();
+    await p.getByRole('button', { name: /Hable con Lucía/ }).tap();
+    const k = p.frameLocator('.encima iframe');
+    await k.getByRole('button', { name: 'Empezar' }).tap();
+    await k.getByRole('button', { name: 'Pagar mi internet' }).tap();
+    await k.locator('.prueba', { hasText: '1002' }).tap();
+    await k.getByRole('button', { name: /^Pagar L/ }).tap();
+    await k.locator('.tarjeta').tap();
+    await k.locator('.aprobado').waitFor();
+    await p.getByRole('button', { name: 'Volver', exact: true }).tap();
+    await p.getByText('Está al día').waitFor();
+    step('lo que cobró Lucía queda pagado en la app');
+
+    await p.evaluate(async () => { await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50)); });
+    await ctx.setOffline(true);
+    offline = true;
+    await p.reload();
+    await p.getByText('Hola, Ramón').waitFor();
+    await p.getByText('Está al día').waitFor();
+    assert.ok(await p.evaluate(() => document.fonts.check('600 16px Poppins')), 'sin red perdió sus letras');
+    step('sin red abre igual y se acuerda de la cuenta');
+    await p.goto(`${url}/demo/`);
+    await p.frameLocator('iframe').getByRole('button', { name: 'Empezar' }).waitFor();
+    await p.frameLocator('iframe').locator('.retrato').waitFor();
+    step('la demostración también');
+    offline = false;
+  } finally {
+    await safari.close();
+  }
+}
+
 let failed = false;
 try {
   const only = process.env.SOLO;
@@ -397,6 +585,8 @@ try {
   if (!only || only === 'dia') await line();
   if (!only || only === 'noche') await night();
   if (!only || only === 'fono') await phone();
+  if (!only || only === 'voz') await voice();
+  if (!only || only === 'app') await app();
   assert.deepEqual(problems, [], 'errores en la consola del navegador');
   console.log('\nTodo el recorrido funciona.');
 } catch (e) {

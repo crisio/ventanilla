@@ -632,6 +632,14 @@ body {
   font-weight: 600;
   color: var(--azul);
 }
+button.oido {
+  gap: calc(1.8 * var(--w));
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
 .oido-dijo {
   color: var(--tinta-2);
   overflow: hidden;
@@ -1288,6 +1296,24 @@ body {
   width: 100%;
   height: 100%;
   border-radius: 50%;
+}
+.yo-chico {
+  width: calc(18 * var(--w));
+  height: calc(18 * var(--w));
+  z-index: 3;
+  transition: opacity 300ms;
+}
+.yo-chico figcaption {
+  white-space: nowrap;
+  font-size: calc(3 * var(--w));
+  padding-inline: calc(2.4 * var(--w));
+}
+.yo-chico[data-ve='true'] video {
+  box-shadow: 0 0 0 calc(0.9 * var(--w)) var(--amarillo), 0 calc(1.6 * var(--w)) calc(5 * var(--w)) rgb(4 9 36 / 0.45);
+}
+/* Con el teclado o la cuenta, ese lugar es de quien atiende. */
+.escenario[data-retrato='true'] .yo-chico {
+  opacity: 0;
 }
 .yo video {
   object-fit: cover;

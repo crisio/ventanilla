@@ -6,6 +6,7 @@ import '../styles/base.css';
 import './demo.css';
 import { BASE } from '../lib/config.ts';
 import { keepFresh } from '../lib/fresco.ts';
+import { keepOffline } from '../lib/sin-red.ts';
 import { DEMO_CHANNEL, demoClock, resetDemo, type DemoClock, type Frame } from '../lib/local-hub.ts';
 import { Alert, Check, Moon, Refresh, Screen, Sun, Volume, VolumeOff, X } from '../ui/icons.tsx';
 import { Logo, ONDAS } from '../ui/logo.tsx';
@@ -426,6 +427,7 @@ phone.addEventListener('change', () => {
 let opening = true;
 setTimeout(() => (opening = false), 10_000);
 keepFresh(() => (small.peek() ? !document.querySelector('iframe')?.contentDocument?.querySelector('[data-encendido]') : opening));
+keepOffline();
 
 // La primera vez se fija el mediodía, para que la visita sea la misma a cualquier hora.
 if (!small.peek() && demoClock() === 'real') resetDemo('dia');

@@ -13,7 +13,11 @@ npm run dev
 
 Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su navegador, sin servidor ni cuentas. Permita la cámara y el micrófono. Pruebe con el código **1002**: don Ramón, suspendido por una factura de L 999.99.
 
-También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` es solo el tótem: se toca «Empezar» y se usa, sin cámara ni micrófono. De día, «Hablar con una persona» lo contesta un asesor simulado; de noche atiende Lucía sola.
+También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` es solo el tótem: se toca «Empezar», se le deja usar la cámara y el micrófono, y Lucía le ve y le contesta. Sin permisos también se usa, tocando. De día, «Hablar con una persona» lo contesta un asesor simulado; de noche atiende Lucía sola.
+
+**La app para pagar**, en `/pagar/`, es para el teléfono del cliente: escribe su código una vez, ve lo que debe, paga y recibe su recibo. Si necesita ayuda, desde ahí mismo se abre Lucía. Es una demostración: nunca pide los datos de una tarjeta.
+
+Las dos se instalan: en un iPhone, *Compartir → Agregar a inicio*; en Android, el botón *Instalar*. Abren a pantalla completa y también sin red.
 
 ## Qué es real y qué es simulado
 
@@ -31,7 +35,7 @@ Lo que falta, en orden: [docs/siguiente.md](docs/siguiente.md).
 ```
 packages/core          Las reglas: fila, cobros, Lucía, mensajes. Sin red ni navegador.
 apps/api               Cloudflare Worker: permisos, base de datos, voz. El hub corre aquí.
-apps/web               /  portada    /totem/    /asesor/    /demo/    /recibo/
+apps/web               /  portada    /totem/    /asesor/    /demo/    /pagar/    /recibo/
 tools/pinpad-bridge    Programa del equipo del tótem que maneja la terminal de tarjetas.
 tools/humano           Hacer un rostro realista sin la consola.
 tools/avatar           Rehacer a la Lucía en 3D.
@@ -205,7 +209,7 @@ Con la base, las seis bocas y los ojos cerrados ya puede atender; las otras cinc
 
 Los tótems hablan siempre con voz de mujer y se presentan como «la asistente virtual». Con un hombre, la cara y la voz no van a coincidir.
 
-**La voz de la demostración** está grabada en `apps/web/public/voz`: son las 46 frases que Lucía dice con los clientes de ejemplo, en la misma voz del tótem de verdad. Si cambia alguna, `npm run voz` dice cuáles faltan, sin gastar nada; para grabarlas, las instrucciones están en `tools/voz/grabar.mjs`. Mientras tanto, esa frase la dice la voz del navegador. Las siete del asesor simulado están en `apps/web/src/totem/asesor-simulado.ts`; también él es inventado, cara y voz.
+**La voz de la demostración** está grabada en `apps/web/public/voz`: son las 145 frases que Lucía dice con los clientes de ejemplo, en la misma voz del tótem de verdad: 46 si se toca la pantalla (`indice.json`) y 99 más si se le habla (`hablado.json`). Si cambia alguna, `npm run voz` dice cuáles faltan, sin gastar nada; para grabarlas, las instrucciones están en `tools/voz/grabar.mjs`. Mientras tanto, esa frase la dice la voz del navegador. Las siete del asesor simulado están en `apps/web/src/totem/asesor-simulado.ts`; también él es inventado, cara y voz.
 
 ## Dominio propio
 

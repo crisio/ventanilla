@@ -115,6 +115,7 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `GET /api/ws?ticket=…` | con boleto | WebSocket; los mensajes están en `packages/core/src/protocol.ts` |
 | `POST /api/voz/decir` `{text}` | tótem | `audio/mpeg`, hasta 600 letras |
 | `POST /api/voz/escuchar` (WAV, hasta 2 MB) | tótem | `{text}` |
+| `POST /api/demo/escuchar` (WAV, hasta 480 KB) | nadie, solo con `PAYMENTS_MODE=simulado` | `{text}`. El oído de la demostración en un teléfono. |
 | `GET /api/recibos/:id?k=…` | quien tenga el enlace | el recibo |
 
 ### Rostros realistas
@@ -219,6 +220,7 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 | Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |
 | Audio escuchado por tótem | 200 MB al día (unas 2 horas) |
 | Peticiones de voz | 30 por minuto y tótem, de cada tipo |
+| Oído de la demostración pública | 30 por minuto y dirección, y 60 MB al día entre todos |
 | Pedidos a Higgsfield | $5 por rostro y $10 al día entre todos, según el estimado; 20 solicitudes por minuto y supervisor |
 | Rostros | 8 guardados, con 24 retratos cada uno. Un archivo, hasta 1 MB; el paquete que baja un tótem, hasta 8 MB; todo lo guardado de un rostro sin contar retratos, hasta 60 MB. |
 

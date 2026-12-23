@@ -1,5 +1,14 @@
 import { PresenceTracker, type FaceBox } from '@ventanilla/core';
 
+const WHERE = `${import.meta.env.BASE_URL}vision`;
+
+/** Baja el detector antes de que haga falta. Pesa: la primera vez tardaría más que el saludo. */
+export async function warmEyes(): Promise<void> {
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  void import('@mediapipe/tasks-vision').catch(() => undefined);
+  for (const f of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'face.tflite']) await fetch(`${WHERE}/${f}`, { priority: 'low' }).then((r) => r.arrayBuffer());
+}
+
 /** Mira por la cámara y solo cuenta caras. Las imágenes no salen de este equipo ni se guardan. */
 export class Eyes {
   private readonly tracker = new PresenceTracker();
@@ -18,7 +27,7 @@ export class Eyes {
     const track = stream.getVideoTracks()[0];
     if (!track) return;
     const { FaceDetector, FilesetResolver } = await import('@mediapipe/tasks-vision');
-    const base = new URL(`${import.meta.env.BASE_URL}vision`, location.origin).href;
+    const base = new URL(WHERE, location.origin).href;
     const files = await FilesetResolver.forVisionTasks(base);
     const detector = await FaceDetector.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${base}/face.tflite`, delegate: 'CPU' },

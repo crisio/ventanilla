@@ -13,6 +13,7 @@ import { Camino, Conector, SobreElHombro } from './dibujo/obra.tsx';
 import { Totem } from './dibujo/totem.tsx';
 
 const DEMO = page('demo/').replace(/\?.*$/, '');
+const PAY = page('pagar/').replace(/\?.*$/, '');
 /** Desde aquí siempre se abre la demostración, aunque el sitio tenga servidor. */
 const local = (path: string): string => `${page(path).replace(/\?.*$/, '')}?demo`;
 
@@ -54,7 +55,7 @@ function Portada() {
               <p class="entrada">Su cliente habla por video con una persona de su equipo, paga con tarjeta y se va con el internet de vuelta.</p>
               <div class="acciones">
                 <a class="boton" href={DEMO}>Ver la demostración <Flecha /></a>
-                <p>O abra cada pantalla aparte: <a href={local('totem/')} target="_blank" rel="noopener">el{'\u00a0'}tótem</a> y <a href={local('asesor/')} target="_blank" rel="noopener">la consola del asesor</a>.</p>
+                <p>O abra cada pantalla aparte: <a href={local('totem/')} target="_blank" rel="noopener">el{'\u00a0'}tótem</a>, <a href={local('asesor/')} target="_blank" rel="noopener">la consola del asesor</a> o <a href={PAY}>la{'\u00a0'}app para pagar desde el teléfono</a>.</p>
               </div>
             </div>
             <div class="vitrina">
@@ -173,6 +174,7 @@ function Portada() {
               <ul class="enlaces">
                 <li><a href={local('totem/')} target="_blank" rel="noopener">Tótem de prueba</a></li>
                 <li><a href={local('asesor/')} target="_blank" rel="noopener">Consola de prueba</a></li>
+                <li><a href={PAY}>App de pagos de prueba</a></li>
                 {API_URL !== '' && <><li><a href={page('asesor/')}>Entrar como asesor</a></li><li><a href={page('totem/')}>Vincular un tótem</a></li></>}
               </ul>
             </div>

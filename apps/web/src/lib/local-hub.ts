@@ -3,6 +3,7 @@ import {
   type DemoStore, type HubState, type KioskInfo, type OperatorInfo, type PeerId,
 } from '@ventanilla/core';
 import { answerDemo } from '@ventanilla/core/demo-faq';
+import { KEY_STORE as WALLET } from '../pagar/llaves.ts';
 import { SOLO } from './config.ts';
 
 /**
@@ -14,7 +15,9 @@ import { SOLO } from './config.ts';
  */
 export const DEMO_CHANNEL = SOLO ? `ventanilla-solo-${crypto.randomUUID()}` : 'ventanilla-demo';
 const KEY_STATE = 'ventanilla.demo.estado';
-const KEY_STORE = 'ventanilla.demo.datos';
+/** Abierto desde la app de pagos, cobra sobre las mismas facturas: lo pagado con Lucía queda pagado en la app. */
+const FROM_APP = SOLO && new URLSearchParams(location.search).has('cuenta');
+const KEY_STORE = FROM_APP ? WALLET : 'ventanilla.demo.datos';
 const KEY_CLOCK = 'ventanilla.demo.reloj';
 
 export type Frame =
@@ -49,8 +52,10 @@ function clockOffset(): number {
 /** La hora que tiene la demostración. */
 export const demoNow = (): number => Date.now() + clockOffset();
 
+/** Lo único que un tótem de teléfono lee y guarda son las facturas de la app que lo abrió. */
+const keeps = (k: string): boolean => !SOLO || (FROM_APP && k === KEY_STORE);
 const read = <T>(k: string): T | null => {
-  if (SOLO) return null;
+  if (!keeps(k)) return null;
   try {
     return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null;
   } catch {
@@ -89,11 +94,11 @@ function startHost(): void {
     s.kioskLostAt ??= now();
     if (s.mode === 'llamada') s.operatorLostAt ??= now();
   }
-  let retired = SOLO;
+  let retired = false;
 
   const hub = new Hub(
     {
-      data: new MemoryData(store, (s) => { if (!retired) localStorage.setItem(KEY_STORE, JSON.stringify(s)); }),
+      data: new MemoryData(store, (s) => { if (keeps(KEY_STORE) && !retired) localStorage.setItem(KEY_STORE, JSON.stringify(s)); }),
       company: DEMO_COMPANY,
       now,
       id: () => crypto.randomUUID(),
@@ -101,7 +106,7 @@ function startHost(): void {
         const connId = conns.get(to);
         if (connId) post({ f: 'baja', to, connId, msg });
       },
-      persist: (s) => { if (!retired) localStorage.setItem(KEY_STATE, JSON.stringify(s)); },
+      persist: (s) => { if (keeps(KEY_STATE) && !retired) localStorage.setItem(KEY_STATE, JSON.stringify(s)); },
       wakeAt: (at) => {
         clearTimeout(timer);
         if (at !== null) timer = window.setTimeout(() => void hub.tick(), Math.max(50, at - Date.now() - offset));

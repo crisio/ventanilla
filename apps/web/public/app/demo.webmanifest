@@ -1,0 +1,31 @@
+{
+  "name": "Ventanilla, demostración",
+  "short_name": "Ventanilla",
+  "description": "El tótem de atención en su teléfono: Lucía le ve, le escucha y le ayuda a pagar. Prototipo con clientes y cobros inventados.",
+  "lang": "es-HN",
+  "dir": "ltr",
+  "start_url": "../demo/",
+  "scope": "../demo/",
+  "display": "standalone",
+  "background_color": "#0b1b5e",
+  "theme_color": "#0b1b5e",
+  "icons": [
+    {
+      "src": "ventanilla-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "ventanilla-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "ventanilla-512-recortable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "orientation": "portrait"
+}

@@ -10,6 +10,7 @@ import { receiptUrl, remoteReceiptUrl } from '../recibo/link.ts';
 import { Backspace, Check, Contactless, Hangup, Mic, MicOff, Person, Shield, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
 import type { Kiosk } from './kiosk.ts';
+import type { Hearing } from './oido-fono.ts';
 import { Cable, Scene, Signal, Sky, skyVars } from './scene.tsx';
 
 export function Screen({ k }: { k: Kiosk }) {
@@ -38,6 +39,7 @@ export function Screen({ k }: { k: Kiosk }) {
       <Shutters k={k} />
       <Counter k={k} brief={brief} onHeight={setCounter} />
       <Corner k={k} />
+      {SOLO && <Mirror k={k} />}
       {k.simulated.value && <DemoBand />}
     </main>
   );
@@ -97,11 +99,12 @@ function Wall({ k }: { k: Kiosk }) {
       <Motto />
       <button class="invitacion" data-red={!soon} onClick={() => k.start()} disabled={soon || k.phase.value !== 'reposo'}>
         <span class="invitacion-grande">{soon ? 'Un momento' : '¿Le ayudo?'}</span>
+        {k.asking.value && <span class="invitacion-chica permiso">Permita la cámara y el micrófono</span>}
         {!k.greeting.value && <span class="invitacion-chica">{!online ? 'Estamos recuperando la conexión' : SOLO ? 'Toque para empezar' : 'Acérquese o toque la pantalla'}</span>}
       </button>
       <div class="aviso">
         <Shield size="6.4cqw" />
-        <p>{!SOLO && 'La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.'}{k.simulated.value && <>{!SOLO && <br />}<b>Los clientes y los pagos son inventados.</b></>}</p>
+        <p>{(!SOLO || k.media.value) && <>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.<br /></>}{k.simulated.value && <><b>Los clientes y los pagos son inventados.</b></>}</p>
       </div>
     </div>
   );
@@ -353,14 +356,19 @@ function Caption({ k }: { k: Kiosk }) {
 function Ears({ k }: { k: Kiosk }) {
   const mode = k.speaking.value ? 'habla' : k.listening.value ? 'escucha' : 'piensa';
   const heard = k.heard.value;
+  const hearing = k.hearing.value;
   if (k.status.value !== 'conectado') return <p class="oido" data-modo="piensa" role="status">Se fue la conexión. Espere un momento, por favor.</p>;
+  const light = <span class="oido-senal" style={{ '--nivel': k.level.value }} aria-hidden="true"><Signal solid class="pulso" /></span>;
+  if (mode === 'escucha' && !heard && hearing === 'descansa') return <button class="oido" data-modo="escucha" onClick={() => k.talk()}>{light}<Mic size="4.6cqw" />Toque aquí para hablar</button>;
+  const waiting = mode === 'piensa' || (!heard && (hearing === 'entiende' || hearing === 'abre'));
   return (
-    <p class="oido" data-modo={mode}>
-      <span class="oido-senal" style={{ '--nivel': k.level.value }} aria-hidden="true"><Signal solid class="pulso" /></span>
-      {heard && mode !== 'habla' ? <span class="oido-dijo">«{heard}»</span> : mode === 'habla' ? `${k.company.value.assistantName}, asistente virtual` : mode !== 'escucha' ? 'Un momento…' : k.hears.value ? 'Le escucho. Hable o toque una opción.' : 'Toque una opción.'}
+    <p class="oido" data-modo={mode === 'escucha' && waiting ? 'piensa' : mode}>
+      {light}
+      {heard && mode !== 'habla' ? <span class="oido-dijo">«{heard}»</span> : mode === 'habla' ? `${k.company.value.assistantName}, asistente virtual` : waiting ? 'Un momento…' : HEARING[hearing]}
     </p>
   );
 }
+const HEARING: Partial<Record<Hearing, string>> = { oye: 'Le escucho. Hable o toque una opción.', otra: 'No le escuché bien. Dígalo otra vez.', sin: 'Toque una opción.' };
 
 function Queue({ k }: { k: Kiosk }) {
   const n = k.position.value ?? 1;
@@ -400,6 +408,9 @@ function ViewPanel({ k, view, short }: { k: Kiosk; view: View; short: boolean })
 
 /** Quien prueba la demostración no tiene un código a mano: una tecla escribe el de un cliente inventado, cada vez el de otro. */
 const SAMPLES = DEMO_CUSTOMERS.filter((c) => c.invoices.some((i) => i.status === 'pendiente')).map((c) => c.code);
+// Abierto desde la app de pagos, primero el de quien la tiene (`pagar/main.tsx`).
+const owner = SOLO && new URLSearchParams(location.search).get('cuenta');
+if (owner && DEMO_CUSTOMERS.some((c) => c.code === owner)) SAMPLES.unshift(owner);
 const tried = new Set<string>();
 
 function Keypad({ k, what, length }: { k: Kiosk; what: 'codigo' | 'telefono'; length: number }) {
@@ -529,6 +540,24 @@ function Corner({ k }: { k: Kiosk }) {
       <video ref={v} autoplay playsInline muted />
       {!cam && <span class="yo-pausa"><Shield size="8.4cqw" />Video en pausa</span>}
       <figcaption>Usted</figcaption>
+    </figure>
+  );
+}
+
+/** En un teléfono, que se note que le ve: su cara en chiquito y, cuando la encuentra, el aro amarillo. */
+function Mirror({ k }: { k: Kiosk }) {
+  const v = useRef<HTMLVideoElement>(null);
+  const stream = k.media.value;
+  const show = !!stream && k.phase.value !== 'llamada' && !k.shut.value;
+  useEffect(() => {
+    if (v.current) v.current.srcObject = stream;
+  }, [stream, show]);
+  if (!show) return null;
+  const sees = k.sees.value;
+  return (
+    <figure class="yo yo-chico" data-ve={sees}>
+      <video ref={v} autoplay playsInline muted />
+      <figcaption>{sees ? 'Le veo' : 'Usted'}</figcaption>
     </figure>
   );
 }

@@ -5,11 +5,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { localTime, packFiles, type HumanPack, type KioskInfo } from '@ventanilla/core';
 import { api_, ApiError, IS_LOCAL, SOLO } from '../lib/config.ts';
 import { keepFresh } from '../lib/fresco.ts';
+import { keepOffline } from '../lib/sin-red.ts';
 import { linkKioskLocal, linkKioskRemote } from '../lib/link.ts';
 import { demoClock, demoNow } from '../lib/local-hub.ts';
 import { BRIDGE_HELP, BridgePinpad, loadBridgeConfig, saveBridgeConfig } from '../pinpad/driver.ts';
 import { Settings } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
+import { warmEyes } from './eyes.ts';
 import { warmUp } from './grabada.ts';
 import { Kiosk } from './kiosk.ts';
 import { Signal, Sky, skyVars } from './scene.tsx';
@@ -45,8 +47,11 @@ function boot(p: Paired | null): Kiosk {
 /** Ya se tocó el botón: desde ahí la página no se recarga sola. */
 let started = false;
 keepFresh(() => !started);
+keepOffline();
 // Lo primero que va a decir, listo antes de que toquen el botón.
 if (IS_LOCAL) void warmUp(demoClock() === 'noche' ? 'Buenas noches' : 'Buenas');
+// Y con qué verle, cuando lo de la pantalla ya bajó.
+if (SOLO) setTimeout(() => void (started || warmEyes().catch(() => undefined)), 2500);
 
 /** Antes de atender: el mismo cielo de la espera. Todas las oficinas están en Honduras. */
 function Start({ children }: { children: ComponentChildren }) {
@@ -133,7 +138,7 @@ function App() {
             <>
               <h1>Hola, soy <b>Lucía</b></h1>
               <button class="encender" onClick={on}>Empezar</button>
-              <p><b>Suba el volumen</b> y toque el botón. {demoClock() === 'noche' ? 'De noche atiendo yo sola, sin asesores.' : 'Si quiere hablar con una persona, se la paso.'}</p>
+              <p><b>Suba el volumen</b> y permita la cámara y el micrófono: así le veo y le escucho. No se guarda nada.{demoClock() === 'noche' && ' De noche atiendo yo sola.'}</p>
             </>
           ) : (
             <>

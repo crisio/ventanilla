@@ -60,8 +60,14 @@ export function unlockAudio(): void {
 
 /** En un iPhone: que se oiga aunque el botón de silencio esté puesto. Con micrófono hay que decirlo antes de abrirlo. */
 export function audioSession(type: 'playback' | 'play-and-record'): void {
-  const { audioSession: session } = navigator as { audioSession?: { type: string } };
-  if (session) session.type = type;
+  for (const w of new Set([window, parent])) {
+    try {
+      const { audioSession: session } = w.navigator as { audioSession?: { type: string } };
+      if (session && session.type !== type) session.type = type;
+    } catch {
+      // Lo de afuera es de otro sitio.
+    }
+  }
 }
 
 /** Energía de la voz cada 10 ms, suavizada y normalizada a su propio pico. */

@@ -34,3 +34,6 @@ export const Screen = (p: P) => <I {...p}><rect x="7" y="2.5" width="10" height=
 export const Moon = (p: P) => <I {...p}><path d="M20 14.500A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z" /></I>;
 export const Sun = (p: P) => <I {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2.500v2M12 19.500v2M2.5 12h2M19.5 12h2M5.3 5.300l1.4 1.400M17.3 17.300l1.4 1.400M5.3 18.700l1.4-1.400M17.3 6.700l1.4-1.4" /></I>;
 export const Refresh = (p: P) => <I {...p}><path d="M20 11.500A8 8 0 1 0 18 17M20.5 5.500v6h-6" /></I>;
+export const Download = (p: P) => <I {...p}><path d="M12 3.500v11M7.5 10.500 12 15l4.500-4.500M4.5 19.500h15" /></I>;
+export const Back = (p: P) => <I {...p}><path d="M15 4.500 7.500 12l7.500 7.500" /></I>;
+export const Receipt = (p: P) => <I {...p}><path d="M5.5 3.500h13v17l-2.200-1.500-2.200 1.500-2.100-1.500-2.100 1.500-2.200-1.500-2.200 1.500zM9 8.500h6M9 12.500h6" /></I>;

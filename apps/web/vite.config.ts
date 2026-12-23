@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
+import { offline } from './src/pwa/plugin.ts';
 
 const root = import.meta.dirname;
 const require = createRequire(import.meta.url);
@@ -80,7 +81,7 @@ export default defineConfig(() => {
     root,
     // GitHub Pages sin dominio propio vive en /ventanilla/; con dominio propio, en /.
     base: process.env.VITE_BASE ?? '/',
-    plugins: [preact(), quietVision(), site(), csp()],
+    plugins: [preact(), quietVision(), site(), csp(), offline(root)],
     // Sin esto, `vite dev` empaqueta MediaPipe por su cuenta y se salta el cambio de arriba.
     optimizeDeps: { exclude: ['@mediapipe/tasks-vision'] },
     build: {
@@ -95,6 +96,7 @@ export default defineConfig(() => {
           asesor: resolve(root, 'asesor/index.html'),
           demo: resolve(root, 'demo/index.html'),
           recibo: resolve(root, 'recibo/index.html'),
+          pagar: resolve(root, 'pagar/index.html'),
         },
       },
     },

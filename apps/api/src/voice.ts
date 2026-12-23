@@ -9,13 +9,13 @@ const silent = (): ApiError => new ApiError(503, 'voz_no_disponible', 'La voz no
 const deaf = (): ApiError => new ApiError(503, 'voz_no_disponible', 'No se pudo escuchar bien. Puede tocar la pantalla para responder.');
 
 /** Suma antes de gastar: pedidos en paralelo no se cuelan por debajo del techo. */
-async function spend(env: Env, kioskId: string, spoken: number, heard: number): Promise<void> {
+async function spend(env: Env, kioskId: string, spoken: number, heard: number, most = DAILY.heardBytes): Promise<void> {
   const used = await env.DB.prepare(
     `INSERT INTO voice_usage (kiosk_id, day, spoken_chars, heard_bytes) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT (kiosk_id, day) DO UPDATE SET spoken_chars = spoken_chars + ?3, heard_bytes = heard_bytes + ?4
      RETURNING spoken_chars, heard_bytes`,
   ).bind(kioskId, Math.floor(Date.now() / DAY), spoken, heard).first<{ spoken_chars: number; heard_bytes: number }>();
-  if (!used || (spoken > 0 && used.spoken_chars > DAILY.spokenChars) || (heard > 0 && used.heard_bytes > DAILY.heardBytes)) {
+  if (!used || (spoken > 0 && used.spoken_chars > DAILY.spokenChars) || (heard > 0 && used.heard_bytes > most)) {
     throw new ApiError(429, 'voz_agotada', 'Este tótem ya usó toda la voz de hoy. Sigue funcionando con la pantalla.', 3600);
   }
 }
@@ -77,7 +77,7 @@ export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, 
   return mp3(now, 'nuevo');
 }
 
-export async function listen(env: Env, kioskId: string, req: Request): Promise<string> {
+export async function listen(env: Env, kioskId: string, req: Request, most?: number): Promise<string> {
   const type = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (!['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave'].includes(type)) throw new ApiError(415, 'formato_no_valido', 'El audio debe venir en formato WAV.');
   const bytes = new Uint8Array(await req.arrayBuffer());
@@ -85,7 +85,7 @@ export async function listen(env: Env, kioskId: string, req: Request): Promise<s
   if (bytes.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw bad('El audio llegó dañado.');
   const { AI } = env;
   if (!AI) throw deaf();
-  await spend(env, kioskId, 0, bytes.byteLength);
+  await spend(env, kioskId, 0, bytes.byteLength, most);
   const audio = bytes.toBase64();
 
   try {

@@ -1550,10 +1550,32 @@ body:has(.solo[data-hora='noche']) {
   color: #fff;
 }
 .solo .barra .b {
+  flex: none;
   width: 46px;
   padding: 0;
   border: 0;
   background: rgb(11 27 94 / 0.12);
+}
+.solo .barra .instalar {
+  width: auto;
+  gap: 6px;
+  margin-right: auto;
+  padding: 0 14px 0 11px;
+  background: var(--amarillo);
+  font-size: 15px;
+}
+/* Mientras se ofrece instalarla no caben los dos: el logo ya está arriba, en el letrero. */
+@media (max-width: 459px) {
+  .solo[data-instalar='true'] .casa,
+  .solo[data-instalar='true'] .hora svg {
+    display: none;
+  }
+  .solo[data-instalar='true'] .hora button {
+    padding-inline: 13px;
+  }
+  .solo[data-instalar='true'] .barra {
+    padding-left: 8px;
+  }
 }
 @media (max-width: 345px) {
   .solo .hora svg {

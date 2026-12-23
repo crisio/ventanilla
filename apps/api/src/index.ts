@@ -2,7 +2,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cleanUp, createKiosk, listKiosks, listOperators, pending, receipt, recodeKiosk, removeKiosk, resolvePending, rotateBridge } from './admin.ts';
 import { closeDevices, createOperator, hubOf, identify, install, isInstalled, isLastDoor, login, loginByLink, logout, newLink, pair, readOperator, removeOperator, type Caller, type Operator } from './auth.ts';
-import { allowedOrigins, companyOf, isSimulated, SIZE } from './config.ts';
+import { allowedOrigins, companyOf, DEMO_EAR, isSimulated, SIZE } from './config.ts';
 import { dropHiggsfield, higgsfieldStatus, saveHiggsfield, testHiggsfield } from './higgsfield.ts';
 import type { Who } from './hub-do.ts';
 import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, readJson, throttle, unauthorized } from './http.ts';
@@ -69,6 +69,7 @@ const jsonLimit = upTo(SIZE.json, 'La solicitud es muy grande.');
 /** Las rutas que reciben más que una solicitud normal. */
 const LIMITS: [RegExp, MiddlewareHandler][] = [
   [/^\/api\/voz\/escuchar$/, audioLimit],
+  [/^\/api\/demo\/escuchar$/, upTo(DEMO_EAR.bytes, 'El audio es muy largo. Hable en frases más cortas.')],
   [/^\/api\/humanos\/[^/]+\/fotos\/[^/]+$/, upTo(SIZE.photo, 'Cada foto puede pesar hasta 1 MB.')],
   [/^\/api\/humanos\/[^/]+\/retrato\/propio$/, upTo(SIZE.ownPortrait, 'El retrato puede pesar hasta 1.5 MB.')],
   [/^\/api\/humanos\/[^/]+\/publicar$/, upTo(SIZE.pack, 'El rostro trae demasiados datos.')],
@@ -394,6 +395,17 @@ app.post('/api/voz/escuchar', async (c) => {
   const who = await kiosk(c);
   await throttle(c.env.RL_VOZ, `escuchar:${who.kiosk.id}`);
   return c.json({ text: await listen(c.env, who.kiosk.id, c.req.raw) });
+});
+
+/**
+ * El oído de la demostración pública: no hay ficha que pedir, así que solo contesta a las páginas
+ * del sitio, con un freno por dirección y un techo diario entre todos. Donde se cobra de verdad no existe.
+ */
+app.post('/api/demo/escuchar', async (c) => {
+  if (!isSimulated(c.env)) throw notFound('Esa dirección no existe.');
+  if (!c.req.header('origin')) throw forbidden('Esto solo lo usa la demostración.');
+  await throttle(c.env.RL_VOZ, `demo:${clientIp(c.req.raw)}`);
+  return c.json({ text: await listen(c.env, DEMO_EAR.who, c.req.raw, DEMO_EAR.dailyBytes) });
 });
 
 /* ───────── recibos ───────── */

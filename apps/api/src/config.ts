@@ -114,6 +114,17 @@ export const DAILY = {
   heardBytes: 200 * 1024 * 1024,
 };
 
+/**
+ * La demostración pública también escucha, y ahí nadie se ha identificado: lo que se gasta es poco
+ * y entre todos. 60 MB son 31 minutos de voz al día, unos 17 centavos de dólar. Después, se toca la pantalla.
+ */
+export const DEMO_EAR = {
+  who: 'demostracion',
+  /** La frase más larga que corta el teléfono dura 14 segundos. */
+  bytes: 480 * 1024,
+  dailyBytes: 60 * 1024 * 1024,
+};
+
 export const allowedOrigins = (env: Env): string[] =>
   (env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim().toLowerCase().replace(/\/+$/, '')).filter(Boolean);
 

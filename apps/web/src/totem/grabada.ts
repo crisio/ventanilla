@@ -8,7 +8,6 @@ import { withoutDigits } from './sin-numeros.ts';
 
 const WHERE = `${BASE}voz/`;
 const files = new Map<string, Promise<ArrayBuffer>>();
-let index: Promise<Record<string, string>> | null = null;
 
 /** Cada archivo se baja una vez. Lo que falla se vuelve a pedir. */
 export function download(file: string): Promise<ArrayBuffer> {
@@ -24,13 +23,22 @@ export function download(file: string): Promise<ArrayBuffer> {
   return hit;
 }
 
-const list = (): Promise<Record<string, string>> =>
-  (index ??= fetch(`${WHERE}lucia/indice.json`, { cache: 'no-cache', signal: AbortSignal.timeout(8000) })
-    .then((r) => (r.ok ? (r.json() as Promise<Record<string, string>>) : {}))
-    .catch(() => {
-      index = null;
-      return {};
-    }));
+/** `indice`: lo que se oye tocando la pantalla. `hablado`: lo que además se oye hablándole. */
+type Index = 'indice' | 'hablado';
+const indexes = new Map<Index, Promise<Record<string, string>>>();
+function list(which: Index): Promise<Record<string, string>> {
+  let hit = indexes.get(which);
+  if (!hit) {
+    hit = fetch(`${WHERE}lucia/${which}.json`, { cache: 'no-cache', signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? (r.json() as Promise<Record<string, string>>) : {}))
+      .catch(() => {
+        indexes.delete(which);
+        return {};
+      });
+    indexes.set(which, hit);
+  }
+  return hit;
+}
 
 /** `file`: por ejemplo `daniel/cobro.mp3`. */
 export const clip = async (file: string, ctx: AudioContext): Promise<AudioBuffer> =>
@@ -39,12 +47,15 @@ export const clip = async (file: string, ctx: AudioContext): Promise<AudioBuffer
 
 /** `null`: esa frase no está grabada. */
 export async function recorded(speech: string, ctx: AudioContext): Promise<AudioBuffer | null> {
-  const all = await list();
-  const file = all[speech] ?? all[withoutDigits(speech)];
+  const find = async (which: Index) => {
+    const all = await list(which);
+    return all[speech] ?? all[withoutDigits(speech)];
+  };
+  const file = (await find('indice')) ?? (await find('hablado'));
   return file ? clip(`lucia/${file}`, ctx) : null;
 }
 
 /** Va bajando la voz mientras todavía no hace falta. `only`: nada más las que empiezan así. */
 export async function warmUp(only = ''): Promise<void> {
-  for (const [text, file] of Object.entries(await list())) if (text.startsWith(only)) await download(`lucia/${file}`).catch(() => undefined);
+  for (const [text, file] of Object.entries(await list('indice'))) if (text.startsWith(only)) await download(`lucia/${file}`).catch(() => undefined);
 }

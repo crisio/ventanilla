@@ -1,0 +1,678 @@
+/*
+ * La app de pagos, en la mano: arriba el azul de ASI con sus hilos de fibra, y sobre él una
+ * hoja blanca con lo único que importa, cuánto debe y el botón para pagarlo.
+ */
+html,
+body {
+  min-height: 100%;
+}
+body {
+  background: var(--fondo);
+  font-size: 17px;
+  overscroll-behavior-y: none;
+}
+/* Lo que se estira al deslizar de más sigue siendo el azul de arriba. */
+html {
+  background: #0a1a6e;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  background: var(--fondo);
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+.cinta {
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--noche);
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+}
+.cinta span {
+  display: inline-block;
+}
+.cinta b {
+  color: var(--amarillo);
+  font-weight: 600;
+}
+.fibras {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--cian);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.fibras path {
+  vector-effect: non-scaling-stroke;
+}
+.fibras .claro {
+  stroke: #c9f1ff;
+  stroke-width: 2.2;
+}
+.cielo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--real);
+  color: #fff;
+}
+.cielo > :not(.fibras) {
+  position: relative;
+}
+
+/* ───── botones ───── */
+.principal,
+.segundo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: var(--pastilla);
+  font-size: 19px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.principal {
+  background: var(--boton);
+  color: var(--marino);
+  box-shadow: 0 8px 20px rgb(255 190 0 / 0.35);
+}
+.principal:active {
+  transform: scale(0.985);
+}
+.principal:disabled {
+  box-shadow: none;
+  opacity: 0.85;
+}
+.segundo {
+  min-height: 54px;
+  background: var(--azul-claro);
+  color: var(--azul);
+  font-size: 17px;
+}
+.enlace {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--azul);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.nota {
+  color: var(--tinta-2);
+  font-size: 15px;
+  text-align: center;
+}
+.mal {
+  min-height: 24px;
+  color: var(--rojo);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* ───── la primera vez ───── */
+.entrar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.entrar .cielo {
+  display: grid;
+  place-items: center;
+  height: clamp(150px, 27dvh, 240px);
+  padding-bottom: 28px;
+}
+.hoja {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  margin-top: -28px;
+  padding: 30px 22px 12px;
+  border-radius: var(--r3) var(--r3) 0 0;
+  background: var(--fondo);
+}
+.hoja h1 {
+  color: var(--marino);
+  font-size: 34px;
+  font-weight: 700;
+}
+.hoja h1 b,
+.pagar h2 b {
+  color: var(--azul);
+}
+.codigo {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+.codigo input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  opacity: 0;
+  /* Menos de 16 px hace que un iPhone acerque la página al tocarlo. */
+  font-size: 20px;
+}
+.codigo i {
+  display: grid;
+  place-items: center;
+  height: 78px;
+  border: 2px solid var(--linea);
+  border-radius: var(--r2);
+  background: #fff;
+  color: var(--marino);
+  font-size: 38px;
+  font-style: normal;
+  font-weight: 600;
+}
+.codigo input:focus ~ i[data-turno='true'] {
+  border-color: var(--azul);
+  box-shadow: 0 0 0 4px var(--azul-claro);
+}
+.codigo[data-mal='true'] i {
+  border-color: var(--rojo);
+}
+.codigo[data-mal='true'] {
+  animation: niega 0.4s;
+}
+@keyframes niega {
+  25% {
+    transform: translateX(-7px);
+  }
+  60% {
+    transform: translateX(5px);
+  }
+}
+
+/* ───── su cuenta ───── */
+.cuenta {
+  display: grid;
+  gap: 16px;
+}
+.cuenta .cielo {
+  padding: 18px 20px 86px;
+}
+.cielo-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cambiar {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid rgb(255 255 255 / 0.5);
+  border-radius: var(--pastilla);
+  background: rgb(10 20 68 / 0.35);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.cuenta h1 {
+  margin-top: 22px;
+  font-size: 34px;
+  font-weight: 500;
+}
+.cuenta h1 b {
+  font-weight: 700;
+}
+.plan {
+  margin-top: 6px;
+  color: #dbe5ff;
+}
+.plan strong {
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: var(--pastilla);
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 7px 16px 7px 12px;
+  border-radius: var(--pastilla);
+  background: var(--rojo-claro);
+  color: #9c1d15;
+  font-weight: 600;
+}
+.estado[data-activo='true'] {
+  background: var(--verde-claro);
+  color: #05603b;
+}
+.deuda,
+.lucia,
+.pagos {
+  margin-inline: 16px;
+  border-radius: var(--r3);
+  background: #fff;
+  box-shadow: var(--sombra);
+}
+.deuda {
+  position: relative;
+  margin-top: -78px;
+  padding: 24px 20px 20px;
+  border-top: 6px solid var(--amarillo);
+}
+.deuda-que {
+  color: var(--tinta-2);
+}
+.deuda-que::first-letter {
+  text-transform: uppercase;
+}
+.deuda-monto {
+  margin: 2px 0 16px;
+  color: var(--marino);
+  font-size: clamp(38px, 12.5vw, 52px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.deuda ul {
+  margin: -6px 0 18px;
+}
+.deuda li {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-top: 1px solid var(--fondo-2);
+}
+.deuda li span:first-child::first-letter,
+.pagos li b::first-letter {
+  text-transform: uppercase;
+}
+.deuda-nota {
+  text-wrap: balance;
+  margin-top: 12px;
+  color: var(--tinta-2);
+  font-size: 16px;
+  text-align: center;
+}
+.al-dia {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 6px;
+}
+.al-dia > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: var(--verde);
+  color: #fff;
+}
+.al-dia b {
+  display: block;
+  color: var(--marino);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* Lucía, al lado: el mismo tótem de la oficina, en su teléfono. */
+.lucia {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 16px;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.lucia-cara {
+  width: 74px;
+  height: 74px;
+  overflow: hidden;
+  border: 3px solid var(--amarillo);
+  border-radius: 50%;
+  background: var(--azul-claro);
+}
+.lucia-cara img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.lucia-texto {
+  color: var(--tinta-2);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.lucia-texto b {
+  display: block;
+  color: var(--marino);
+  font-size: 20px;
+  font-weight: 600;
+}
+.lucia-ondas {
+  width: 24px;
+  fill: none;
+  stroke: var(--azul);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pagos {
+  padding: 18px 20px 12px;
+}
+.pagos h2 {
+  color: var(--marino);
+  font-size: 20px;
+  font-weight: 600;
+}
+.pagos li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-top: 1px solid var(--fondo-2);
+}
+.pagos li:first-child {
+  border: 0;
+}
+.pagos li span:first-child {
+  flex: 1;
+  color: var(--tinta-2);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.pagos li b {
+  display: block;
+  color: var(--tinta);
+  font-size: 17px;
+  font-weight: 500;
+}
+.pagos li button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--azul-claro);
+  color: var(--azul);
+  cursor: pointer;
+}
+.pagos .enlace {
+  width: 100%;
+  font-size: 15px;
+}
+.app > .instalar {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 0 22px;
+  border: 1.5px solid var(--linea);
+  border-radius: var(--pastilla);
+  background: #fff;
+  color: var(--marino);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ───── pagar: una hoja que sube ───── */
+.pagar {
+  width: min(100%, 480px);
+  max-width: none;
+  max-height: 100dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r3) var(--r3) 0 0;
+  background: #fff;
+  color: var(--tinta);
+}
+.pagar::backdrop {
+  background: rgb(10 20 68 / 0.62);
+}
+.pagar[open] {
+  animation: sube 380ms var(--suave);
+}
+@keyframes sube {
+  from {
+    transform: translateY(100%);
+  }
+}
+.pagar > div {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: 28px 22px calc(20px + env(safe-area-inset-bottom));
+}
+.cerrar {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fondo-2);
+  color: var(--marino);
+  cursor: pointer;
+}
+.pagar h2 {
+  padding-right: 52px;
+  color: var(--marino);
+  font-size: 29px;
+  font-weight: 700;
+}
+.pagar h2 b {
+  white-space: nowrap;
+}
+.pagar-de {
+  margin-top: -8px;
+  color: var(--tinta-2);
+}
+.tarjeta {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 112px;
+  overflow: hidden;
+  padding: 16px 18px;
+  border-radius: var(--r2);
+  background: var(--real);
+  color: #fff;
+}
+.tarjeta .fibras {
+  z-index: -1;
+}
+.tarjeta b {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.pagar .mal:empty {
+  display: none;
+}
+.puntos {
+  display: inline-flex;
+  gap: 5px;
+}
+.puntos i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: punto 0.9s infinite alternate;
+}
+.puntos i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.puntos i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes punto {
+  to {
+    opacity: 0.2;
+  }
+}
+.hecho {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.hecho h2 {
+  padding: 0;
+}
+.hecho-sello {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--verde);
+  color: #fff;
+  animation: sello 0.55s var(--suave) both;
+}
+/* Las ondas de la i de ASI: la señal que vuelve. */
+.hecho-sello svg:last-child {
+  position: absolute;
+  left: calc(100% - 4px);
+  height: 104px;
+  fill: none;
+  stroke: var(--amarillo);
+  stroke-width: 10.6;
+  stroke-linecap: round;
+}
+.hecho-sello svg:last-child path {
+  animation: onda 1.5s 0.5s 3 both;
+}
+.hecho-sello svg:last-child path:last-child {
+  animation-delay: 0.68s;
+}
+@keyframes sello {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes onda {
+  from {
+    opacity: 0;
+  }
+}
+.hecho-monto {
+  color: var(--marino);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.hecho-red {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--verde);
+  font-weight: 600;
+}
+.hecho .principal {
+  margin-top: 8px;
+}
+
+/* ───── el tótem o el recibo, encima de todo ───── */
+.encima {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  margin-inline: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--noche);
+  color: #fff;
+  animation: sube 380ms var(--suave);
+}
+.volver {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 18px 0 10px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.encima iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--fondo);
+}
+.encima[data-totem='true'] iframe {
+  background: #c9d8f3;
+}
+
+:is(.principal, .segundo, .enlace, .cambiar, .lucia, .cerrar, .volver, .instalar, .pagos button):focus-visible {
+  outline: 3px solid var(--azul);
+  outline-offset: 2px;
+}
+:is(.cambiar, .volver):focus-visible {
+  outline-color: var(--amarillo);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .pagar,
+  .pagar *,
+  .encima {
+    animation: none !important;
+  }
+}
+/* En una computadora se ve como un teléfono sobre el azul. */
+@media (min-width: 640px) {
+  .app {
+    min-height: min(100dvh - 48px, 900px);
+    margin-block: 24px;
+    overflow: hidden;
+    border-radius: 36px;
+    box-shadow: 0 30px 80px rgb(4 10 45 / 0.5);
+  }
+  body {
+    background: #0a1a6e;
+  }
+}

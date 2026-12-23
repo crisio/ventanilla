@@ -161,7 +161,7 @@ export async function serverEar(stream: MediaStream, token: string, h: Heard): P
     throw e;
   });
   const src = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
-  const node = new AudioWorkletNode(ctx, 'captura', { numberOfOutputs: 0 });
+  const node = new AudioWorkletNode(ctx, 'captura');
   const vad = new Vad();
   let on = false;
   let turn = 0;
@@ -185,6 +185,8 @@ export async function serverEar(stream: MediaStream, token: string, h: Heard): P
       .catch(() => undefined);
   };
   src.connect(node);
+  // No saca ningún sonido, pero Safari solo hace correr lo que llega a la salida.
+  node.connect(ctx.destination);
   return {
     supported: true,
     open() {
