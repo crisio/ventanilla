@@ -32,7 +32,7 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/hub-do.ts` | Durable Object: conexiones, boletos, estado que sobrevive a la hibernación, firma de los cobros |
 | `src/data-d1.ts` | El único archivo que conoce las tablas de clientes, facturas y pagos |
 | `src/outbox.ts` | Lo que D1 no pudo guardar se reintenta solo |
-| `src/auth.ts`, `src/admin.ts` | Entradas, vinculación, asesores, pendientes, recibos |
+| `src/auth.ts`, `src/admin.ts` | Entradas, enlaces, equipos recordados, vinculación, asesores, pendientes, recibos |
 | `src/vault.ts` | La bóveda: llaves de otros servicios, cifradas en D1. Se escriben en la consola y no vuelven a salir. |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
 | `src/humans.ts` | Rostros realistas: crearlos, publicarlos, ponerlos en uso y lo que bajan los tótems |
@@ -50,7 +50,7 @@ Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas
 
 | Nombre | Tipo | Para qué |
 |---|---|---|
-| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos, secretos de puente y la bóveda. Sin él nadie entra. Si no se define, el primer despliegue inventa uno que nadie llega a ver. |
+| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos, secretos de puente y la bóveda. Sin él nadie entra con contraseña. Si no se define, el primer despliegue inventa uno que nadie llega a ver. |
 | `SETUP_TOKEN` | secreto | Crea a la primera supervisora. Después no sirve para nada. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | secreto, opcional | Videollamada en redes cerradas. Lo normal es escribirla en *Administrar → Llaves*; si está ahí, manda esa. |
 | `ALLOWED_ORIGINS` | variable | Páginas que pueden usar la API, separadas por coma, sin ruta |
@@ -65,7 +65,7 @@ Una `COMPANY` mal escrita detiene el despliegue antes de tocar nada. Si está in
 
 Borrar un secreto de GitHub **no** lo borra del Worker. Para quitar el de instalación, desde esta carpeta: `npx wrangler secret delete SETUP_TOKEN`.
 
-**Si cambia `AUTH_PEPPER`:** las contraseñas dejan de servir y hay que [volver a crear a la supervisora](../../README.md#si-nadie-puede-entrar) y a los asesores. Los cobros con pinpad se rechazan hasta darle a cada tótem un secreto de puente nuevo, y las llaves de la bóveda hay que escribirlas otra vez. Los tótems ya vinculados siguen conectados, y los clientes, las facturas y los pagos no se tocan.
+**Si cambia `AUTH_PEPPER`:** las contraseñas dejan de servir. Los equipos recordados y los enlaces no dependen de él y siguen entrando. Si no queda ninguna supervisora adentro, hay que [ponerle un enlace a mano](../../README.md#si-nadie-puede-entrar). Los cobros con pinpad se rechazan hasta darle a cada tótem un secreto de puente nuevo, y las llaves de la bóveda hay que escribirlas otra vez. Los tótems ya vinculados siguen conectados, y los clientes, las facturas y los pagos no se tocan.
 
 Un supervisor con sesión ve en `GET /api/estado` un `diagnostico` con lo que falta o quedó mal escrito.
 
@@ -88,18 +88,22 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | Ruta | Quién | Respuesta |
 |---|---|---|
 | `GET /api/estado` | cualquiera | `{ok, installed, company, simulated}` |
-| `POST /api/instalacion` `{setupToken, user, name, title, key}` | la primera vez | `{token, operator, role, expiresAt}` |
-| `POST /api/sesion` `{user, key}` | cualquiera | lo mismo |
-| `GET`, `DELETE /api/sesion` | asesor | `{operator, role, expiresAt}`; cerrar sesión |
+| `POST /api/instalacion` `{setupToken, user, name, title, key, remember?}` | la primera vez | `{token, operator, role, expiresAt, remembered}` |
+| `POST /api/sesion` `{user, key, remember?}` | cualquiera | lo mismo |
+| `POST /api/sesion/enlace` `{token}` | quien tenga el enlace | lo mismo, con el equipo recordado; si no sirve, 401 `enlace_invalido` |
+| `GET /api/sesion` | asesor | `{operator, role, expiresAt, remembered}`, y `last: true` si es la última puerta |
+| `DELETE /api/sesion` | asesor | `{ok}`: cierra esta sesión. Si es la última puerta, 409 `ultima_puerta` y no cierra nada; con `?aun=1`, la cierra igual. |
 | `GET /api/totems` | supervisor | `{totems: [{id, name, place, paired, online, bridge, codeExpiresAt}]}` |
 | `POST /api/totems` `{name, place}` | supervisor | 201 `{kiosk, code, expiresAt}` |
 | `POST /api/totems/:id/codigo` | supervisor | `{code, expiresAt}` |
 | `POST /api/totems/:id/puente` | supervisor | `{secret}`, una sola vez; el anterior deja de valer |
 | `DELETE /api/totems/:id` | supervisor | `{ok}` y se corta la conexión. Con `?forzar=1`, aunque haya un cobro abierto. |
 | `POST /api/totems/vincular` `{code}` | equipo nuevo | `{token, kiosk}` |
-| `GET /api/asesores` | supervisor | `{asesores: [{id, user, name, title, role, createdAt}]}` |
-| `POST /api/asesores` `{user, name, title, role, key}` | supervisor | 201 `{operator}` |
-| `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión |
+| `GET /api/asesores` | supervisor | `{asesores: [{id, user, name, title, role, createdAt, devices, link, linkExpiresAt}]}`; `link` es `siempre`, `pendiente` o `null` |
+| `POST /api/asesores` `{user, name, title, role, key?}` | supervisor | 201 `{operator}`. Sin `key`, esa persona solo entra con enlace. |
+| `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión. Se borran sus sesiones y enlaces. |
+| `POST /api/asesores/:id/enlace` `{always?}` | supervisor | 201 `{token, expiresAt}`, una sola vez; los enlaces anteriores de esa persona dejan de valer. Con `always: true` sirve siempre y `expiresAt` es `null`; para un supervisor, 400 `enlace_de_supervisor`. |
+| `DELETE /api/asesores/:id/equipos` | supervisor | `{closed}`: cuántas sesiones cerró. También anula sus enlaces y corta la conexión. Sobre uno mismo conserva la que se está usando. |
 | `GET /api/boveda` | supervisor | `{turn, higgsfield}`, cada una `{source, hint?, savedAt?, savedBy?, unreadable?}`; nunca la llave |
 | `POST /api/boveda/turn` `{id, token}` | supervisor | lo mismo, si Cloudflare la acepta; si no, 400 `llave_rechazada` o 503 `sin_respuesta` y queda la anterior |
 | `POST /api/boveda/turn/probar` | supervisor | `{ok}`, o los mismos errores; 404 si no hay llave |
@@ -107,7 +111,7 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `POST /api/boveda/higgsfield` `{id, secret}`, `POST …/probar`, `DELETE` | supervisor | igual que las de TURN, con `{higgsfield}`. Comprobarla no gasta créditos. |
 | `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros, total}`: hasta 200 de cada uno, los más viejos primero; `total` dice cuántos hay |
 | `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
-| `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos |
+| `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos. Si esa persona atiende una llamada con otra sesión, 409 `en_llamada`; con `?tomar=1` se le da igual y la llamada pasa aquí. |
 | `GET /api/ws?ticket=…` | con boleto | WebSocket; los mensajes están en `packages/core/src/protocol.ts` |
 | `POST /api/voz/decir` `{text}` | tótem | `audio/mpeg`, hasta 600 letras |
 | `POST /api/voz/escuchar` (WAV, hasta 2 MB) | tótem | `{text}` |
@@ -149,6 +153,16 @@ Los tipos (`HumanProject`, `HumanPack`, `StillId`) están en `packages/core/src/
 
 **La contraseña nunca llega.** `key` es `hex(PBKDF2-SHA256(contraseña, "ventanilla:v1:" + usuario, 600000, 256 bits))`, con el usuario en minúsculas. El servidor guarda solo un HMAC de esa clave.
 
+**Un enlace no se gasta al abrirlo.** La consola lo arma como `<sitio>/asesor/#entrar=ve_…`. Lo que va después de `#` no llega a ningún servidor, así que la vista previa de un chat o de un correo no lo consume: se usa solo cuando la persona toca el botón y la página manda `POST /api/sesion/enlace`. Si dos lo usan a la vez, entra uno.
+
+**Un equipo recordado no vuelve a pedir nada.** Con `remember: true`, o al entrar con enlace, la sesión dura 400 días y cada uso la vuelve a llevar a 400, escribiendo en la base como mucho una vez al día. Sin `remember`, 12 horas y no se alarga. La página guarda la ficha recordada en el navegador (`localStorage`); la otra, solo en la pestaña.
+
+**La última puerta.** Un supervisor sin contraseña que sale de su único equipo no tiene quién le haga otro enlace. Por eso `DELETE /api/sesion` se niega si, al cerrarla, ningún supervisor activo tendría contraseña, otra sesión recordada vigente ni un enlace sin usar.
+
+**Lo que escribe un supervisor sobre otras personas** (agregar, quitar, hacer un enlace, cerrar equipos) comprueba su sesión otra vez dentro de la misma transacción. Si se la cerraron mientras el pedido venía en camino, responde 401 y no escribe nada. Por eso, si dos se sacan uno al otro a la vez, queda uno.
+
+**Una llamada no cambia de equipo sin preguntar.** La misma sesión la retoma sola al recargar o tras un corte. Otra sesión de esa persona recibe `en_llamada` antes de conectarse, y a quien atiende no le pasa nada.
+
 **Un código nuevo no desconecta al tótem.** El equipo anterior sigue atendiendo hasta que alguien usa el código; en ese momento pierde el acceso. Mientras hay un cobro abierto en un tótem, darlo de baja o cambiarle el código o el secreto responde 409 `cobro_en_curso`. Si se lo robaron, la baja con `?forzar=1` no espera: si ya había una tarjeta puesta, ese cobro queda en *Pendientes*.
 
 **Cierres del WebSocket:**
@@ -157,7 +171,8 @@ Los tipos (`HumanProject`, `HumanPack`, `StillId`) están en `packages/core/src/
 |---|---|---|
 | 4000 | Dejó de dar señales: 35 s en una llamada; si no, 50 s un tótem y 130 s un asesor | Vuelve a conectarse |
 | 4001 | Se abrió en otra pantalla | Se detiene |
-| 4003 | Se le retiró el acceso o venció la sesión | Se detiene |
+| 4002 | Una consola lleva 12 horas conectada, o venció su sesión. Nunca a media llamada. | Vuelve a conectarse; si la sesión ya no sirve, el boleto responde 401 |
+| 4003 | Se le retiró el acceso | Se detiene |
 
 Mande `ping` cada 15 segundos; contesta `pong` sin despertar al objeto.
 
@@ -197,6 +212,8 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 |---|---|
 | Contraseñas equivocadas | 5 en 15 minutos por usuario y dirección; 25 por usuario entre todas. Cada dirección suma como mucho 5 a esos 25. |
 | Sesión de asesor | 12 horas. No se corta a media llamada. |
+| Sesión en un equipo recordado | 400 días desde el último uso; 20 por persona. Al sumar otra se borra la que lleva más tiempo sin usarse. |
+| Enlace para entrar | Una vez y antes de 7 días. El que sirve siempre, hasta que se cambie; solo para asesores. Cada supervisor puede hacer 20 por minuto. |
 | Código de vinculación | 15 minutos, un uso |
 | Voz nueva por tótem | 60,000 letras al día (unos $2). Lo ya grabado no cuenta. |
 | Audio escuchado por tótem | 200 MB al día (unas 2 horas) |

@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { IS_LOCAL } from '../lib/config.ts';
-import { Exit, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
+import { Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
 import { Logo, Wordmark } from '../ui/logo.tsx';
 import { Access } from './access.tsx';
 import { Admin, pendingCount, refreshPending } from './admin.tsx';
@@ -9,9 +9,10 @@ import { chime, ringOn } from './audio.ts';
 import { Spinner } from './bits.tsx';
 import { CallScreen } from './call.tsx';
 import type { Desk } from './desk.ts';
+import { Elsewhere, Leave } from './enlace.tsx';
 import { Floor, useAnswerKey } from './floor.tsx';
 import { Mirror } from './mirror.tsx';
-import { leave, session, start, takeBack, type Session } from './session.ts';
+import { invite, leave, session, settle, start, takeBack, takeInvite, type Session } from './session.ts';
 
 export function App() {
   const boot = useSignal<string>('cargando');
@@ -22,9 +23,22 @@ export function App() {
       () => { boot.value = 'Puede ser su internet o que el servidor se esté reiniciando.'; },
     );
   };
-  useEffect(go, []);
+  useEffect(() => {
+    if (takeInvite() !== 'recarga') go();
+    // Pegaron un enlace con la página ya abierta.
+    const pasted = () => { if (takeInvite() === 'llego') go(); };
+    // Si salió sin red, la sesión se cierra ahora. Y si era la última puerta, se le pregunta.
+    const online = () => void settle().then((stuck) => { if (stuck.length && !session.value && invite.value === null) go(); });
+    addEventListener('hashchange', pasted);
+    addEventListener('online', online);
+    return () => {
+      removeEventListener('hashchange', pasted);
+      removeEventListener('online', online);
+    };
+  }, []);
   const s = session.value;
-  if (!s) return <Access boot={boot.value} retry={go} />;
+  // Con un enlace por delante, primero escoge; a media llamada no se le interrumpe.
+  if (!s || (invite.value !== null && !s.desk.live.value)) return <Access boot={boot.value} retry={go} />;
   return <Console key={s.desk} s={s} />;
 }
 
@@ -54,6 +68,7 @@ function Console({ s }: { s: Session }) {
   useLayoutEffect(() => scrollTo(0, 0), [!live, desk.ready.value]);
 
   if (status === 'reemplazado') return <Replaced />;
+  if (status === 'en_llamada') return <Elsewhere desk={desk} />;
   return (
     <>
       {live ? <CallScreen desk={desk} live={live} /> : (
@@ -94,7 +109,7 @@ function Bar({ s }: { s: Session }) {
           </button>
         )}
         <p class="barra-quien"><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
-        <button type="button" class="boton boton-texto" aria-label="Salir" title="Salir" onClick={() => leave()}><Exit /><span>Salir</span></button>
+        <Leave s={s} />
       </div>
       {admin.value && <Admin s={s} onClose={() => { admin.value = false; }} />}
     </header>
@@ -105,9 +120,9 @@ function Replaced() {
   return (
     <main class="reemplazo">
       <Logo size={96} />
-      <h1>Usted abrió la consola en otra ventana</h1>
-      <p>Solo una puede recibir llamadas. Puede cerrar esta, o seguir trabajando aquí.</p>
-      <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir en esta ventana</button>
+      <h1>Esta cuenta se abrió en otra ventana o en otro equipo</h1>
+      <p>Solo se atiende desde un lugar a la vez. Puede cerrar esta ventana, o seguir trabajando aquí.</p>
+      <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir aquí</button>
     </main>
   );
 }

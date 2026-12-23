@@ -17,10 +17,19 @@ export const MODELS = {
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
 
 export const LIFE = {
   operatorSession: 12 * HOUR,
+  /** Un equipo recordado: se alarga al usarse, así que en la práctica no vence. Abandonado más de un año, sí. */
+  rememberedSession: 400 * DAY,
+  /** Lo que tiene que pasar para volver a alargarla: como mucho una escritura al día por equipo. */
+  renewEvery: DAY,
+  /** Un enlace de una sola vez que nadie abrió. */
+  link: 7 * DAY,
   ticket: 30_000,
+  /** Lo que una consola sigue conectada sin volver a comprobar su sesión. */
+  liveCheck: 12 * HOUR,
   pairing: 15 * MIN,
   /** Más que cualquier llamada, para que las credenciales de TURN no venzan a la mitad. */
   turnSeconds: 4 * 60 * 60,
@@ -50,6 +59,9 @@ export const LIFE = {
   /** La bitácora dura más: es con lo que se aclara un reclamo. */
   auditDays: 730,
 };
+
+/** Equipos recordados por persona. Al sumar otro se olvida el que lleva más tiempo sin usarse. */
+export const MAX_DEVICES = 20;
 
 export const LOGIN = {
   windowMs: 15 * MIN,

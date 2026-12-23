@@ -40,7 +40,7 @@ describe('sesión de asesores', () => {
     const d = await newOperator(boss, 'daniel');
     expect(d.expiresAt - Date.now()).toBeGreaterThan(11.9 * 3600_000);
     const me = await api('/api/sesion', { token: d.token });
-    expect(me.data).toEqual({ operator: d.operator, role: 'asesor', expiresAt: d.expiresAt });
+    expect(me.data).toEqual({ operator: d.operator, role: 'asesor', expiresAt: d.expiresAt, remembered: false });
 
     const dump = JSON.stringify((await env.DB.batch([env.DB.prepare('SELECT * FROM operators'), env.DB.prepare('SELECT * FROM operator_sessions'), env.DB.prepare('SELECT * FROM audit')])).map((r) => r.results));
     expect(dump).not.toContain(d.token);

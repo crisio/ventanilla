@@ -15,13 +15,16 @@ import { Outbox, SafeData } from './outbox.ts';
 
 export type Who =
   | { role: 'totem'; info: KioskInfo }
-  /** `sid` es el hash de la sesión: al salir o vencer, se cierra justo esta conexión. */
-  | { role: 'asesor'; info: OperatorInfo; sid: string; expiresAt: number };
+  /**
+   * `sid` es el hash de la sesión: al salir, se cierra justo esta conexión.
+   * `take`: ya se le preguntó y quiere seguir aquí la llamada que atiende en otro equipo.
+   */
+  | { role: 'asesor'; info: OperatorInfo; sid: string; expiresAt: number; take?: boolean };
 
 interface Attachment { peer: PeerId; connId: string; openedAt: number; sid?: string; expiresAt?: number }
 
-/** `silent` no es del contrato: el cliente la trata como cualquier corte y vuelve a conectarse. */
-export const CLOSE = { silent: 4000, replaced: 4001, revoked: 4003 } as const;
+/** Con `silent` y `recheck` el cliente hace lo mismo que en cualquier corte: pide otro boleto y vuelve. */
+export const CLOSE = { silent: 4000, replaced: 4001, recheck: 4002, revoked: 4003 } as const;
 export const HUB_NAME = 'organizacion';
 
 /** Freno por persona o tótem, no por conexión: reconectarse no lo reinicia. Vive en memoria a propósito: quien inunda no deja dormir al objeto. */
@@ -46,7 +49,6 @@ export class HubDO extends DurableObject<Env> {
   /** Lo último que se escribió por fila, para no volver a escribir lo que no cambió. */
   private readonly saved = new Map<string, string>();
   private readonly budgets = new Map<string, Budget>();
-  private readonly revoked = new Map<PeerId, number>();
   private readonly heard = new Map<string, number>();
   private sweptAt = 0;
   private sweepAt: number | null = null;
@@ -152,7 +154,7 @@ export class HubDO extends DurableObject<Env> {
     this.ctx.waitUntil(at === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(Math.max(at, Date.now() + 100)));
   }
 
-  /** Sesiones de asesor que vencen con la pantalla abierta. A nadie se le corta una llamada por eso. */
+  /** Cuándo toca comprobar otra vez la sesión de una consola abierta. A nadie se le corta una llamada por eso. */
   private nextExpiry(): number | null {
     const t = this.ctx.getWebSockets().map((ws) => attachmentOf(ws)).flatMap((a) => (a?.expiresAt && this.isCurrent(a) ? [this.inCall(a.peer) ? Math.max(a.expiresAt, Date.now() + 60_000) : a.expiresAt] : []));
     return t.length ? Math.min(...t) : null;
@@ -177,7 +179,7 @@ export class HubDO extends DurableObject<Env> {
     this.ctx.storage.sql.exec('DELETE FROM tickets WHERE expires_at <= ?', now);
     for (const ws of this.ctx.getWebSockets()) {
       const a = attachmentOf(ws);
-      if (a?.expiresAt && a.expiresAt <= now && !this.inCall(a.peer)) await this.expel(ws, a, CLOSE.revoked, 'La sesión venció');
+      if (a?.expiresAt && a.expiresAt <= now && !this.inCall(a.peer)) await this.expel(ws, a, CLOSE.recheck, 'Hay que comprobar la sesión');
     }
     await this.sweep();
     await this.data.flush();
@@ -188,19 +190,20 @@ export class HubDO extends DurableObject<Env> {
 
   override async fetch(req: Request): Promise<Response> {
     const who = await this.redeem(new URL(req.url).searchParams.get('ticket') ?? '');
-    if (!who) return Response.json({ error: { code: 'boleto_invalido', message: 'La conexión venció antes de abrirse. Pruebe de nuevo.' } }, { status: 401 });
+    // Una llamada pudo empezar en su otro equipo después de pedir el boleto. Reintenta, y el siguiente ya le dice por qué.
+    if (!who || this.busyElsewhere(who)) return Response.json({ error: { code: 'boleto_invalido', message: 'La conexión venció antes de abrirse. Pruebe de nuevo.' } }, { status: 401 });
 
     const peer: PeerId = `${who.role}:${who.info.id}`;
     const connId = crypto.randomUUID();
     const previous = this.ctx.getWebSockets(peer);
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [peer]);
-    const a: Attachment = { peer, connId, openedAt: Date.now(), ...(who.role === 'asesor' ? { sid: who.sid, expiresAt: who.expiresAt } : {}) };
+    const a: Attachment = { peer, connId, openedAt: Date.now(), ...(who.role === 'asesor' ? { sid: who.sid, expiresAt: Math.min(who.expiresAt, Date.now() + LIFE.liveCheck) } : {}) };
     server.serializeAttachment(a);
     // La nueva gana siempre: si la vieja quedó colgada, esperarla dejaría el tótem mudo.
     for (const ws of previous) close(ws, CLOSE.replaced, 'Se abrió en otra pantalla');
     try {
-      await (who.role === 'totem' ? this.hub.connectKiosk(who.info, connId) : this.hub.connectOperator(who.info, connId));
+      await (who.role === 'totem' ? this.hub.connectKiosk(who.info, connId) : this.hub.connectOperator(who.info, connId, who.sid));
     } catch (e) {
       console.error('no se pudo conectar', e instanceof Error ? e.message : '');
       close(server, 1011, 'Pruebe de nuevo');
@@ -287,11 +290,13 @@ export class HubDO extends DurableObject<Env> {
 
   /* ───────── lo que pide el Worker ───────── */
 
-  /** Boleto de un solo uso para abrir el WebSocket: así el token nunca viaja en una dirección. */
+  /**
+   * Boleto de un solo uso para abrir el WebSocket: así el token nunca viaja en una dirección.
+   * `null`: esa persona está en una llamada con otra sesión, y conectarse aquí se la quitaría.
+   */
   async issueTicket(who: Who): Promise<string | null> {
+    if (this.busyElsewhere(who)) return null;
     const peer: PeerId = `${who.role}:${who.info.id}`;
-    // Alguien dado de baja mientras su pedido venía en camino.
-    if ((this.revoked.get(peer) ?? 0) > Date.now() - 10_000) return null;
     const ticket = randomToken();
     const hash = await sha256(ticket);
     this.ctx.storage.sql.exec('DELETE FROM tickets WHERE expires_at <= ?', Date.now());
@@ -300,24 +305,37 @@ export class HubDO extends DurableObject<Env> {
   }
   private async redeem(ticket: string): Promise<Who | null> {
     if (!/^[\w-]{43}$/.test(ticket)) return null;
-    // Se borra al leerlo: el segundo que lo presente no encuentra nada.
-    const row = this.ctx.storage.sql.exec<{ who: string; expires_at: number }>('DELETE FROM tickets WHERE hash = ? RETURNING who, expires_at', await sha256(ticket)).toArray()[0];
-    return row && row.expires_at > Date.now() ? (JSON.parse(row.who) as Who) : null;
+    const hash = await sha256(ticket);
+    const row = this.ctx.storage.sql.exec<{ who: string }>('SELECT who FROM tickets WHERE hash = ? AND expires_at > ?', hash, Date.now()).toArray()[0];
+    const who = row && (JSON.parse(row.who) as Who);
+    if (!who || !(await this.stillAllowed(who))) return null;
+    // Se borra al final y de una vez: el segundo que lo presente no encuentra nada, y tampoco quien perdió el acceso mientras se preguntaba.
+    return this.ctx.storage.sql.exec('DELETE FROM tickets WHERE hash = ? RETURNING hash', hash).toArray().length ? who : null;
+  }
+  /** El boleto pudo pedirse justo cuando se cerraba la sesión o se daba la baja: se pregunta otra vez antes de abrir. */
+  private async stillAllowed(who: Who): Promise<boolean> {
+    const { DB } = this.env;
+    const found = who.role === 'totem'
+      ? DB.prepare('SELECT 1 AS ok FROM kiosks WHERE id = ?1 AND disabled_at IS NULL').bind(who.info.id)
+      : DB.prepare('SELECT 1 AS ok FROM operator_sessions s JOIN operators o ON o.id = s.operator_id WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND o.disabled_at IS NULL').bind(who.sid, Date.now());
+    return (await found.first('ok')) === 1;
+  }
+  private busyElsewhere(who: Who): boolean {
+    return who.role === 'asesor' && !who.take && this.hub.attendsElsewhere(who.info.id, who.sid);
   }
 
   /** Baja definitiva de un tótem o de un asesor. */
   async revoke(peer: PeerId): Promise<void> {
-    this.revoked.set(peer, Date.now());
     const id = peer.slice(peer.indexOf(':') + 1);
     await (peer.startsWith('totem:') ? this.hub.forgetKiosk(id) : this.hub.forgetOperator(id));
     await this.release(peer);
   }
-  /** Cierra lo que tenga abierto sin olvidarlo: otro equipo toma su lugar. */
-  async release(peer: PeerId): Promise<void> {
-    this.ctx.storage.sql.exec('DELETE FROM tickets WHERE peer = ?', peer);
+  /** Cierra lo que tenga abierto sin olvidarlo: otro equipo toma su lugar, o una persona salió de todos menos de `exceptSid`. */
+  async release(peer: PeerId, exceptSid = ''): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM tickets WHERE peer = ? AND json_extract(who, '$.sid') IS NOT ?", peer, exceptSid);
     for (const ws of this.ctx.getWebSockets(peer)) {
       const a = attachmentOf(ws);
-      if (a) await this.expel(ws, a, CLOSE.revoked, 'Acceso retirado');
+      if (a && a.sid !== exceptSid) await this.expel(ws, a, CLOSE.revoked, 'Acceso retirado');
     }
   }
   async endLogin(sid: string): Promise<void> {

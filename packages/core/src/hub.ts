@@ -106,7 +106,8 @@ interface KioskState extends KioskInfo {
   /** Cuándo se consultó cada cuenta sin un asesor de por medio. */
   lookups?: { at: number; found: boolean }[];
 }
-interface OperatorState extends OperatorInfo { connId: string | null; available: boolean }
+/** `login`: con qué sesión está conectado. Es lo que distingue recargar la página de abrir la cuenta en otro equipo. */
+interface OperatorState extends OperatorInfo { connId: string | null; available: boolean; login?: string }
 
 export interface HubState {
   kiosks: Record<string, KioskState>;
@@ -198,10 +199,10 @@ export class Hub {
     });
   }
 
-  connectOperator(o: OperatorInfo, connId: string): Promise<void> {
+  connectOperator(o: OperatorInfo, connId: string, login?: string): Promise<void> {
     return this.run(async () => {
       const prev = this.state.operators[o.id];
-      this.state.operators[o.id] = { ...o, connId, available: prev?.available ?? false };
+      this.state.operators[o.id] = { ...o, connId, available: prev?.available ?? false, ...(login ? { login } : {}) };
       this.toOperator(o.id, {
         t: 'bienvenida', operator: { id: o.id, name: o.name, title: o.title }, availability: this.availability(),
         available: this.state.operators[o.id]!.available, simulated: this.d.simulated, now: this.d.now(),
@@ -213,6 +214,12 @@ export class Hub {
       }
       this.broadcastFloor();
     });
+  }
+
+  /** Atiende una llamada con otra sesión, aunque ese equipo se haya caído hace un momento. */
+  attendsElsewhere(operatorId: string, login: string): boolean {
+    const at = this.state.operators[operatorId]?.login;
+    return at !== undefined && at !== login && !!this.callOf(operatorId);
   }
 
   /** Una conexión vieja que se cierra tarde no tumba a la nueva: se compara el `connId`. */

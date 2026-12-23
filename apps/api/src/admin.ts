@@ -1,5 +1,5 @@
 import { toPublic, type KioskInfo, type OperatorInfo, type Payment } from '@ventanilla/core';
-import { charging, hubOf, newPairingCode, pepperOf, type Role } from './auth.ts';
+import { charging, hubOf, LIVE_LINK, newPairingCode, pepperOf, type Role } from './auth.ts';
 import { companyOf, LIFE } from './config.ts';
 import { randomHex, sameSecret, seal, sha256 } from './crypto.ts';
 import { auditStatement, D1DataPort, type StoredPayment } from './data-d1.ts';
@@ -82,8 +82,25 @@ export async function rotateBridge(env: Env, by: string, id: string): Promise<st
 
 /* ───────── asesores ───────── */
 
-export async function listOperators(env: Env): Promise<(OperatorInfo & { user: string; role: Role; createdAt: number })[]> {
-  const { results } = await env.DB.prepare('SELECT id, user, name, title, role, created_at AS createdAt FROM operators WHERE disabled_at IS NULL ORDER BY name').all<OperatorInfo & { user: string; role: Role; createdAt: number }>();
+export interface OperatorRow extends OperatorInfo {
+  user: string;
+  role: Role;
+  createdAt: number;
+  /** Equipos recordados que todavía entran solos. */
+  devices: number;
+  /** El enlace que le sirve ahora, si tiene uno. */
+  link: 'siempre' | 'pendiente' | null;
+  linkExpiresAt: number | null;
+}
+
+export async function listOperators(env: Env): Promise<OperatorRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT o.id, o.user, o.name, o.title, o.role, o.created_at AS createdAt,
+       (SELECT COUNT(*) FROM operator_sessions s WHERE s.operator_id = o.id AND s.remembered = 1 AND s.expires_at > ?1) AS devices,
+       CASE WHEN l.token_hash IS NULL THEN NULL WHEN l.expires_at IS NULL THEN 'siempre' ELSE 'pendiente' END AS link, l.expires_at AS linkExpiresAt
+     FROM operators o LEFT JOIN operator_links l ON l.operator_id = o.id AND ${LIVE_LINK}
+     WHERE o.disabled_at IS NULL GROUP BY o.id ORDER BY o.name`,
+  ).bind(Date.now()).all<OperatorRow>();
   return results;
 }
 
@@ -193,6 +210,7 @@ const DAY = 24 * 60 * 60_000;
 export async function cleanUp(env: Env, now = Date.now()): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM operator_sessions WHERE expires_at <= ?1').bind(now),
+    env.DB.prepare('DELETE FROM operator_links WHERE expires_at IS NOT NULL AND (used_at IS NOT NULL OR expires_at <= ?1)').bind(now),
     env.DB.prepare('DELETE FROM login_attempts WHERE first_at <= ?1').bind(now - DAY),
     env.DB.prepare('UPDATE kiosks SET pairing_hash = NULL, pairing_expires_at = NULL WHERE pairing_expires_at <= ?1').bind(now),
     env.DB.prepare('DELETE FROM voice_cache WHERE used_on < ?1').bind(Math.floor(now / DAY) - 30),

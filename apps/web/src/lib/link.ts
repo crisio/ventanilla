@@ -3,7 +3,8 @@ import type { FromKiosk, FromOperator, KioskInfo, OperatorInfo, ToKiosk, ToOpera
 import { API_URL, ApiError, api_ } from './config.ts';
 import { DEMO_CHANNEL, ensureLocalHub, type Frame } from './local-hub.ts';
 
-export type LinkStatus = 'conectando' | 'conectado' | 'sin_conexion' | 'reemplazado' | 'no_autorizado';
+/** `en_llamada`: esta cuenta atiende a alguien desde otro equipo. No se insiste solo: la persona decide. */
+export type LinkStatus = 'conectando' | 'conectado' | 'sin_conexion' | 'reemplazado' | 'no_autorizado' | 'en_llamada';
 
 /** Conexión con el hub. Se reconecta sola; la pantalla solo escucha y envía. */
 export interface Link<Out, In> {
@@ -14,8 +15,10 @@ export interface Link<Out, In> {
   now(): number;
   close(): void;
 }
+/** Después de `en_llamada`, prueba otra vez. `take`: se trae la llamada para acá. `false`: todavía está en la llamada. */
+interface Again { again(take: boolean): Promise<boolean> }
 export type KioskLink = Link<FromKiosk, ToKiosk>;
-export type OperatorLink = Link<FromOperator, ToOperator>;
+export type OperatorLink = Link<FromOperator, ToOperator> & Again;
 
 export const linkKioskRemote = (token: string): KioskLink => remote<FromKiosk, ToKiosk>(token);
 export const linkOperatorRemote = (token: string): OperatorLink => remote<FromOperator, ToOperator>(token);
@@ -41,7 +44,7 @@ function base<In>() {
   };
 }
 
-function remote<Out, In>(token: string): Link<Out, In> {
+function remote<Out, In>(token: string): Link<Out, In> & Again {
   const b = base<In>();
   let ws: WebSocket | null = null;
   let closed = false;
@@ -57,13 +60,14 @@ function remote<Out, In>(token: string): Link<Out, In> {
     // Con variación al azar para que 50 tótems no vuelvan todos al mismo segundo.
     const wait = Math.min(20_000, 600 * 2 ** Math.min(tries++, 5)) * (0.6 + Math.random() * 0.8);
     clearTimeout(timer);
-    timer = window.setTimeout(open, wait);
+    timer = window.setTimeout(() => void open(), wait);
   };
 
-  const open = async () => {
+  /** `take` va solo en ese pedido: si se repitiera, dos equipos se quitarían la llamada una y otra vez. */
+  const open = async (take = false) => {
     if (closed) return;
     try {
-      const { ticket } = await api_<{ ticket: string }>('/api/ticket', { method: 'POST', token });
+      const { ticket } = await api_<{ ticket: string }>(`/api/ticket${take ? '?tomar=1' : ''}`, { method: 'POST', token });
       if (closed) return;
       const s = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/api/ws?ticket=${encodeURIComponent(ticket)}`);
       ws = s;
@@ -107,6 +111,9 @@ function remote<Out, In>(token: string): Link<Out, In> {
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         closed = true;
         b.status.value = 'no_autorizado';
+      } else if (e instanceof ApiError && e.code === 'en_llamada') {
+        closed = true;
+        b.status.value = 'en_llamada';
       } else retry();
     }
   };
@@ -124,6 +131,11 @@ function remote<Out, In>(token: string): Link<Out, In> {
     status: b.status,
     on: b.on,
     now: b.now,
+    async again(take) {
+      closed = false;
+      await open(take);
+      return !closed;
+    },
     send(m) {
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
     },
@@ -137,7 +149,7 @@ function remote<Out, In>(token: string): Link<Out, In> {
   };
 }
 
-function local<Out, In>(who: { role: 'totem'; info: KioskInfo } | { role: 'asesor'; info: OperatorInfo }): Link<Out, In> {
+function local<Out, In>(who: { role: 'totem'; info: KioskInfo } | { role: 'asesor'; info: OperatorInfo }): Link<Out, In> & Again {
   const b = base<In>();
   const ch = new BroadcastChannel(DEMO_CHANNEL);
   const connId = crypto.randomUUID();
@@ -172,6 +184,7 @@ function local<Out, In>(who: { role: 'totem'; info: KioskInfo } | { role: 'aseso
     status: b.status,
     on: b.on,
     now: b.now,
+    again: async () => true,
     send: (m) => post({ f: 'sube', peer, connId, msg: m }),
     close() {
       clearInterval(retry);

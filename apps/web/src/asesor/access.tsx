@@ -6,9 +6,10 @@ import { Wordmark } from '../ui/logo.tsx';
 import { Alert, Refresh } from '../ui/icons.tsx';
 import { audio } from './audio.ts';
 import { Spinner } from './bits.tsx';
+import { Arrival, Tick } from './enlace.tsx';
 import { deriveKey, passwordProblem } from './key.ts';
 import { Facade, FacadePerson } from './scene.tsx';
-import { enterLocal, farewell, install, savedName, server, serverHost, signIn } from './session.ts';
+import { enterLocal, farewell, inside, install, invite, savedName, server, serverHost, session, signIn } from './session.ts';
 
 export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; retry(): void }) {
   const plate = useSignal(IS_LOCAL ? savedName() : { name: '', title: '' });
@@ -28,8 +29,9 @@ export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; r
         <div class="acceso-caja">
           {IS_LOCAL ? <LocalForm plate={plate} />
             : boot === 'cargando' ? <p class="acceso-carga" role="status"><Spinner /> Conectando con el servidor</p>
-            : boot !== 'listo' ? <Broken text={boot} retry={retry} />
+            : boot !== 'listo' && !session.value ? <Broken text={boot} retry={retry} />
             : server.value?.installed === false ? <InstallForm onPlate={(name, title) => { plate.value = { name, title }; }} />
+            : invite.value || inside.value.length ? <Arrival />
             : <LoginForm />}
         </div>
       </main>
@@ -130,16 +132,18 @@ const Problem = ({ text }: { text: string | null }) => <div role="alert">{text &
 function LoginForm() {
   const user = useSignal('');
   const password = useSignal('');
+  const remember = useSignal(true);
   const k = useKeyed();
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void k.run(user.value, password.value, (key) => signIn(user.value, key)); }}>
+    <form onSubmit={(e) => { e.preventDefault(); void k.run(user.value, password.value, (key) => signIn(user.value, key, remember.value)); }}>
       <h1>Entre a la consola</h1>
       <p class="bajada">{server.value ? `Atención remota de ${server.value.company.name}.` : ''}</p>
       <Problem text={k.error.value ?? farewell.value} />
-      <Field label="Usuario" value={user.value} onInput={(v) => { user.value = v; }} autocomplete="username" spellcheck={false} maxLength={40} autofocus />
+      <Field label="Usuario o correo" value={user.value} onInput={(v) => { user.value = v; }} autocomplete="username" spellcheck={false} maxLength={60} autofocus />
       <Field label="Contraseña" secret value={password.value} onInput={(v) => { password.value = v; }} autocomplete="current-password" maxLength={128} />
+      <Tick checked={remember.value} onChange={(v) => { remember.value = v; }} label="Recordar este equipo" note="Quítela si la computadora es compartida." />
       <KeyedButton phase={k.phase.value} label="Entrar" />
-      <p class="nota">Su contraseña no sale de este equipo. Si la olvidó, pídale a su supervisor que le cree una nueva.</p>
+      <p class="nota">Su contraseña no sale de este equipo. Si la olvidó o no tiene, pídale a su supervisor un enlace para entrar.</p>
     </form>
   );
 }
@@ -172,13 +176,14 @@ function InstallForm({ onPlate }: { onPlate(name: string, title: string): void }
         <Field label="Nombre y apellido" value={v.name} onInput={(name) => set({ name })} autocomplete="name" maxLength={40} />
         <Field label="Puesto" value={v.title} onInput={(title) => set({ title })} autocomplete="organization-title" maxLength={30} />
       </div>
-      <Field label="Usuario" value={v.user} onInput={(user) => set({ user })} autocomplete="username" spellcheck={false} maxLength={40} />
+      <Field label="Usuario o correo" value={v.user} onInput={(user) => set({ user })} autocomplete="username" spellcheck={false} maxLength={60} />
       <div class="campos-2">
         <Field label="Contraseña" secret value={v.password} onInput={(password) => set({ password })} autocomplete="new-password" maxLength={128} />
         <Field label="Repítala" secret value={v.again} onInput={(again) => set({ again })} autocomplete="new-password" maxLength={128} />
       </div>
       <p class="campo-nota" aria-live="polite">{(weak !== k.error.value && weak) || (differ ? 'Todavía no son iguales.' : 'Al menos 10 caracteres; una frase corta funciona bien.')}</p>
       <KeyedButton phase={k.phase.value} label="Crear la cuenta y entrar" />
+      <p class="nota">Este equipo queda recordado: no tendrá que volver a entrar.</p>
     </form>
   );
 }

@@ -73,4 +73,29 @@ describe('la conexión con el servidor', () => {
     expect([sockets.length, link.status.value]).toEqual([1, 'conectado']);
     link.close();
   });
+
+  it('si la cuenta atiende en otro equipo no insiste sola, y solo se trae la llamada en ese pedido', async () => {
+    const asked: string[] = [];
+    let busy = true;
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url.replace(/^.*\/api\//, ''));
+      return busy && !url.endsWith('?tomar=1') ? Response.json({ error: { code: 'en_llamada', message: 'x' } }, { status: 409 }) : Response.json({ ticket: 'b' });
+    });
+    const { linkOperatorRemote } = await import('./link.ts');
+    const link = linkOperatorRemote('ficha');
+    await go(60_000);
+    expect([asked, sockets.length, link.status.value]).toEqual([['ticket'], 0, 'en_llamada']);
+    expect(await link.again(false)).toBe(false);
+    expect([sockets.length, link.status.value]).toEqual([0, 'en_llamada']);
+    expect(await link.again(true)).toBe(true);
+    await go(20);
+    expect(link.status.value).toBe('conectado');
+    // Se corta y vuelve: ya es su llamada, y no se la quita a nadie.
+    busy = false;
+    sockets[0]!.onclose?.({ code: 4000 });
+    await go(5000);
+    expect(link.status.value).toBe('conectado');
+    expect(asked).toEqual(['ticket', 'ticket', 'ticket?tomar=1', 'ticket']);
+    link.close();
+  });
 });

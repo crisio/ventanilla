@@ -166,12 +166,6 @@ async function admin(p, tab) {
   if (!(await p.getByRole('tab', { name: tab }).isVisible())) await button(p, /Administrar/).click();
   await p.getByRole('tab', { name: tab }).click();
 }
-async function signIn(p, user, key) {
-  await p.goto(`${site}/asesor/`);
-  await p.getByLabel('Usuario').fill(user);
-  await p.getByLabel('Contraseña').fill(key);
-  await p.getByRole('button', { name: 'Entrar', exact: true }).click();
-}
 /** Cierra la página de verdad y vuelve a abrir el rostro que estaba a medias. */
 async function comeBack(p, name) {
   await p.reload();
@@ -239,12 +233,19 @@ try {
   await desk.getByLabel('Nombre y apellido').fill('Beto Mejía');
   await desk.getByLabel('Usuario').fill('beto');
   await desk.getByLabel('Puede').selectOption('supervisor');
-  await desk.getByLabel('Contraseña').fill('otra frase bien larga');
-  await button(desk, 'Crear el usuario').click();
-  await button(desk, 'Ya la anoté').click();
-  const ask = async (path) => {
-    const token = await desk.evaluate(() => sessionStorage.getItem('ventanilla.asesor.sesion'));
-    return (await fetch(`http://localhost:${API}${path}`, { headers: { authorization: `Bearer ${token}` } })).json();
+  await button(desk, 'Agregar y ver su enlace').click();
+  await button(desk, 'Listo').click();
+  const ask = async (path, body) => {
+    const token = await desk.evaluate(() => localStorage.getItem('ventanilla.asesor.sesion'));
+    return (await fetch(`http://localhost:${API}${path}`, { ...(body && { method: 'POST', body: JSON.stringify(body) }), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } })).json();
+  };
+  const { id: beto } = (await ask('/api/asesores')).asesores.find((a) => a.user === 'beto');
+  /** Entra como Beto en ese navegador, con un enlace recién hecho. */
+  const enter = async (p) => {
+    const { token } = await ask(`/api/asesores/${beto}/enlace`, {});
+    await p.goto(`${site}/asesor/#entrar=${token}`);
+    await button(p, 'Entrar en este equipo').click();
+    await button(p, 'Entrar en este equipo').waitFor({ state: 'detached' });
   };
 
   // El tótem ya está encendido, en reposo y con Lucía en 3D, antes de que exista el rostro.
@@ -295,7 +296,7 @@ try {
 
   // Otro supervisor abre el mismo rostro, y los dos piden a la vez. Ella, además, con dos clics.
   const other = watch(await (await context({ width: 1200, height: 900 })).newPage(), 'la otra consola');
-  await signIn(other, 'beto', 'otra frase bien larga');
+  await enter(other);
   await admin(other, 'Rostro');
   await button(other, 'Seguir').click();
   await button(desk, fourLabel).click();
@@ -457,7 +458,7 @@ try {
     const real = HTMLCanvasElement.prototype.toBlob;
     HTMLCanvasElement.prototype.toBlob = function (done) { real.call(this, done, 'image/png'); };
   });
-  await signIn(safari, 'beto', 'otra frase bien larga');
+  await enter(safari);
   await admin(safari, 'Rostro');
   await button(safari, 'Crear un rostro').tap();
   await safari.getByLabel('Nombre').fill('Marta');
@@ -477,7 +478,7 @@ try {
   step('un teléfono que no guarda WebP lo dice antes de cobrar');
 
   const phone = watch(await (await context(PHONE, { isMobile: true, hasTouch: true })).newPage(), 'teléfono');
-  await signIn(phone, 'beto', 'otra frase bien larga');
+  await enter(phone);
   await admin(phone, 'Rostro');
   await snap(phone, '30-lista');
   await phone.locator('.rostros li', { hasText: 'Marta' }).getByRole('button', { name: 'Seguir' }).tap();

@@ -184,7 +184,7 @@ describe('conexiones', () => {
     expect((await k.untilClosed()).code).toBe(1008);
   });
 
-  it('una sesión de asesor que vence cierra su pantalla, pero no a media llamada', async () => {
+  it('cuando toca comprobar la sesión otra vez se corta la consola para que vuelva, pero no a media llamada', async () => {
     await toCall(k, o);
     const expire = () => runInDurableObject(hub(), (_i, s) => {
       for (const ws of s.getWebSockets(`asesor:${agent.operator.id}`)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object), expiresAt: Date.now() - 1 });
@@ -195,7 +195,11 @@ describe('conexiones', () => {
     o.send({ t: 'colgar' });
     await o.until('llamada_fin');
     await runDurableObjectAlarm(hub());
-    expect((await o.untilClosed()).code).toBe(4003);
+    // 4002 y no 4003: la consola pide otro boleto sola, y ahí se sabe si la sesión sigue viva.
+    expect((await o.untilClosed()).code).toBe(4002);
+    await (await operatorScreen(agent.token)).until('bienvenida');
+    await env.DB.prepare('DELETE FROM operator_sessions WHERE operator_id = ?1').bind(agent.operator.id).run();
+    expect((await api('/api/ticket', { method: 'POST', token: agent.token })).status).toBe(401);
   });
 
   it('si a una oficina se le va la luz, no queda un cliente fantasma ni un asesor fantasma', async () => {

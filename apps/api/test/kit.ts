@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { expect } from 'vitest';
 import type { FromKiosk, FromOperator, KioskInfo, OperatorInfo, ToKiosk, ToOperator } from '@ventanilla/core';
-import type { Login } from '../src/auth.ts';
+import { identify, type Login, type Operator } from '../src/auth.ts';
 import { HUB_NAME } from '../src/hub-do.ts';
 import seed from '../seed/demo.sql?raw';
 
@@ -48,6 +48,8 @@ export async function newOperator(boss: Login, user: string, name = 'Daniel Prue
   expect(r.status).toBe(200);
   return r.data;
 }
+/** La sesión como la ve el servidor después de revisarla: para lo que pasa entre esa revisión y la escritura. */
+export const asCaller = async (token: string): Promise<Operator> => (await identify(env, request('/', { token }))) as Operator;
 export interface PairedKiosk { token: string; kiosk: KioskInfo }
 export async function newKiosk(boss: Login, name = 'Tótem 1', place = 'Gracias'): Promise<PairedKiosk> {
   const c = await api<{ code: string }>('/api/totems', { token: boss.token, body: { name, place } });

@@ -5,8 +5,8 @@
  *   npm run e2e:servidor
  *   CAPTURAS=carpeta       guarda una imagen de cada paso
  *
- * Instala desde cero, vincula un tótem, le conecta el lector y cobra: normal, recargando
- * la pantalla con la tarjeta puesta, con el servidor caído y con el puente apagado.
+ * Instala desde cero, agrega a alguien que entra con enlace y queda recordado, vincula un tótem, le conecta el lector y cobra: normal, recargando
+ * la pantalla con la tarjeta puesta, con el servidor caído y con el puente apagado. Al final, la única supervisora intenta salir.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -84,6 +84,8 @@ function watch(p, name) {
 const snap = (p, n) => (shots ? p.screenshot({ path: join(shots, `s-${n}.png`) }) : null);
 
 let browser;
+/** El navegador de una persona, con su carpeta: se puede cerrar y volver a abrir como en su computadora. */
+let own;
 let failed = false;
 try {
   console.log('Preparando el servidor');
@@ -96,10 +98,9 @@ try {
   await start('npx', ['vite', 'preview', '--outDir', dist, '--port', String(WEB), '--strictPort'], web, /Local/);
   step('servidor y sitio encendidos');
 
-  browser = await chromium.launch({
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
-      '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
-  });
+  const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+    '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+  browser = await chromium.launch({ args });
   const context = (viewport) => browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1, permissions: ['camera', 'microphone'] });
   const desk = watch(await (await context({ width: 1440, height: 900 })).newPage(), 'asesor');
   const kiosk = watch(await (await context({ width: 540, height: 960 })).newPage(), 'tótem');
@@ -114,6 +115,132 @@ try {
   await desk.getByRole('button', { name: /Estoy disponible/ }).click();
   step('la supervisora creó su cuenta y entró');
 
+  // Agrega a alguien: no hay contraseña, hay un enlace.
+  await desk.context().grantPermissions(['camera', 'microphone', 'clipboard-read', 'clipboard-write']);
+  await desk.getByRole('button', { name: /Administrar/ }).click();
+  await desk.getByRole('tab', { name: 'Asesores' }).click();
+  await desk.getByRole('button', { name: 'Agregar un asesor' }).click();
+  await desk.getByLabel('Nombre y apellido').fill('Beto Mejía');
+  await desk.getByLabel('Usuario o correo').fill('beto@correo.prueba');
+  await snap(desk, '00a-agregar');
+  await desk.getByRole('button', { name: 'Agregar y ver su enlace' }).click();
+  await desk.getByRole('button', { name: 'Copiar enlace' }).click();
+  await desk.getByText('Copiado').waitFor();
+  const once = await desk.evaluate(() => navigator.clipboard.readText());
+  assert.match(once, new RegExp(`^${site}/asesor/#entrar=ve_[\\w-]{43}$`));
+  assert.equal(await desk.locator('.enlace-texto').innerText(), once, 'lo copiado es lo que se ve');
+  await snap(desk, '00b-enlace');
+  await desk.getByRole('button', { name: 'Listo', exact: true }).click();
+  const row = desk.locator('.grupo li', { hasText: 'Beto Mejía' });
+  await row.getByText('Ningún equipo recordado. Tiene un enlace sin usar').waitFor();
+  // El error sale en el formulario, no arriba de una lista larga.
+  expectNoise = true;
+  await desk.getByRole('button', { name: 'Agregar un asesor' }).click();
+  await desk.getByLabel('Nombre y apellido').fill('Otro Beto');
+  await desk.getByLabel('Usuario o correo').fill('beto@correo.prueba');
+  await desk.getByRole('button', { name: 'Agregar y ver su enlace' }).click();
+  await desk.locator('.cajon-forma').getByText('Ya hay alguien con ese usuario').waitFor();
+  expectNoise = false;
+  await snap(desk, '00b2-repetido');
+  await desk.getByRole('button', { name: 'Cancelar' }).click();
+
+  const inside = (p) => p.getByRole('heading', { name: 'Así lo van a ver' }).waitFor();
+  const accept = (p) => p.getByRole('button', { name: 'Entrar en este equipo' }).click();
+  const openOwn = async () => {
+    own = await chromium.launchPersistentContext(join(tmp, 'navegador-de-beto'), { args, viewport: { width: 1200, height: 860 }, permissions: ['camera', 'microphone'] });
+    return watch(own.pages()[0], 'beto');
+  };
+  let beto = await openOwn();
+  await beto.goto(once);
+  await beto.getByRole('button', { name: 'Entrar en este equipo' }).waitFor();
+  assert.equal(beto.url(), `${site}/asesor/`, 'el enlace no se queda en la dirección');
+  await beto.reload();
+  await beto.getByRole('button', { name: 'Entrar en este equipo' }).waitFor();
+  await snap(beto, '00c-llegada');
+  await accept(beto);
+  await inside(beto);
+  await beto.reload();
+  await inside(beto);
+  await beto.goto(once);
+  await inside(beto);
+  await own.close();
+  beto = await openOwn();
+  await beto.goto(`${site}/asesor/`);
+  await inside(beto);
+  await beto.getByRole('button', { name: 'Salir' }).click();
+  await beto.getByRole('button', { name: 'Quedarme' }).click();
+  await inside(beto);
+  step('entró con el enlace, y sigue dentro al recargar, al volver a abrir el enlace y al cerrar el navegador');
+
+  const second = watch(await (await context({ width: 1200, height: 860 })).newPage(), 'segundo equipo');
+  await second.goto(once);
+  expectNoise = true;
+  await accept(second);
+  await second.getByText('Este enlace ya se usó o venció').waitFor();
+  await second.getByLabel('Contraseña').waitFor();
+  expectNoise = false;
+  await snap(second, '00d-gastado');
+  step('el mismo enlace no sirve dos veces');
+
+  // Uno que sirve siempre: entra en los equipos que sean. El segundo lo pega con la página ya abierta.
+  await row.getByRole('button', { name: 'Enlace nuevo' }).click();
+  await desk.getByLabel('Que sirva siempre').check();
+  await snap(desk, '00e-siempre');
+  await desk.getByRole('button', { name: 'Crear el enlace' }).click();
+  const always = await desk.locator('.enlace-texto').innerText();
+  await desk.getByRole('button', { name: 'Listo', exact: true }).click();
+  await second.goto(always);
+  await accept(second);
+  await inside(second);
+  const third = watch(await (await context({ width: 1200, height: 860 })).newPage(), 'tercer equipo');
+  await third.goto(always);
+  await accept(third);
+  await inside(third);
+  await third.goto(always);
+  await inside(third);
+  await third.goto(always.slice(0, -3));
+  await third.getByText('Ese enlace está incompleto').waitFor();
+  await snap(third, '00f-incompleto-dentro');
+  await third.getByRole('button', { name: 'Seguir como Beto Mejía' }).click();
+  await inside(third);
+  await third.goto(once);
+  await third.getByText('Aquí ya está dentro Beto Mejía').waitFor();
+  await snap(third, '00f-ya-dentro');
+  await third.getByRole('button', { name: 'Seguir como Beto Mejía' }).click();
+  await inside(third);
+  step('el enlace que sirve siempre entró en dos equipos');
+
+  // Sale sin internet: se cierra en el servidor cuando vuelve.
+  expectNoise = true;
+  await third.context().setOffline(true);
+  await third.getByRole('button', { name: 'Salir' }).click();
+  await third.getByRole('button', { name: 'Sí, salir' }).click();
+  await third.getByLabel('Contraseña').waitFor();
+  await Promise.all([third.waitForResponse((r) => r.request().method() === 'DELETE' && r.ok()), third.context().setOffline(false)]);
+  step('salió sin internet, y la sesión se cerró al volver');
+  await second.reload();
+  await inside(second);
+
+  await row.getByRole('button', { name: 'Cerrar en todos sus equipos' }).click();
+  await desk.getByRole('button', { name: 'Sí, cerrar en todos' }).click();
+  await row.getByText('Se cerraron 2 sesiones de Beto Mejía. Su enlace ya no sirve.').waitFor();
+  await row.getByText('Ningún equipo recordado.', { exact: true }).waitFor();
+  await snap(desk, '00g-cerrados');
+  await second.getByText('Su sesión terminó').waitFor();
+  await beto.reload();
+  await beto.getByText('Este equipo ya no está recordado').waitFor();
+  await third.goto(always);
+  await accept(third);
+  await third.getByText('Este enlace ya se usó o venció').waitFor();
+  await own.close();
+  for (const p of [second, third]) await p.context().close();
+  expectNoise = false;
+  await desk.locator('.grupo li', { hasText: '(usted)' }).getByRole('button', { name: 'Enlace para otro equipo' }).click();
+  await desk.getByRole('button', { name: 'Crear el enlace' }).click();
+  const anas = await desk.locator('.enlace-texto').innerText();
+  await desk.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  step('cerrar todos sus equipos lo sacó, y su enlace tampoco sirve ya');
+
   await desk.getByRole('button', { name: /Administrar/ }).click();
   await desk.getByRole('tab', { name: 'Tótems' }).click();
   await desk.getByRole('button', { name: 'Agregar un tótem' }).click();
@@ -122,6 +249,16 @@ try {
   await desk.getByRole('button', { name: 'Agregar y ver el código' }).click();
   const code = (await desk.locator('.codigo-n').innerText()).replace(/\s/g, '');
   await snap(desk, '01-codigo');
+  // En una pantalla chica el aviso queda arriba, lejos del botón: se trae a la vista.
+  expectNoise = true;
+  await desk.setViewportSize({ width: 390, height: 500 });
+  await desk.route('**/api/totems/*/codigo', (r) => r.abort());
+  await desk.getByRole('button', { name: 'Dar código nuevo' }).click();
+  await desk.getByText('No hay conexión con el servidor. Intente otra vez.').waitFor();
+  await desk.waitForFunction(() => document.querySelector('.cajon .problema').getBoundingClientRect().top >= 0, null, { timeout: 5000 });
+  await desk.unroute('**/api/totems/*/codigo');
+  await desk.setViewportSize({ width: 1440, height: 900 });
+  expectNoise = false;
   await desk.getByRole('button', { name: 'Listo', exact: true }).click();
   await desk.getByRole('button', { name: 'Conectar lector' }).click();
   await desk.getByRole('button', { name: 'Sí, crearlo' }).click();
@@ -192,6 +329,37 @@ try {
   await inCall();
   step('se ven cara a cara a través del servidor');
 
+  // La misma cuenta en otro equipo: pregunta antes de encender la cámara y de quitarle la llamada al primero.
+  expectNoise = true;
+  const other = watch(await (await context({ width: 1200, height: 860 })).newPage(), 'otro equipo de Ana');
+  await other.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.cameras = 0;
+    navigator.mediaDevices.getUserMedia = (c) => { window.cameras++; return real(c); };
+  });
+  await other.goto(anas);
+  await accept(other);
+  const elsewhere = (p) => p.getByRole('heading', { name: 'Esta cuenta está en una llamada en otro equipo' }).waitFor();
+  await elsewhere(other);
+  await other.getByRole('button', { name: 'Ver si ya terminó' }).click();
+  await other.getByText('Todavía está en la llamada.').waitFor();
+  await snap(other, '03a-en-otro-equipo');
+  assert.equal(await other.evaluate(() => window.cameras), 0, 'no se enciende la cámara sin preguntar');
+  assert.ok(await desk.getByRole('button', { name: 'Colgar' }).isVisible(), 'el primero sigue en la llamada');
+  await other.getByRole('button', { name: 'Seguir la llamada aquí' }).click();
+  await other.getByRole('button', { name: 'Colgar' }).waitFor();
+  await desk.bringToFront();
+  await snap(desk, '03b-se-abrio-en-otro');
+  await desk.getByRole('button', { name: 'Seguir aquí' }).click();
+  await elsewhere(desk);
+  await desk.getByRole('button', { name: 'Seguir la llamada aquí' }).click();
+  await desk.getByRole('button', { name: 'Colgar' }).waitFor();
+  await other.context().close();
+  await kiosk.bringToFront();
+  await inCall();
+  expectNoise = false;
+  step('en otro equipo pregunta antes de seguir la llamada, y se puede traer de vuelta');
+
   await charge('1002');
   assert.equal(await kiosk.locator('.tarjeta').count(), 0, 'con lector de verdad no se dibuja la tarjeta de mentira');
   await snap(kiosk, '04-cobro-real');
@@ -250,6 +418,43 @@ try {
   bridge = await bridgeRun();
   step('con el puente apagado, el asesor ve que el lector no encendió');
 
+  // Queda una sola supervisora, y entra con enlace: nada la deja fuera sin que lo sepa.
+  await desk.getByRole('button', { name: 'Colgar' }).click();
+  await desk.getByRole('button', { name: /Administrar/ }).click();
+  await desk.getByRole('tab', { name: 'Asesores' }).click();
+  const add = async (p, name, user, role) => {
+    await p.getByRole('button', { name: 'Agregar un asesor' }).click();
+    await p.getByLabel('Nombre y apellido').fill(name);
+    await p.getByLabel('Usuario o correo').fill(user);
+    await p.getByLabel('Puede').selectOption(role);
+    await p.getByRole('button', { name: 'Agregar y ver su enlace' }).click();
+    return p.locator('.enlace-texto').innerText();
+  };
+  const sofia = watch(await (await context({ width: 1440, height: 900 })).newPage(), 'sofía');
+  await sofia.goto(await add(desk, 'Sofía Paz', 'sofia@correo.prueba', 'supervisor'));
+  await accept(sofia);
+  await sofia.getByRole('button', { name: /Administrar/ }).click();
+  await sofia.getByRole('tab', { name: 'Asesores' }).click();
+  await sofia.locator('.grupo li', { hasText: 'Ana Lucía Torres' }).getByRole('button', { name: 'Quitar' }).click();
+  await sofia.getByRole('button', { name: 'Sí, quitar' }).click();
+  await sofia.locator('.grupo li', { hasText: 'Ana Lucía Torres' }).waitFor({ state: 'detached' });
+  const carlas = await add(sofia, 'Carla Núñez', 'carla@correo.prueba', 'asesor');
+  await sofia.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await sofia.getByRole('button', { name: 'Salir' }).click();
+  await sofia.getByRole('button', { name: 'Sí, salir' }).click();
+  await sofia.getByRole('heading', { name: 'Nadie más puede entrar a administrar' }).waitFor();
+  await snap(sofia, '06-ultima-puerta');
+  await sofia.getByRole('button', { name: 'Quedarme' }).click();
+  // Prueba en su navegador el enlace que acaba de hacer.
+  await sofia.goto(carlas);
+  await sofia.getByText('nadie podrá volver a entrar a administrar').waitFor();
+  await snap(sofia, '07-ultima-llegada');
+  await sofia.getByRole('button', { name: 'Seguir como Sofía Paz' }).click();
+  await inside(sofia);
+  await sofia.reload();
+  await inside(sofia);
+  step('la única supervisora no se queda fuera sin saberlo');
+
   assert.deepEqual(problems, [], 'errores en la consola del navegador');
   console.log('\nTodo el recorrido con servidor funciona.');
 } catch (e) {
@@ -259,6 +464,7 @@ try {
   if (shots && browser) for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: join(shots, `fallo-${i}.png`) }).catch(() => undefined);
 } finally {
   await browser?.close();
+  await own?.close().catch(() => undefined);
   for (const p of [...alive]) await stop(p, 'SIGKILL').catch(() => undefined);
   rmSync(tmp, { recursive: true, force: true });
 }

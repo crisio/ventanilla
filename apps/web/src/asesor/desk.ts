@@ -5,6 +5,7 @@ import type {
 import type { OperatorLink } from '../lib/link.ts';
 import { openMedia, stopMedia, type LocalMedia } from '../lib/media.ts';
 import { Call } from '../lib/rtc.ts';
+import { keep, recall } from '../lib/store.ts';
 import { closeNotice, notify, setBadge } from './alerts.ts';
 import { startRing, stopRing } from './audio.ts';
 import { clock, goalWords, settleFromAccount, type Outcome, thePlace } from './words.ts';
@@ -34,7 +35,7 @@ const KEY_DEVICES = 'ventanilla.asesor.equipo';
 interface Devices { cameraId?: string; micId?: string }
 function savedDevices(): Devices {
   try {
-    return (JSON.parse(localStorage.getItem(KEY_DEVICES) ?? '{}') ?? {}) as Devices;
+    return (JSON.parse(recall('localStorage', KEY_DEVICES) ?? '{}') ?? {}) as Devices;
   } catch {
     return {};
   }
@@ -131,18 +132,26 @@ export class Desk {
     this.stops.push(() => navigator.mediaDevices?.removeEventListener('devicechange', onDevices));
     // En la demo local otra pestaña puede quitarnos el puesto; esta conexión no debe volver a pedirlo.
     this.stops.push(effect(() => {
-      if (link.status.value === 'reemplazado' || link.status.value === 'no_autorizado') {
+      const s = link.status.value;
+      if (s === 'reemplazado' || s === 'no_autorizado' || s === 'en_llamada') {
         this.live.peek()?.call.close();
         this.live.value = null;
-        stopMedia(this.media.peek().stream);
-        this.media.value = { stream: null, problem: null };
-        this.unlink();
+        this.closeCamera();
+        if (s !== 'en_llamada') return this.unlink();
+        // Si después entra, vuelve a pasar por el espejo.
+        this.ready.value = false;
+        this.wantAvailable.value = false;
       }
     }));
   }
 
   now(): number {
     return this.link.now();
+  }
+
+  /** La cuenta está en llamada en otro equipo: `take` la sigue aquí; si no, solo mira si ya terminó. `false`: sigue en llamada. */
+  comeIn(take: boolean): Promise<boolean> {
+    return this.link.again(take);
   }
 
   dispose(): void {
@@ -413,7 +422,7 @@ export class Desk {
   async openCamera(change: Devices = {}): Promise<void> {
     const job = ++this.mediaJob;
     this.devices = { ...this.devices, ...change };
-    if (Object.keys(change).length) localStorage.setItem(KEY_DEVICES, JSON.stringify(this.devices));
+    if (Object.keys(change).length) keep('localStorage', KEY_DEVICES, JSON.stringify(this.devices));
     this.mediaBusy.value = true;
     // Algunas cámaras no se abren dos veces: primero se suelta la anterior.
     stopMedia(this.media.peek().stream);
