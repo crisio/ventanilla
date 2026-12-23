@@ -203,7 +203,7 @@ export class Hub {
       const s = this.sessionOf(k.id);
       if (s) {
         s.kioskLostAt = null;
-        if (s.mode === 'llamada') await this.startCall(s);
+        if (s.mode === 'llamada') await this.startCall(s, true);
         else {
           // Si la llamada terminó durante el corte, la pantalla todavía no lo sabe.
           if (s.talkedToPerson) this.toKiosk(k.id, { t: 'llamada_fin', reason: 'se_corto' });
@@ -228,7 +228,7 @@ export class Hub {
       const s = this.callOf(o.id);
       if (s) {
         s.operatorLostAt = null;
-        await this.startCall(s);
+        await this.startCall(s, true);
       }
       this.broadcastFloor();
     });
@@ -611,7 +611,8 @@ export class Hub {
   private async assistant(s: Session, ev: AssistantEvent): Promise<void> {
     const now = this.d.now();
     const reader = this.livePayment(s.kioskId);
-    const doubt = Object.values(this.state.payments).findLast((x) => x.uncertain && x.sessionId === s.id && !this.paidAfter(x));
+    const doubts = Object.values(this.state.payments).filter((x) => x.uncertain && x.sessionId === s.id);
+    const doubt = doubts.findLast((x) => !this.paidAfter(x));
     const ctx: Ctx = {
       company: this.d.company,
       availability: this.availability(),
@@ -619,7 +620,8 @@ export class Hub {
       waiting: s.mode === 'espera',
       cardIn: reader?.state === 'procesando',
       ...(reader ? { charging: reader.amountCents } : {}),
-      ...(doubt ? { doubt: { id: doubt.id, code: doubt.customerCode, cents: doubt.amountCents } } : {}),
+      ...(doubt ? { doubt: { id: doubt.id, cents: doubt.amountCents } } : {}),
+      ...(doubts.length ? { unsettled: doubts.map((x) => x.customerCode) } : {}),
     };
     const had = s.assistant.account;
     const r = advance(s.assistant, ev, ctx);
@@ -689,7 +691,8 @@ export class Hub {
     }
   }
 
-  private async startCall(s: Session): Promise<void> {
+  /** `back`: es la misma llamada, después de un corte. */
+  private async startCall(s: Session, back = false): Promise<void> {
     const o = s.operatorId ? this.state.operators[s.operatorId] : undefined;
     if (!o) return;
     // Cada intento lleva id nuevo: las señales de un intento anterior se descartan.
@@ -702,7 +705,8 @@ export class Hub {
     ]);
     this.toOperator(o.id, { t: 'llamada', callId, brief: this.brief(s), ice, account });
     this.toKiosk(s.kioskId, { t: 'llamada', callId, operator: { id: o.id, name: o.name, title: o.title }, ice });
-    const p = this.livePayment(s.kioskId) ?? this.recentPayment(s, o.id);
+    // Al que contesta, lo que él cobró. Al que vuelve de un corte, lo último que se supo, lo haya encendido quien sea.
+    const p = this.livePayment(s.kioskId) ?? this.recentPayment(s, back ? undefined : o.id);
     // Primero lo que siga en duda, lo haya encendido quien sea: así lo último que queda a la vista es lo más reciente.
     const doubts = Object.values(this.state.payments).filter((x) => x.uncertain && x.sessionId === s.id && x !== p);
     for (const x of p ? [...doubts, p] : doubts) this.toOperator(o.id, { t: 'cobro', payment: { ...x } });
@@ -965,8 +969,10 @@ export class Hub {
     if (s) this.toKiosk(p.kioskId, { t: 'cobro', payment: kioskView(p), description: describe(p) });
     this.tellOperator(p);
   }
+  /** Si ya colgaron, a quien atendió: su resumen quedó esperando al banco. */
   private tellOperator(p: Payment): void {
-    const op = this.state.sessions[p.sessionId]?.operatorId;
+    const s = this.state.sessions[p.sessionId];
+    const op = s?.operatorId ?? s?.lastOperatorId;
     if (op) this.toOperator(op, { t: 'cobro', payment: { ...p } });
   }
 

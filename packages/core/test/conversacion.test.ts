@@ -345,7 +345,7 @@ describe('esperar a una persona', () => {
     await v.hub.tick();
     expect(v.text()).toContain('ya no hay asesores conectados');
     expect(v.text()).not.toContain('Siguen ocupados');
-    expect(v.buttons()).toContain('que_me_llamen');
+    expect(v.buttons()).toEqual(['si', 'no', 'que_me_llamen']);
     // Mientras deja su teléfono no se le interrumpe con lo mismo.
     await v.tap('que_me_llamen');
     v.box.now += LIMITS.nudgeMs;

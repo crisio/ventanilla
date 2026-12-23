@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { go, NOON, ready, skip, world } from './mundo.ts';
 import { Desk } from '../../src/asesor/desk.ts';
-import { paymentLine } from '../../src/asesor/words.ts';
+import { paymentLine, summaryText } from '../../src/asesor/words.ts';
 
 /** Cada caso es algo que pasa en una tienda. La regla: nadie paga dos veces y a nadie se le miente. */
 
@@ -325,6 +325,50 @@ describe('con el puente apagado, la orden de cobrar nunca sale', () => {
     await go(500);
     expect(desk.payment.value).toMatchObject({ needsReview: false });
     expect(line()).toMatch(/^El lector no encendió\. No se le cobró nada/);
+  });
+});
+
+describe('el resumen de la llamada, si el banco contesta después de colgar', () => {
+  const summary = (desk: Desk) => summaryText(desk.wrap.value!, 'a1', NOON);
+
+  it.each([true, false])('queda al día (se cobró: %s)', async (ok) => {
+    const [w, k] = await open('k1');
+    const { desk } = consoleOf(w);
+    await call(w, k);
+    await charge(w);
+    await go(3000);
+    k.pad.card();
+    await go(2000);
+    k.k.hangUp();
+    await go(1000);
+    expect(desk.live.value).toBeNull();
+    expect(desk.wrap.value!.inFlight).toMatchObject({ state: 'procesando' });
+    expect(summary(desk)).toMatch(/Cobro sin confirmar: L.999\.99, cuenta 1002/);
+    expect(summary(desk)).not.toContain('Sin cobros');
+    k.pad.answer(ok);
+    await go(5000);
+    expect(row(w, last(w)).state).toBe(ok ? 'aprobado' : 'rechazado');
+    expect(desk.wrap.value).toMatchObject({ inFlight: null, payments: ok ? [{ state: 'aprobado' }] : [] });
+    expect(summary(desk)).toMatch(ok ? /Pago aprobado: L.999\.99/ : /Sin cobros/);
+  });
+
+  it('lo que el cliente pague después con Lucía no es de esa llamada', async () => {
+    const [w, k] = await open('k1');
+    const { desk } = consoleOf(w);
+    await call(w, k);
+    k.k.hangUp();
+    await go(1000);
+    expect(desk.wrap.value).not.toBeNull();
+    k.k.choose('pagar');
+    await go(100);
+    if (!Object.keys(w.hub.state.payments).length) k.k.choose('codigo', '1002');
+    await go(100);
+    if (!Object.keys(w.hub.state.payments).length) k.k.choose('si');
+    await go(3000);
+    await pays(k);
+    expect(row(w, last(w)).state).toBe('aprobado');
+    expect(desk.wrap.value!.payments).toEqual([]);
+    expect(summary(desk)).toContain('Sin cobros');
   });
 });
 

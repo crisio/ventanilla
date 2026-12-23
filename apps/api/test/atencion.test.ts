@@ -338,6 +338,42 @@ describe('la lista de pendientes', () => {
   });
 });
 
+describe('la base guarda la respuesta de Pendientes, pero la confirmación se pierde', () => {
+  /** Las primeras `lost` escrituras de la revisión se guardan y aun así fallan. */
+  const flaky = (lost: number, told: unknown[][]): Env => {
+    const DB = {
+      prepare: (sql: string) => {
+        const real = env.DB.prepare(sql);
+        if (!sql.includes('needs_review = 0')) return real;
+        return { bind: (...a: unknown[]) => ({ run: async () => { const r = await real.bind(...a).run(); if (lost-- > 0) throw new Error('D1_ERROR: Network connection lost.'); return r; } }) };
+      },
+    };
+    return { ...env, DB, HUB: { getByName: () => ({ reviewed: async (...a: unknown[]) => void told.push(a) }) } } as unknown as Env;
+  };
+  const doubtful = async () => {
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO payments (id, session_id, kiosk_id, customer_code, amount_cents, currency, state, requested_by, created_at, expires_at, nonce, simulated, needs_review) VALUES (?1, 's', 'k', '1002', 1, 'HNL', 'vencido', 'avatar', 1, 2, 'n', 0, 1)").bind(id).run();
+    return [id, () => env.DB.prepare('SELECT needs_review, reviewed_by FROM payments WHERE id = ?1').bind(id).first()] as const;
+  };
+
+  it('una vez: se repite y el hub se entera', async () => {
+    const [id, row] = await doubtful();
+    const told: unknown[][] = [];
+    await resolvePending(flaky(1, told), 'ana', 'cobros', id, true);
+    expect(told).toEqual([[id, true, 'ana']]);
+    expect(await row()).toEqual({ needs_review: 0, reviewed_by: 'ana' });
+  });
+
+  it('dos veces: avisa del error y el cobro vuelve a la lista', async () => {
+    const [id, row] = await doubtful();
+    const told: unknown[][] = [];
+    await expect(resolvePending(flaky(2, told), 'ana', 'cobros', id, false)).rejects.toThrow('connection lost');
+    expect(told).toEqual([]);
+    expect(await row()).toEqual({ needs_review: 1, reviewed_by: null });
+    await env.DB.prepare('DELETE FROM payments WHERE id = ?1').bind(id).run();
+  });
+});
+
 describe('D1 con las mismas reglas que el núcleo', () => {
   const data = () => new D1DataPort(env.DB);
 

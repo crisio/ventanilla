@@ -176,6 +176,8 @@ export interface Outcome {
   ms: number;
   payments: Payment[];
   reactivated: boolean;
+  /** La llamada terminó sin saber si el banco cobró: hay que revisar la cuenta. */
+  inFlight: Payment | null;
 }
 
 export function summaryText(o: Outcome, operator: string, now: number): string {
@@ -190,7 +192,8 @@ export function summaryText(o: Outcome, operator: string, now: number): string {
   for (const p of o.payments) {
     lines.push(`Pago ${p.simulated ? 'simulado ' : ''}aprobado: ${formatMoney(p.amountCents)}${p.authCode ? `, autorización ${p.authCode}` : ''}${p.brand ? `, ${p.brand}` : ''}${p.last4 ? ` terminada en ${p.last4}` : ''}`);
   }
-  if (o.payments.length === 0) lines.push('Sin cobros');
+  if (o.inFlight) lines.push(`Cobro ${o.inFlight.simulated ? 'simulado ' : ''}sin confirmar: ${formatMoney(o.inFlight.amountCents)}, cuenta ${o.inFlight.customerCode}`);
+  else if (o.payments.length === 0) lines.push('Sin cobros');
   if (o.reactivated) lines.push('Servicio reactivado');
   return lines.join('\n');
 }

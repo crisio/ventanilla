@@ -110,7 +110,7 @@ describe('volver a medio cobro', () => {
 });
 
 it('el resumen para copiar trae el pago y marca lo simulado', () => {
-  const t = summaryText({ who: ramon.name, code: '1002', place: 'Gracias', kiosk: 'Tótem 1', ms: 192_000, payments: [pay({ state: 'aprobado', authCode: '482913', brand: 'VISA', last4: '4242' })], reactivated: true }, 'Daniel Reyes', NOON);
+  const t = summaryText({ who: ramon.name, code: '1002', place: 'Gracias', kiosk: 'Tótem 1', ms: 192_000, payments: [pay({ state: 'aprobado', authCode: '482913', brand: 'VISA', last4: '4242' })], reactivated: true, inFlight: null }, 'Daniel Reyes', NOON);
   expect(t).toContain('Pago simulado aprobado: L 999.99, autorización 482913, VISA terminada en 4242');
   expect(t).toContain('Servicio reactivado');
 });

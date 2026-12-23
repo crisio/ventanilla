@@ -726,6 +726,72 @@ it('al asesor que contesta o que vuelve de un corte se le dice qué sigue en dud
   expect(t.all('asesor:a1').slice(before).flatMap((m) => (m.t === 'cobro' ? [[m.payment.id, !!m.payment.uncertain]] : []))).toEqual([[p.id, true]]);
 });
 
+it.each([true, false])('si el banco contesta con la consola sin red, al volver se le dice, aunque lo haya encendido Lucía (se cobró: %s)', async (ok) => {
+  const t = setup();
+  await t.connect('k1');
+  await t.kiosk({ t: 'hola' });
+  await t.kiosk({ t: 'toca', id: 'pagar' });
+  await t.kiosk({ t: 'toca', id: 'codigo', value: '1002' });
+  await t.kiosk({ t: 'toca', id: 'si' });
+  const p = Object.values(t.hub.state.payments)[0]!;
+  await t.call();
+  expect(t.last('asesor:a1', 'cobro').payment).toMatchObject({ id: p.id, state: 'esperando_tarjeta' });
+  await t.hub.disconnect('asesor:a1', 'c-a1');
+  await t.sleep(3000);
+  await t.kiosk({ t: 'pago_resultado', paymentId: p.id, outcome: signed(ok) });
+  await t.sleep(3000);
+  const before = t.all('asesor:a1').length;
+  await t.hub.connectOperator({ id: 'a1', name: 'Daniel Reyes', title: 'Asesor' }, 'c-a1');
+  expect(t.all('asesor:a1').slice(before).flatMap((m) => (m.t === 'cobro' ? [[m.payment.id, m.payment.state]] : []))).toEqual([[p.id, ok ? 'aprobado' : 'rechazado']]);
+});
+
+it('no se ofrece pagar una cuenta en duda aunque después se haya pagado otra', async () => {
+  const t = setup();
+  await t.connect('k1');
+  await t.kiosk({ t: 'hola' });
+  const pay = async (code: string) => {
+    await t.kiosk({ t: 'toca', id: 'otra_cuenta' });
+    await t.kiosk({ t: 'toca', id: 'codigo', value: code });
+    await t.kiosk({ t: 'toca', id: 'si' });
+    return Object.values(t.hub.state.payments).at(-1)!;
+  };
+  await t.kiosk({ t: 'toca', id: 'pagar' });
+  await t.kiosk({ t: 'toca', id: 'codigo', value: '4127' });
+  await t.kiosk({ t: 'toca', id: 'si' });
+  const first = Object.values(t.hub.state.payments).at(-1)!;
+  await t.kiosk({ t: 'toca', id: 'detener' });
+  await t.sleep(LIMITS.recentMs);
+  expect(first.uncertain).toBe(true);
+  const second = await pay('1002');
+  await t.kiosk({ t: 'pago_resultado', paymentId: second.id, outcome: signed(true) });
+  expect(second.state).toBe('aprobado');
+  await t.kiosk({ t: 'toca', id: 'otra_cuenta' });
+  await t.kiosk({ t: 'toca', id: 'codigo', value: '4127' });
+  const { say } = t.last('totem:k1', 'avatar');
+  expect(say.text).toMatch(/todavía no confirma ese cobro/);
+  expect(say.choices.map((c: any) => c.id)).not.toContain('si');
+});
+
+it('si se va el último asesor, a quien está marcando su código no se le quita el teclado', async () => {
+  const t = setup();
+  await t.connect('k1');
+  await t.hub.connectOperator({ id: 'a1', name: 'Daniel Reyes', title: 'Asesor' }, 'c-a1');
+  await t.op({ t: 'disponible', on: true });
+  await t.kiosk({ t: 'hola' });
+  await t.kiosk({ t: 'toca', id: 'persona' });
+  await t.kiosk({ t: 'toca', id: 'pagar' });
+  expect(t.last('totem:k1', 'avatar').say.view.kind).toBe('teclado');
+  await t.hub.disconnect('asesor:a1', 'c-a1');
+  for (let i = 0; i < 12 && !/ya no hay asesores/.test(t.last('totem:k1', 'avatar').say.text); i++) {
+    await t.kiosk({ t: 'presencia', present: true });
+    await t.sleep(10_000);
+  }
+  const { say, waiting } = t.last('totem:k1', 'avatar');
+  expect(say.text).toMatch(/ya no hay asesores conectados\. Sigamos aquí\. .*«Ya no esperar»/);
+  expect(say.view.kind).toBe('teclado');
+  expect(waiting).toBe(true);
+});
+
 describe('a la consola se le cae la conexión mientras espera al lector', () => {
   /** El asesor apaga el lector; faltando `left` para el plazo, su consola se cae unos segundos. */
   const gap = async (left: number, meanwhile: (t: ReturnType<typeof setup>, p: Payment) => Promise<unknown>) => {

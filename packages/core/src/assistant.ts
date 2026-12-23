@@ -103,8 +103,10 @@ export interface Ctx {
   cardIn?: boolean;
   /** Hay un lector encendido en este tótem, lo haya encendido Lucía o el asesor: por cuánto. */
   charging?: number;
-  /** Un cobro de esta atención que nadie sabe si se hizo. */
-  doubt?: { id: string; code: string; cents: number };
+  /** El último cobro de esta atención que nadie sabe si se hizo: se le recuerda una vez. */
+  doubt?: { id: string; cents: number };
+  /** Las cuentas de todos los que siguen así: no se ofrece pagarlas. */
+  unsettled?: string[];
 }
 
 export interface Step {
@@ -248,7 +250,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
   const payChoices = (a: PublicAccount): Choice[] => [YES(`Pagar ${formatMoney(a.pendingCents)}`), NO('Ahora no'), ...help];
 
   /** Una de sus facturas ya se pudo haber cobrado: mientras no se sepa, no se le ofrece pagar. */
-  const inDoubt = (a: PublicAccount): boolean => a.pendingCents > 0 && ctx.doubt?.code === a.code;
+  const inDoubt = (a: PublicAccount): boolean => a.pendingCents > 0 && !!ctx.unsettled?.includes(a.code);
 
   const presentAccount = (a: PublicAccount): Step => {
     if (inDoubt(a)) return unsure();
@@ -514,8 +516,15 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
       if (!human && s.step === 'pedir_telefono') return done(null);
       if (!human) {
         const when = ctx.availability.nextOpening;
+        const none = ctx.availability.open || !when ? 'Disculpe, ya no hay asesores conectados.' : `Disculpe, los asesores ya se fueron; vuelven ${when}.`;
+        // A quien está marcando su código o viendo su cuenta no se le quita de la pantalla.
+        if (['pedir_codigo', 'ofrecer_pago', 'confirmar_falla'].includes(s.step)) {
+          const kept = s.last?.choices ?? [];
+          if (!kept.length) return aside({ text: `${none} Sigamos aquí. Para pedir que le llamen, toque «Ya no esperar».`, mood: 'concerned', asks: s.asked });
+          return aside({ text: `${none} Sigamos aquí, o pido que le llamen.`, mood: 'concerned', asks: s.asked, choices: [...kept.filter((c) => c.id !== CALLBACK.id), CALLBACK] });
+        }
         return done({
-          text: `${ctx.availability.open || !when ? 'Disculpe, ya no hay asesores conectados.' : `Disculpe, los asesores ya se fueron; vuelven ${when}.`} Yo le puedo ayudar, o pido que le llamen.`,
+          text: `${none} Yo le puedo ayudar, o pido que le llamen.`,
           mood: 'concerned',
           choices: [payOrOther(), OUTAGE, CALLBACK],
           asks: 'ayuda',

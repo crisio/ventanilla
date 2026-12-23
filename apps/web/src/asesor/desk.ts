@@ -24,8 +24,6 @@ export interface LiveCall {
 export interface WrapUp extends Outcome {
   sessionId: string;
   reason: 'colgo_asesor' | 'colgo_cliente' | 'se_corto';
-  /** La llamada terminó sin saber si el banco cobró: hay que revisar la cuenta. */
-  inFlight: Payment | null;
 }
 
 export interface Notice { id: number; text: string; tone: 'aviso' | 'error' }
@@ -222,7 +220,9 @@ export class Desk {
         if (m.account) this.setAccount(m.account);
         return;
       case 'cobro':
-        this.setPayment(m.payment);
+        // De otra atención no le toca: el hub le avisa también a quien ya colgó.
+        if (this.live.peek()?.brief.sessionId === m.payment.sessionId) this.setPayment(m.payment);
+        else this.settleWrap(m.payment);
         return;
       case 'error':
         this.answering.value = null;
@@ -326,6 +326,19 @@ export class Desk {
     if (p.state === 'aprobado' && this.reactivated.peek()) this.done.reactivated = true;
   }
 
+  /** Ya colgaron y el banco contestó después: el resumen se pone al día. Lo que el cliente haga luego con Lucía no es de esta llamada. */
+  private settleWrap(p: Payment): void {
+    const w = this.wrap.peek();
+    if (w?.sessionId !== p.sessionId) return;
+    if (p.requestedBy !== this.operator.id && w.inFlight?.id !== p.id && !this.done.doubts.some((x) => x.id === p.id)) return;
+    this.done.doubts = [...this.done.doubts.filter((x) => x.id !== p.id), ...(p.uncertain ? [p] : [])];
+    this.wrap.value = {
+      ...w,
+      payments: p.state === 'aprobado' && !w.payments.some((x) => x.id === p.id) ? [...w.payments, p] : w.payments,
+      inFlight: live(p) || p.uncertain ? p : w.inFlight?.id === p.id ? this.done.doubts.at(-1) ?? null : w.inFlight,
+    };
+  }
+
   private finish(reason: WrapUp['reason']): void {
     const c = this.live.peek();
     if (!c) return;
@@ -336,7 +349,7 @@ export class Desk {
       this.wrap.value = {
         sessionId: c.brief.sessionId, reason, who: a?.name ?? null, code: a?.code ?? null, place: c.brief.kiosk.place, kiosk: c.brief.kiosk.name,
         ms: this.now() - c.since, payments: this.done.payments, reactivated: this.done.reactivated,
-        inFlight: p?.state === 'procesando' || p?.uncertain ? p : this.done.doubts.at(-1) ?? null,
+        inFlight: p && (live(p) || p.uncertain) ? p : this.done.doubts.at(-1) ?? null,
       };
       this.live.value = null;
       this.payment.value = null;

@@ -146,10 +146,11 @@ const card = (p: StoredPayment): { authCode?: string; brand?: string; last4?: st
   ...(p.auth_code ? { authCode: p.auth_code } : {}), ...(p.brand ? { brand: p.brand } : {}), ...(p.last4 ? { last4: p.last4 } : {}),
 });
 
+/** Se pueden repetir: si la base guardó pero su respuesta se perdió, la segunda vez encuentra lo mismo. */
 const RESOLVE: Record<string, { sql: string; action: string }> = {
-  llamadas: { sql: 'UPDATE callbacks SET resolved_at = ?2, resolved_by = ?3 WHERE id = ?1 AND resolved_at IS NULL', action: 'pendiente.llamada' },
-  fallas: { sql: 'UPDATE outages SET resolved_at = ?2, resolved_by = ?3 WHERE id = ?1 AND resolved_at IS NULL', action: 'pendiente.falla' },
-  cobros: { sql: 'UPDATE payments SET needs_review = 0, reviewed_at = ?2, reviewed_by = ?3 WHERE id = ?1 AND needs_review = 1', action: 'pendiente.cobro' },
+  llamadas: { sql: 'UPDATE callbacks SET resolved_at = ?2, resolved_by = ?3 WHERE id = ?1 AND (resolved_at IS NULL OR (resolved_at = ?2 AND resolved_by = ?3))', action: 'pendiente.llamada' },
+  fallas: { sql: 'UPDATE outages SET resolved_at = ?2, resolved_by = ?3 WHERE id = ?1 AND (resolved_at IS NULL OR (resolved_at = ?2 AND resolved_by = ?3))', action: 'pendiente.falla' },
+  cobros: { sql: 'UPDATE payments SET needs_review = 0, reviewed_at = ?2, reviewed_by = ?3 WHERE id = ?1 AND (needs_review = 1 OR (reviewed_at = ?2 AND reviewed_by = ?3))', action: 'pendiente.cobro' },
 };
 
 /** `charged`: el reporte del banco dice que ese cobro incierto sí pasó. Solo un supervisor puede afirmarlo. */
@@ -157,18 +158,24 @@ export async function resolvePending(env: Env, by: string, kind: string, id: str
   const r = Object.hasOwn(RESOLVE, kind) ? RESOLVE[kind] : undefined;
   if (!r) throw notFound('Ese tipo de pendiente no existe.');
   const now = Date.now();
-  const done = await env.DB.prepare(r.sql).bind(id, now, by).run();
+  // Vuelve a la lista para poder repetirlo: si el hub no se enteró, la factura sigue bloqueada. Al hub no le
+  // afecta oírlo dos veces. La hora evita deshacer la revisión de otra persona.
+  const giveBack = async () => {
+    if (kind !== 'cobros') return;
+    await env.DB.prepare('UPDATE payments SET needs_review = 1, reviewed_at = NULL, reviewed_by = NULL WHERE id = ?1 AND reviewed_at = ?2').bind(id, now).run()
+      .catch(() => console.error('cobro sin devolver a pendientes', id));
+  };
+  const write = () => env.DB.prepare(r.sql).bind(id, now, by).run();
+  const done = await write().catch(write).catch(async (e: unknown) => {
+    await giveBack();
+    throw e;
+  });
   if (done.meta.changes !== 1) throw new ApiError(409, 'ya_resuelto', 'Alguien más ya lo resolvió. Recargue la lista.');
   try {
     if (kind === 'cobros') await hubOf(env).reviewed(id, charged, by);
     await auditStatement(env.DB, { at: now, actor: by, action: r.action, subject: id, ...(kind === 'cobros' ? { detail: charged ? 'el banco sí cobró' : 'revisado' } : {}) }).run();
   } catch (e) {
-    // Vuelve a la lista para poder repetirlo: si el hub no se enteró, la factura sigue bloqueada. Al hub no le
-    // afecta oírlo dos veces. La hora evita deshacer la revisión de otra persona.
-    if (kind === 'cobros') {
-      await env.DB.prepare('UPDATE payments SET needs_review = 1, reviewed_at = NULL, reviewed_by = NULL WHERE id = ?1 AND reviewed_at = ?2').bind(id, now).run()
-        .catch(() => console.error('cobro sin devolver a pendientes', id));
-    }
+    await giveBack();
     throw e;
   }
 }
