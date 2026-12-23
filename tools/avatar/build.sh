@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reconstruye apps/web/public/avatar/lucia.glb desde cero. Ver README.md.
-#   tools/avatar/build.sh [carpeta de trabajo]
+#   bash tools/avatar/build.sh [carpeta de trabajo]
 # Necesita: git, python 3.13 con venv, node 20+. Tarda unos cuatro minutos.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

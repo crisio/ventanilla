@@ -53,15 +53,17 @@ export async function recodeKiosk(env: Env, by: string, id: string): Promise<{ c
   return c;
 }
 
-export async function removeKiosk(env: Env, by: string, id: string): Promise<void> {
+/** `force`: aunque tenga un cobro abierto. Un equipo robado podría tener siempre uno para que no lo quiten. */
+export async function removeKiosk(env: Env, by: string, id: string, force = false): Promise<void> {
   const hub = hubOf(env);
-  if (await hub.isCharging(id)) throw charging();
+  const busy = await hub.isCharging(id);
+  if (busy && !force) throw charging();
   const now = Date.now();
   const r = await env.DB.prepare(
     'UPDATE kiosks SET disabled_at = ?2, token_hash = NULL, pairing_hash = NULL, pairing_expires_at = NULL, bridge_secret = NULL WHERE id = ?1 AND disabled_at IS NULL',
   ).bind(id, now).run();
   if (r.meta.changes !== 1) throw noKiosk();
-  await auditStatement(env.DB, { at: now, actor: by, action: 'totem.baja', subject: id }).run();
+  await auditStatement(env.DB, { at: now, actor: by, action: 'totem.baja', subject: id, ...(busy ? { detail: 'con un cobro abierto' } : {}) }).run();
   await hub.revoke(`totem:${id}`);
 }
 
@@ -93,13 +95,20 @@ export interface Pending {
   llamadas: { id: string; at: number; phone: string; customerCode: string | null; reason: string; kiosk: KioskInfo }[];
   fallas: { id: string; at: number; customerCode: string; customerName: string | null; kiosk: KioskInfo }[];
   cobros: (Omit<Payment, 'nonce' | 'receiptKey' | 'invoiceIds'> & { kiosk: KioskInfo })[];
+  /** Cuántos hay en total: las listas traen solo los más viejos. */
+  total: { llamadas: number; fallas: number; cobros: number };
 }
 
+const SHOWN = 200;
 export async function pending(env: Env): Promise<Pending> {
-  const [calls, outages, payments] = await env.DB.batch<unknown>([
-    env.DB.prepare(`SELECT t.id, t.at, t.phone, t.customer_code AS customerCode, t.reason, ${KIOSK} FROM callbacks t LEFT JOIN kiosks k ON k.id = t.kiosk_id WHERE t.resolved_at IS NULL ORDER BY t.at LIMIT 200`),
-    env.DB.prepare(`SELECT t.id, t.at, t.customer_code AS customerCode, c.name AS customerName, ${KIOSK} FROM outages t LEFT JOIN kiosks k ON k.id = t.kiosk_id LEFT JOIN customers c ON c.code = t.customer_code WHERE t.resolved_at IS NULL ORDER BY t.at LIMIT 200`),
-    env.DB.prepare(`SELECT t.*, ${KIOSK} FROM payments t LEFT JOIN kiosks k ON k.id = t.kiosk_id WHERE t.needs_review = 1 ORDER BY t.decided_at LIMIT 200`),
+  const [calls, outages, payments, total] = await env.DB.batch<unknown>([
+    env.DB.prepare(`SELECT t.id, t.at, t.phone, t.customer_code AS customerCode, t.reason, ${KIOSK} FROM callbacks t LEFT JOIN kiosks k ON k.id = t.kiosk_id WHERE t.resolved_at IS NULL ORDER BY t.at LIMIT ${SHOWN}`),
+    env.DB.prepare(`SELECT t.id, t.at, t.customer_code AS customerCode, c.name AS customerName, ${KIOSK} FROM outages t LEFT JOIN kiosks k ON k.id = t.kiosk_id LEFT JOIN customers c ON c.code = t.customer_code WHERE t.resolved_at IS NULL ORDER BY t.at LIMIT ${SHOWN}`),
+    env.DB.prepare(`SELECT t.*, ${KIOSK} FROM payments t LEFT JOIN kiosks k ON k.id = t.kiosk_id WHERE t.needs_review = 1 ORDER BY t.decided_at LIMIT ${SHOWN}`),
+    env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM callbacks WHERE resolved_at IS NULL) AS llamadas, (SELECT COUNT(*) FROM outages WHERE resolved_at IS NULL) AS fallas,
+         (SELECT COUNT(*) FROM payments WHERE needs_review = 1) AS cobros`,
+    ),
   ]);
   const rows = <T>(r: D1Result<unknown> | undefined): T[] => (r?.results ?? []) as T[];
   return {
@@ -110,6 +119,7 @@ export async function pending(env: Env): Promise<Pending> {
       requestedBy: r.requested_by, createdAt: r.created_at, expiresAt: r.expires_at, simulated: r.simulated === 1, needsReview: true,
       ...card(r), ...(r.decided_at ? { decidedAt: r.decided_at } : {}),
     })),
+    total: rows<Pending['total']>(total)[0]!,
   };
 }
 
@@ -130,8 +140,18 @@ export async function resolvePending(env: Env, by: string, kind: string, id: str
   const now = Date.now();
   const done = await env.DB.prepare(r.sql).bind(id, now, by).run();
   if (done.meta.changes !== 1) throw new ApiError(409, 'ya_resuelto', 'Alguien más ya lo resolvió. Recargue la lista.');
-  await auditStatement(env.DB, { at: now, actor: by, action: r.action, subject: id, ...(kind === 'cobros' ? { detail: charged ? 'el banco sí cobró' : 'revisado' } : {}) }).run();
-  if (kind === 'cobros') await hubOf(env).reviewed(id, charged, by);
+  try {
+    if (kind === 'cobros') await hubOf(env).reviewed(id, charged, by);
+    await auditStatement(env.DB, { at: now, actor: by, action: r.action, subject: id, ...(kind === 'cobros' ? { detail: charged ? 'el banco sí cobró' : 'revisado' } : {}) }).run();
+  } catch (e) {
+    // Vuelve a la lista para poder repetirlo: si el hub no se enteró, la factura sigue bloqueada. Al hub no le
+    // afecta oírlo dos veces. La hora evita deshacer la revisión de otra persona.
+    if (kind === 'cobros') {
+      await env.DB.prepare('UPDATE payments SET needs_review = 1, reviewed_at = NULL, reviewed_by = NULL WHERE id = ?1 AND reviewed_at = ?2').bind(id, now).run()
+        .catch(() => console.error('cobro sin devolver a pendientes', id));
+    }
+    throw e;
+  }
 }
 
 /* ───────── recibos ───────── */

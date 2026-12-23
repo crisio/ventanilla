@@ -158,7 +158,7 @@ app.post('/api/totems/:id/puente', async (c) => {
 });
 app.delete('/api/totems/:id', async (c) => {
   const who = await supervisor(c);
-  await removeKiosk(c.env, who.operator.id, param(c, 'id'));
+  await removeKiosk(c.env, who.operator.id, param(c, 'id'), c.req.query('forzar') === '1');
   return c.json({ ok: true });
 });
 

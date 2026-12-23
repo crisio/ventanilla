@@ -36,6 +36,15 @@ export class Outbox {
   drop(key: string): void {
     this.sql.exec('DELETE FROM outbox WHERE key = ?', key);
   }
+  /** Facturas que el banco ya cobró y D1 todavía muestra pendientes. */
+  settling(customerCode: string): Set<string> {
+    const rows = this.sql.exec<{ id: string }>(
+      `SELECT i.value AS id FROM outbox, json_each(outbox.job, '$.value.invoiceIds') AS i
+       WHERE json_extract(outbox.job, '$.op') = 'settlePayment' AND json_extract(outbox.job, '$.value.customerCode') = ?`,
+      customerCode,
+    );
+    return new Set(rows.toArray().map((r) => r.id));
+  }
   nextAt(): number | null {
     return this.sql.exec<{ at: number | null }>('SELECT MIN(next_at) AS at FROM outbox').one().at;
   }
@@ -59,7 +68,15 @@ export class Outbox {
 export class SafeData implements DataPort {
   constructor(private readonly db: DataPort, private readonly box: Outbox, private readonly keepAlive: (p: Promise<unknown>) => void) {}
 
-  findCustomer(code: string): Promise<CustomerAccount | null> { return this.db.findCustomer(code); }
+  /** Lo cobrado que sigue en espera se da por pagado: si no, se le ofrecería pagarlo otra vez. */
+  async findCustomer(code: string): Promise<CustomerAccount | null> {
+    // Antes de leer D1: si la liquidación entra mientras tanto, la respuesta puede ser la de antes.
+    const paid = this.box.settling(code);
+    const a = await this.db.findCustomer(code);
+    if (!a || paid.size === 0) return a;
+    const invoices = a.invoices.map((i) => (paid.has(i.id) ? { ...i, status: 'pagada' as const } : i));
+    return { ...a, invoices, status: invoices.some((i) => i.status === 'pendiente') ? a.status : 'activo' };
+  }
   searchCustomers(query: string): Promise<CustomerHit[]> { return this.db.searchCustomers(query); }
   /** Este sí debe fallar en voz alta: sin registro no se enciende el lector. */
   createPayment(p: Payment): Promise<void> { return this.db.createPayment(p); }

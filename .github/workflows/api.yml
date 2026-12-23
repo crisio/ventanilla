@@ -92,8 +92,8 @@ jobs:
           TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
           # Sin la variable, la dirección donde web.yml publica el sitio de este mismo repositorio.
           ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS || format('https://{0}', vars.PAGES_DOMAIN || format('{0}.github.io', github.repository_owner)) }}
-          # Vacías, vale lo que diga wrangler.jsonc. No les ponga aquí un valor por defecto: volvería
-          # a "simulado" sin avisar a quien ya cobra con el pinpad.
+          # Vacías, sigue lo que ya está publicado; la primera vez, lo que diga wrangler.jsonc. No les ponga
+          # aquí un valor por defecto: volvería a "simulado" sin avisar a quien ya cobra con el pinpad.
           PAYMENTS_MODE: ${{ vars.PAYMENTS_MODE }}
           COMPANY: ${{ vars.COMPANY }}
           SUBDOMINIO: ${{ github.repository_owner }}

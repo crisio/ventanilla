@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { beforeAll, expect, it } from 'vitest';
 import type { KioskPayment, Payment, PaymentOutcome } from '@ventanilla/core';
+import type { Pending } from '../src/admin.ts';
 import type { Login } from '../src/auth.ts';
 import { open } from '../src/crypto.ts';
 import { signOutcome } from '../src/hub-do.ts';
@@ -159,6 +160,24 @@ it('sin respuesta del banco, la factura queda bloqueada hasta que alguien mire e
   await b.k.until('avatar', (m) => m.say.view.kind === 'cuenta');
   b.k.send({ t: 'toca', id: 'si' });
   expect((await b.k.until('cobro', (m) => m.payment.state === 'esperando_tarjeta')).payment.id).not.toBe(b.id);
+});
+
+it('un tótem robado se puede quitar a medio cobro, y lo que el banco pudo cobrar queda en Pendientes', async () => {
+  await loadDemo();
+  const t = await newKiosk(boss, 'Tótem robado');
+  const k = await kioskScreen(t.token);
+  const { id } = await askToPay(k, '1002');
+  k.send({ t: 'pago_avance', paymentId: id });
+  await k.until('cobro', (m) => m.payment.state === 'procesando');
+  const remove = (q: string) => api(`/api/totems/${t.kiosk.id}${q}`, { method: 'DELETE', token: boss.token });
+  for (const q of ['', '?forzar=0', '?forzar']) expect((await remove(q)).error?.code).toBe('cobro_en_curso');
+  expect((await remove('?forzar=1')).status).toBe(200);
+  expect((await k.untilClosed()).code).toBe(4003);
+  expect((await api('/api/ticket', { method: 'POST', token: t.token })).status).toBe(401);
+  const { data } = await api<Pending>('/api/pendientes', { token: boss.token });
+  expect(data.cobros).toEqual([expect.objectContaining({ id, customerCode: '1002', state: 'cancelado' })]);
+  expect(await env.DB.prepare("SELECT detail FROM audit WHERE action = 'totem.baja' AND subject = ?1").bind(t.kiosk.id).first('detail')).toBe('con un cobro abierto');
+  expect((await api(`/api/pendientes/cobros/${id}/resolver`, { token: boss.token, body: { charged: false } })).status).toBe(200);
 });
 
 it('un rechazo tardío corrige un cobro vencido en la base', async () => {

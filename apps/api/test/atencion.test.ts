@@ -2,7 +2,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'c
 import { env } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEMO_CUSTOMERS, normalize, type Payment } from '@ventanilla/core';
-import type { Pending, Receipt } from '../src/admin.ts';
+import { resolvePending, type Pending, type Receipt } from '../src/admin.ts';
 import type { Login } from '../src/auth.ts';
 import { D1DataPort } from '../src/data-d1.ts';
 import { api, audits, hub, installSupervisor, kioskScreen, loadDemo, newKiosk, newOperator, operatorScreen, SITE, toCall, type KioskScreen, type OperatorScreen, type PairedKiosk } from './kit.ts';
@@ -203,9 +203,11 @@ describe('conexiones', () => {
       for (const ws of s.getWebSockets(peer)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object), openedAt: Date.now() - ms });
     });
     await toCall(k, o);
+    // En llamada se revisa cada 10 segundos.
+    expect((await runInDurableObject(hub(), (_i, s) => s.storage.getAlarm()))! - Date.now()).toBeLessThanOrEqual(10_000);
     // Se adelanta el reloj de las dos conexiones; el objeto despierta sin memoria de haberlas oído.
     await age(`totem:${paired.kiosk.id}`, 60_000);
-    await age(`asesor:${agent.operator.id}`, 60_000);
+    await age(`asesor:${agent.operator.id}`, 30_000);
     await evictDurableObject(hub());
     expect(await runDurableObjectAlarm(hub())).toBe(true);
     expect((await k.untilClosed()).code).toBe(4000);
@@ -215,12 +217,25 @@ describe('conexiones', () => {
     // El tótem vuelve; ahora el que desaparece es el asesor, y el cliente recupera su lugar.
     const back = await kioskScreen(paired.token);
     await back.until('llamada');
-    await age(`asesor:${agent.operator.id}`, 140_000);
+    await age(`asesor:${agent.operator.id}`, 40_000);
     await evictDurableObject(hub());
     back.send({ t: 'presencia', present: true });
     expect((await o.untilClosed()).code).toBe(4000);
     const at = await runInDurableObject(hub(), (_i, s) => s.storage.getAlarm());
-    expect(at! - Date.now()).toBeLessThanOrEqual(30_000);
+    expect(at! - Date.now()).toBeLessThanOrEqual(15_000);
+  });
+
+  it('sin llamada, un asesor con la pestaña escondida no pierde la conexión por callar un minuto', async () => {
+    k.send({ t: 'hola' });
+    await k.until('avatar');
+    for (const [ms, code] of [[60_000, undefined], [140_000, 4000]] as const) {
+      await runInDurableObject(hub(), (_i, s) => {
+        for (const ws of s.getWebSockets(`asesor:${agent.operator.id}`)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object), openedAt: Date.now() - ms });
+      });
+      await evictDurableObject(hub());
+      await runDurableObjectAlarm(hub());
+      expect((code ? await o.untilClosed() : o.closed)?.code).toBe(code);
+    }
   });
 
   it('un ping reciente basta para saber que alguien sigue ahí', async () => {
@@ -271,6 +286,37 @@ describe('pendientes', () => {
     expect(p.fallas).toEqual([{ id: expect.any(String), at: expect.any(Number), customerCode: '3310', customerName: 'José Santos Alvarado Ramos', kiosk: paired.kiosk }]);
     expect((await api(`/api/pendientes/llamadas/${p.llamadas[0]!.id}/resolver`, { method: 'POST', token: agent.token })).status).toBe(200);
     expect((await api('/api/pendientes/constructor/x/resolver', { method: 'POST', token: agent.token })).status).toBe(404);
+  });
+});
+
+describe('la lista de pendientes', () => {
+  it('trae los 200 más viejos y dice cuántos hay de verdad', async () => {
+    await env.DB.prepare("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 203) INSERT INTO callbacks (id, at, kiosk_id, phone, reason) SELECT 'muchas-' || i, i, 'k', '99990000', 'saldo' FROM n").run();
+    const p = (await api<Pending>('/api/pendientes', { token: agent.token })).data;
+    expect(p.llamadas).toHaveLength(200);
+    expect(p.llamadas[0]!.id).toBe('muchas-1');
+    expect(p.total).toEqual({ llamadas: 203, fallas: p.fallas.length, cobros: 0 });
+    await env.DB.prepare("DELETE FROM callbacks WHERE id LIKE 'muchas-%'").run();
+  });
+
+  it('si el hub no se enteró de la revisión, el cobro vuelve a la lista y se puede repetir', async () => {
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO payments (id, session_id, kiosk_id, customer_code, amount_cents, currency, state, requested_by, created_at, expires_at, nonce, simulated, needs_review) VALUES (?1, 's', 'k', '1002', 1, 'HNL', 'vencido', 'avatar', 1, 2, 'n', 0, 1)").bind(id).run();
+    const told: unknown[][] = [];
+    let down = true;
+    const reviewed = async (...a: unknown[]) => {
+      if (down) throw new Error('el objeto se reinició');
+      told.push(a);
+    };
+    const e = { ...env, HUB: { getByName: () => ({ reviewed }) } } as unknown as Env;
+    const row = () => env.DB.prepare('SELECT needs_review, reviewed_by FROM payments WHERE id = ?1').bind(id).first();
+    await expect(resolvePending(e, 'ana', 'cobros', id, true)).rejects.toThrow('se reinició');
+    expect(await row()).toEqual({ needs_review: 1, reviewed_by: null });
+    down = false;
+    await resolvePending(e, 'ana', 'cobros', id, true);
+    expect(told).toEqual([[id, true, 'ana']]);
+    expect(await row()).toEqual({ needs_review: 0, reviewed_by: 'ana' });
+    await expect(resolvePending(e, 'eva', 'cobros', id, false)).rejects.toThrow('Alguien más ya lo resolvió');
   });
 });
 
@@ -343,6 +389,20 @@ it('si D1 falla justo cuando el banco aprueba, el cliente ve su pago y la factur
 
   await env.DB.prepare('DROP TRIGGER falla').run();
   await evictDurableObject(hub());
+  // La base volvió, pero la factura todavía no se marca: nadie la puede cobrar otra vez.
+  o.forget();
+  o.send({ t: 'abrir_cuenta', code: '1002' });
+  expect((await o.until('cuenta')).account).toMatchObject({ status: 'activo', invoices: expect.arrayContaining([expect.objectContaining({ id: 'F-1002-202612', status: 'pagada' })]) });
+  o.send({ t: 'cobrar', code: '1002', invoiceIds: ['F-1002-202612'] });
+  expect((await o.until('error')).code).toBe('factura_no_pendiente');
+  const other = await newKiosk(boss, 'Tótem de al lado');
+  const lucia = await kioskScreen(other.token);
+  lucia.send({ t: 'toca', id: 'pagar' });
+  await lucia.until('avatar', (m) => m.say.view.kind === 'teclado');
+  lucia.send({ t: 'toca', id: 'codigo', value: '1002' });
+  await lucia.until('avatar', (m) => m.say.text.includes('al día'));
+  expect(await status('1002')).toBe('suspendido');
+
   await runInDurableObject(hub(), (_i, s) => { s.storage.sql.exec('UPDATE outbox SET next_at = 0'); });
   expect(await runDurableObjectAlarm(hub())).toBe(true);
   expect(await status('1002')).toBe('activo');

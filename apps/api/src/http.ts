@@ -44,7 +44,14 @@ export async function throttle(limiter: RateLimit, key: string): Promise<void> {
   if (!(await limiter.limit({ key })).success) throw tooMany();
 }
 
-export const clientIp = (req: Request): string => req.headers.get('cf-connecting-ip') ?? 'sin-ip';
+/** Desde dónde llega. Una conexión IPv6 trae millones de direcciones: todas las de su bloque /64 cuentan como una. */
+export function clientIp(req: Request): string {
+  const ip = req.headers.get('cf-connecting-ip') ?? 'sin-ip';
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head = [], tail] = ip.split('::').map((x) => (x ? x.split(':') : []));
+  const full = tail ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : [...head];
+  return `${full.slice(0, 4).map((x) => parseInt(x, 16).toString(16)).join(':')}::/64`;
+}
 
 /** Se rinde a tiempo aunque el servicio no respete la señal de cancelar. */
 export async function within<T>(job: Promise<T>, ms: number): Promise<T> {

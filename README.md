@@ -54,7 +54,7 @@ Cada `push` a `main` prueba y publica. Lo de abajo se hace una sola vez.
 
 ### 1. El sitio, como demostración
 
-En GitHub: *Settings → Pages → Source: GitHub Actions*. Luego *Actions → Sitio web → Run workflow*. Queda en `https://<usuario>.github.io/<repositorio>/`. Con un plan gratuito, el repositorio tiene que ser público.
+En GitHub: *Settings → Pages → Source: GitHub Actions*. Luego *Actions → Sitio web → Run workflow*. Queda en `https://<usuario>.github.io/<repositorio>/`. Con un plan gratuito, el repositorio tiene que ser público. Hasta que active Pages, el flujo *Sitio web* sale en rojo; es normal.
 
 Hasta aquí ya se puede enseñar. Lo que sigue agrega el servidor.
 
@@ -92,7 +92,7 @@ En GitHub: *Settings → Secrets and variables → Actions*.
 | Variable | Valor |
 |---|---|
 | `API_URL` | La dirección que da el paso 5, sin `/` al final |
-| `COMPANY` | Su empresa, en JSON. Sin ella sale la empresa de demostración. |
+| `COMPANY` | Su empresa, en JSON. Mientras no la ponga, sale la empresa de demostración. |
 | `ALLOWED_ORIGINS` | Nada, salvo que el sitio viva en más de una dirección: `https://uno.hn,https://dos.hn` |
 | `PAGES_DOMAIN` | Solo con dominio propio: `totem.su-dominio.hn` |
 | `PAYMENTS_MODE` | Nada por ahora. `puente` cuando haya pinpad real; borrarla después no regresa a simulado. |
@@ -110,6 +110,8 @@ En GitHub: *Settings → Secrets and variables → Actions*.
   "knowledge": "Plan Hogar 60 megas a L 899 al mes.\nLas facturas vencen el día 5."
 }
 ```
+
+Lo que falte sale de la empresa de demostración, precios incluidos: ponga siempre `name`, `schedule` y `knowledge`. Si algo está mal escrito, el despliegue se detiene y sigue lo publicado. Los cambios entran al volver a correr *API*. Borrar la variable no quita su empresa; para volver a la de demostración, ponga `{}`.
 
 ### 5. El servidor
 
@@ -137,6 +139,13 @@ INSERT INTO invoices (id, customer_code, period, amount_cents, due_date) VALUES
 ## Dominio propio
 
 Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `github.io` los comparten todos sus proyectos. Ejemplo con el DNS en Cloudflare.
+
+**Hágalo antes de vincular tótems (paso 7).** La vinculación y los ajustes del lector se guardan por dirección. Si ya tiene alguno, cambie la dirección con la oficina cerrada y en cada equipo:
+
+- abra la dirección nueva y vincúlelo con un código nuevo;
+- vuelva a poner el puerto y la clave del lector;
+- cambie `origenes` en `puente.json` y reinicie el puente;
+- actualice las políticas y el acceso directo de Chrome.
 
 1. En GitHub, en la configuración **de su cuenta**: *Pages → Add a domain*, y verifíquelo. Impide que otra persona publique en él.
 2. En Cloudflare, *DNS*: `CNAME`, nombre `totem`, destino `<usuario>.github.io` (sin el repositorio), con la nube en **gris: DNS only**.

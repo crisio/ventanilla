@@ -49,7 +49,7 @@ export async function interpret(env: Env, text: string, step: string, transcript
       {
         messages: [
           { role: 'system', content: systemPrompt(company) },
-          { role: 'user', content: JSON.stringify({ paso: step, conversacion: transcript.slice(-6).map((l) => ({ [l.who]: l.text.slice(0, 200) })), cliente: text.slice(0, 500) }) },
+          { role: 'user', content: JSON.stringify({ paso: step, conversacion: transcript.slice(-6).map((l) => ({ [l.who]: hideNumbers(l.text).slice(0, 200) })), cliente: text.slice(0, 500) }) },
         ],
         // Con el razonamiento encendido (viene así) tarda segundos y puede gastarse toda la respuesta pensando.
         chat_template_kwargs: { enable_thinking: false },
@@ -65,6 +65,9 @@ export async function interpret(env: Env, text: string, step: string, transcript
     return null;
   }
 }
+
+/** Para clasificar no hacen falta el código, el teléfono ni la deuda: "9876 5432" y "L 1,198.00" salen tapados. */
+const hideNumbers = (t: string): string => t.replace(/\d(?:[ .,-]*\d){3,}/g, '####');
 
 function contentOf(out: unknown): string {
   const o = out as { choices?: { message?: { content?: unknown } }[]; response?: unknown } | null;
@@ -94,8 +97,8 @@ export function readUnderstanding(raw: string, said: string, knowledge: string):
     case 'pagar':
       return { intent: 'saldo' };
     case 'dato':
-      // Los números tienen que haber salido de la boca del cliente.
-      return digits && /^\d{3,12}$/.test(digits) && digitsFromSpeech(said) !== '' ? { intent: 'dato', digits } : { intent: 'pregunta' };
+      // Esos mismos números tienen que haber salido de la boca del cliente.
+      return digits && /^\d{3,12}$/.test(digits) && digitsFromSpeech(said).includes(digits) ? { intent: 'dato', digits } : { intent: 'pregunta' };
     case 'pregunta': {
       const a = answer ? cleanAnswer(answer, knowledge) : null;
       return a === null ? { intent: 'pregunta' } : { intent: 'pregunta', answer: a };

@@ -4,7 +4,7 @@
 se edita a mano.
 
 ```bash
-tools/avatar/build.sh            # clona, construye y comprime (unos 4 min la primera vez)
+bash tools/avatar/build.sh       # clona, construye y comprime (unos 4 min la primera vez)
 node tools/avatar/poster.mjs     # retrato fijo lucia-poster.webp, con el mismo encuadre
 ```
 

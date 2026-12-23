@@ -1,7 +1,7 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import type { TargetedSubmitEvent } from 'preact';
-import { ApiError, page } from '../lib/config.ts';
+import { ApiError, api_, page } from '../lib/config.ts';
 import { Alert, Check, X } from '../ui/icons.tsx';
 import { Field } from './access.tsx';
 import { Spinner, useNow } from './bits.tsx';
@@ -9,14 +9,19 @@ import { deriveKey, passwordProblem } from './key.ts';
 import { admin, type AgentRow, type KioskRow, type Pairing, type Pending, type PendingKind, type Role, type Session } from './session.ts';
 import { clock, goalWords, money, ofPlace, ZONE } from './words.ts';
 
-const pending = signal<Pending | null>(null);
+/** El servidor manda los 200 más viejos de cada lista y, aparte, cuántos hay. */
+type Counted = Pending & { total?: Record<PendingKind, number> };
+const KINDS: PendingKind[] = ['llamadas', 'fallas', 'cobros'];
+const hidden = (p: Counted, kind: PendingKind): number => Math.max(0, (p.total?.[kind] ?? 0) - p[kind].length);
+
+const pending = signal<Counted | null>(null);
 export const pendingCount = signal(0);
 
 export async function refreshPending(token: string): Promise<void> {
   try {
-    const p = await admin(token).pending();
+    const p: Counted = await admin(token).pending();
     pending.value = p;
-    pendingCount.value = p.llamadas.length + p.fallas.length + p.cobros.length;
+    pendingCount.value = KINDS.reduce((n, kind) => n + p[kind].length + hidden(p, kind), 0);
   } catch {
     // Es un contador; si falla se vuelve a pedir después.
   }
@@ -63,16 +68,23 @@ const Problem = ({ text }: { text: string | null }) => <div role="alert">{text &
 function Remove({ label, ask, yes, onYes }: { label: string; ask: string; yes: string; onYes(): void }) {
   const sure = useSignal(false);
   if (!sure.value) return <button type="button" class="boton boton-texto" onClick={() => { sure.value = true; }}>{label}</button>;
+  return <Sure ask={ask} yes={yes} onYes={() => { sure.value = false; onYes(); }} onNo={() => { sure.value = false; }} />;
+}
+function Sure({ ask, yes, onYes, onNo }: { ask: string; yes: string; onYes(): void; onNo(): void }) {
+  const no = useRef<HTMLButtonElement>(null);
+  useEffect(() => no.current?.focus(), []);
   return (
     <div class="seguro" role="group" aria-label={ask}>
       <p>{ask}</p>
-      <button type="button" class="boton boton-peligro" onClick={() => { sure.value = false; onYes(); }}>{yes}</button>
-      <button type="button" class="boton" ref={(b) => b?.focus()} onClick={() => { sure.value = false; }}>No, dejarlo</button>
+      <button type="button" class="boton boton-peligro" onClick={onYes}>{yes}</button>
+      <button type="button" class="boton" ref={no} onClick={onNo}>No, dejarlo</button>
     </div>
   );
 }
 
 /* ───────── pendientes ───────── */
+
+const More = ({ n }: { n: number }) => (n > 0 ? <p class="grupo-meta">Hay {n} más. {n === 1 ? 'Aparece' : 'Aparecen'} al resolver lo de esta lista.</p> : null);
 
 function PendingList({ s }: { s: Session }) {
   const error = useSignal<string | null>(null);
@@ -103,6 +115,7 @@ function PendingList({ s }: { s: Session }) {
               </li>
             ))}
           </ul>
+          <More n={hidden(p, 'llamadas')} />
         </section>
       )}
       {p.fallas.length > 0 && (
@@ -116,6 +129,7 @@ function PendingList({ s }: { s: Session }) {
               </li>
             ))}
           </ul>
+          <More n={hidden(p, 'fallas')} />
         </section>
       )}
       {p.cobros.length > 0 && (
@@ -134,6 +148,7 @@ function PendingList({ s }: { s: Session }) {
               </li>
             ))}
           </ul>
+          <More n={hidden(p, 'cobros')} />
         </section>
       )}
     </>
@@ -148,6 +163,8 @@ function Kiosks({ s }: { s: Session }) {
   const pairing = useSignal<(Pairing & { name: string }) | null>(null);
   const secret = useSignal<{ name: string; value: string } | null>(null);
   const adding = useSignal(false);
+  /** El tótem que no se dejó quitar porque tiene un cobro abierto. */
+  const charging = useSignal<string | null>(null);
   const f = useSignal({ name: '', place: '' });
   const api = admin(s.token);
   const status = new Map(s.desk.kiosks.value?.map((k) => [k.id, k.online]));
@@ -173,6 +190,16 @@ function Kiosks({ s }: { s: Session }) {
     });
   };
 
+  const remove = (id: string, force = false) => attempt(async () => {
+    charging.value = null;
+    try {
+      await (force ? api_(`/api/totems/${encodeURIComponent(id)}?forzar=1`, { token: s.token, method: 'DELETE' }) : api.removeKiosk(id));
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'cobro_en_curso')) throw e;
+      charging.value = id;
+    }
+  });
+
   return (
     <>
       <Problem text={error.value} />
@@ -191,11 +218,14 @@ function Kiosks({ s }: { s: Session }) {
         {list.value?.map((k) => (
           <li key={k.id}>
             <div><b>{k.place}</b><p>{k.name}. {stateOf(k)}.</p></div>
-            <div class="grupo-botones">
+            {charging.value === k.id ? (
+              <Sure ask={`El tótem ${ofPlace(k.place)} tiene un cobro en curso. Lo normal es esperar unos minutos. Si se lo robaron, quítelo ya: si alguien había puesto su tarjeta, ese cobro queda en Pendientes.`}
+                yes="Quitarlo de todos modos" onYes={() => void remove(k.id, true)} onNo={() => { charging.value = null; }} />
+            ) : <div class="grupo-botones">
               <button type="button" class="boton" onClick={() => void attempt(async () => { pairing.value = { ...(await api.pair(k.id)), name: `${k.place}, ${k.name}` }; })}>Dar código nuevo</button>
               <Remove label={k.bridge ? 'Cambiar secreto del lector' : 'Conectar lector'} ask={k.bridge ? '¿Crear otro secreto? El actual deja de servir y habrá que ponerlo en el lector.' : '¿Crear el secreto para firmar los pagos de este lector?'} yes="Sí, crearlo" onYes={() => void attempt(async () => { secret.value = { name: k.place, value: await api.bridgeSecret(k.id) }; })} />
-              <Remove label="Quitar" ask={`¿Quitar el tótem ${ofPlace(k.place)}? Se desconecta enseguida.`} yes="Sí, quitarlo" onYes={() => void attempt(async () => { await api.removeKiosk(k.id); })} />
-            </div>
+              <Remove label="Quitar" ask={`¿Quitar el tótem ${ofPlace(k.place)}? Se desconecta enseguida.`} yes="Sí, quitarlo" onYes={() => void remove(k.id)} />
+            </div>}
           </li>
         ))}
       </ul>

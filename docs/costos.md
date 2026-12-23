@@ -49,7 +49,7 @@ Supuestos: 30 días, 40 visitas y 10 llamadas de 5 minutos por tótem al día, *
 
 Para sus números: `5 + visitas × 0.0089 − 3.30 + (GB − 1,000) × 0.05`, sin contar lo que dé negativo.
 
-Peticiones, base de datos y conexiones quedan, con estos volúmenes, muy por debajo de lo que incluye el plan; no se calcularon. El objeto que coordina todo duerme entre mensajes y por eso no cobra tiempo.
+Peticiones, base de datos y conexiones quedan, con estos volúmenes, muy por debajo de lo que incluye el plan; no se calcularon. El objeto que coordina todo duerme cuando no hay nadie, y durante una llamada despierta cada 10 segundos. Aunque pasara despierto el mes entero serían unos 332,000 GB-s, y el plan incluye 400,000.
 
 ## Cómo gastar menos
 

@@ -33,9 +33,11 @@ const SPEECH = { burst: 6, perSecond: 0.4 };
  * Cuando se va la luz nadie avisa: el WebSocket queda abierto de este lado. Las pantallas
  * mandan "ping" cada 15 s, así que varios seguidos sin llegar significan que ya no están.
  * El asesor tiene más margen porque el navegador atrasa los relojes de una pestaña oculta.
+ * En llamada no los atrasa, y del otro lado hay alguien viendo una imagen congelada: ahí se
+ * espera menos y se revisa más seguido.
  */
-const SILENCE = { totem: 50_000, asesor: 130_000 } as const;
-const SWEEP_EVERY = 30_000;
+const SILENCE = { totem: 50_000, asesor: 130_000, call: 35_000 } as const;
+const SWEEP_EVERY = { idle: 30_000, call: 10_000 } as const;
 
 export class HubDO extends DurableObject<Env> {
   private readonly hub: Hub;
@@ -136,8 +138,10 @@ export class HubDO extends DurableObject<Env> {
   private schedule(): void {
     this.write('wake', JSON.stringify(this.hubWake));
     // Solo mientras hay alguien siendo atendido; con la oficina vacía el objeto duerme.
-    if (Object.keys(this.hub.state.sessions).length === 0) this.sweepAt = null;
-    else if (this.sweepAt === null || this.sweepAt <= Date.now()) this.sweepAt = Date.now() + SWEEP_EVERY;
+    const sessions = Object.values(this.hub.state.sessions);
+    const next = Date.now() + (sessions.some((s) => s.mode === 'llamada') ? SWEEP_EVERY.call : SWEEP_EVERY.idle);
+    if (sessions.length === 0) this.sweepAt = null;
+    else if (this.sweepAt === null || this.sweepAt <= Date.now() || this.sweepAt > next) this.sweepAt = next;
     const times = [this.hubWake, this.outbox.nextAt(), this.nextExpiry(), this.sweepAt].filter((t): t is number => t !== null);
     const at = times.length ? Math.min(...times) : null;
     if (at === this.alarmAt) return;
@@ -159,7 +163,8 @@ export class HubDO extends DurableObject<Env> {
       const a = attachmentOf(ws);
       if (!a || !this.isCurrent(a)) continue;
       const last = Math.max(a.openedAt, this.heard.get(a.connId) ?? 0, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
-      if (now - last > (a.peer.startsWith('totem:') ? SILENCE.totem : SILENCE.asesor)) await this.expel(ws, a, CLOSE.silent, 'Sin señal');
+      const patience = this.inCall(a.peer) ? SILENCE.call : a.peer.startsWith('totem:') ? SILENCE.totem : SILENCE.asesor;
+      if (now - last > patience) await this.expel(ws, a, CLOSE.silent, 'Sin señal');
     }
   }
 
@@ -218,7 +223,7 @@ export class HubDO extends DurableObject<Env> {
     if (pace === 'slow') return send(ws, { t: 'error', code: 'no_permitido', message: 'Un momento, por favor. Hable de nuevo en unos segundos.' });
     try {
       // Antes de prometerle a alguien que hay un asesor libre, se confirma que siga ahí.
-      if (Date.now() - this.sweptAt > SWEEP_EVERY / 3) await this.sweep();
+      if (Date.now() - this.sweptAt > SWEEP_EVERY.call) await this.sweep();
       await this.hub.receive(a.peer, a.connId, msg);
     } catch (e) {
       console.error('fallo del hub', e instanceof Error ? `${e.name}: ${e.message}` : 'desconocido');
@@ -314,6 +319,8 @@ export class HubDO extends DurableObject<Env> {
     }
   }
   async endLogin(sid: string): Promise<void> {
+    // Un boleto pedido antes de salir abriría la consola otra vez.
+    this.ctx.storage.sql.exec("DELETE FROM tickets WHERE json_extract(who, '$.sid') = ?", sid);
     for (const ws of this.ctx.getWebSockets()) {
       const a = attachmentOf(ws);
       if (a?.sid === sid) await this.expel(ws, a, CLOSE.revoked, 'Sesión cerrada');
