@@ -121,7 +121,7 @@ const Luna = () => (
 /** Puerta de dos hojas cerrada, con su rótulo de almuerzo. 170 × 400, base en y=0. */
 export const Puerta = () => (
   <g>
-    <text x="85" y="-462" text-anchor="middle" font-size="31" font-weight="760" letter-spacing="-0.500" fill="#ffffff">Fibra del Valle</text>
+    <text x="85" y="-462" text-anchor="middle" font-size="31" font-weight="700" letter-spacing="-0.500" fill="#ffffff">Fibra del Valle</text>
     <text x="85" y="-436" text-anchor="middle" font-size="17" fill="#fdeec9">Internet para su casa</text>
     <rect x="-16" y="-416" width="202" height="416" fill="#ffffff" />
     <rect x="-16" y="-416" width="16" height="416" fill="#c9d5ee" />

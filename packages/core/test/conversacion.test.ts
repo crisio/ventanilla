@@ -70,14 +70,14 @@ describe('el lector solo se enciende con un sí', () => {
 
   it.each(['Sí, señorita', 'quiero pagar', 'con tarjeta', 'sí, quiero cancelar la factura', 'dale pues'])('"%s" sí lo enciende', async (said) => {
     const v = await offered();
-    expect(await v.hear(said)).toContain('ya encendí el lector por L 899.00');
-    expect(v.pay()).toMatchObject({ amountCents: 89900, state: 'esperando_tarjeta' });
+    expect(await v.hear(said)).toContain('ya encendí el lector por L 999.99');
+    expect(v.pay()).toMatchObject({ amountCents: 99999, state: 'esperando_tarjeta' });
   });
 
   it('si no queda claro, pregunta con el monto; y ahí el sí vale', async () => {
     const v = await offered();
-    expect(await v.hear('quiero cancelar')).toBe('¿Enciendo el lector para pagar L 899.00? Dígame «sí», o «ahora no».');
-    expect(v.say().speech).toContain('ochocientos noventa y nueve lempiras');
+    expect(await v.hear('quiero cancelar')).toBe('¿Enciendo el lector para pagar L 999.99? Dígame «sí», o «ahora no».');
+    expect(v.say().speech).toContain('novecientos noventa y nueve lempiras con noventa y nueve centavos');
     await v.hear('sí');
     expect(v.pay()!.state).toBe('esperando_tarjeta');
   });
@@ -142,7 +142,7 @@ describe('con el lector encendido', () => {
 
   it.each(['Ayúdeme', 'no puedo', 'no me la agarra', '¿la meto aquí?', 'sí', 'espere que busco la tarjeta'])('"%s" no lo apaga, y Lucía dice cómo seguir y cómo salir', async (said) => {
     const v = await readerOn();
-    expect(await v.hear(said)).toMatch(/sigue encendido por L 899\.00.*dígame «no» y lo apago/);
+    expect(await v.hear(said)).toMatch(/sigue encendido por L 999\.99.*dígame «no» y lo apago/);
     expect(v.say().speech).not.toMatch(/[«»]/);
     expect(v.pay()!.state).toBe('esperando_tarjeta');
   });
@@ -209,7 +209,8 @@ describe('cambiar de cuenta', () => {
     expect(v.pay()).toBeUndefined();
     // Decir el monto no es dictar un código
     const w = await offered('2045');
-    expect(await w.hear('quiero pagar los mil ciento noventa y ocho')).toContain('L 1,198.00');
+    expect(await w.hear('quiero pagar los mil quinientos noventa y nueve')).toContain('L 1,599.98');
+    expect(await w.hear('quiero pagar los mil seiscientos')).toContain('L 1,599.98');
     expect(w.data.store.audit.filter((a) => a.action === 'cliente.abrir')).toHaveLength(1);
   });
 
@@ -298,9 +299,9 @@ describe('lo que se paga y lo que falta', () => {
     await v.kiosk({ t: 'pago_avance', paymentId: v.pay()!.id });
     await v.op({ t: 'colgar' });
     await v.result(true);
-    expect(v.text()).toBe('¡Listo! Su pago de L 599.00 fue aprobado. Todavía le queda una factura por L 599.00. ¿Le ayudo con algo más?');
+    expect(v.text()).toBe('¡Listo! Su pago de L 799.99 fue aprobado. Todavía le queda una factura por L 799.99. ¿Le ayudo con algo más?');
     expect(v.say().choices[0]).toMatchObject({ id: 'pagar', label: 'Pagar lo que falta' });
-    expect(await v.hear('quiero pagar')).toContain('una factura pendiente por L 599.00');
+    expect(await v.hear('quiero pagar')).toContain('una factura pendiente por L 799.99');
     await v.hear('sí');
     await v.result(true);
     expect(v.text()).toContain('su internet ya está reactivado');
@@ -308,7 +309,7 @@ describe('lo que se paga y lo que falta', () => {
 
   it('un cobro tardío de otra cuenta no cambia la que está abierta', () => {
     const ramon = toPublic(DEMO_CUSTOMERS[0]!);
-    const late = { id: 'p1', customerCode: '4127', invoiceIds: ['F-4127-202612'], amountCents: 89900, state: 'aprobado', serviceActive: true } as Payment;
+    const late = { id: 'p1', customerCode: '4127', invoiceIds: ['F-4127-202612'], amountCents: 99999, state: 'aprobado', serviceActive: true } as Payment;
     const r = advance({ ...newAssistant(), step: 'algo_mas', account: ramon }, { type: 'pago', payment: late }, ctx());
     expect(r.state.account).toEqual(ramon);
     expect(r.say!.text).not.toContain('reactivado');
@@ -402,7 +403,7 @@ describe('volver de una llamada', () => {
     await charge(v);
     expect(v.pay()!.state).toBe('esperando_tarjeta');
     await drop(v);
-    expect(v.text()).toContain('El lector sigue encendido por L 899.00');
+    expect(v.text()).toContain('El lector sigue encendido por L 999.99');
     await v.hear('no quiero pagar');
     expect(v.pay()!.state).toBe('cancelado');
   });
@@ -489,7 +490,7 @@ describe('quien llega y quien se va', () => {
 describe('preguntas de todos los días', () => {
   it('pagar una parte: explica que ella cobra todo junto', async () => {
     const v = await offered('2045');
-    expect(await v.hear('un mes nada más')).toContain('solo puedo cobrar todo junto: L 1,198.00');
+    expect(await v.hear('un mes nada más')).toContain('solo puedo cobrar todo junto: L 1,599.98');
     expect(v.say().view.kind).toBe('cuenta');
     expect(await v.hear('solo ando mil lempiras')).toContain('todo junto');
     expect(v.pay()).toBeUndefined();
@@ -508,7 +509,7 @@ describe('preguntas de todos los días', () => {
   });
   it('dice el horario completo, también de día', async () => {
     const v = await visit({ at: NOON, agents: 1 });
-    expect(await v.hear('¿a qué hora cierran?')).toMatch(/^Los asesores atienden de lunes a viernes, de ocho de la mañana a /);
+    expect(await v.hear('¿a qué hora cierran?')).toMatch(/^Los asesores atienden de lunes a sábado, de ocho de la mañana a cinco de la tarde/);
     expect(v.text()).not.toMatch(/doce de la tarde|a al|de al/);
   });
   it('dice que es una asistente virtual', async () => {

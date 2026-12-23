@@ -76,7 +76,7 @@ function Bar({ s }: { s: Session }) {
   const drawer = s.role === 'supervisor' ? 'Administrar' : 'Pendientes';
   return (
     <header class="barra">
-      <Wordmark size={30} />
+      <Wordmark alto={30} />
       {desk.ready.value && (
         <div class="turno" role="radiogroup" aria-label="Su disponibilidad">
           <button type="button" role="radio" aria-checked={on} onClick={() => desk.setAvailable(true)}>Disponible</button>
@@ -104,7 +104,7 @@ function Bar({ s }: { s: Session }) {
 function Replaced() {
   return (
     <main class="reemplazo">
-      <Logo size={96} />
+      <Logo alto={72} />
       <h1>Usted abrió la consola en otra ventana</h1>
       <p>Solo una puede recibir llamadas. Puede cerrar esta, o seguir trabajando aquí.</p>
       <button type="button" class="boton boton-principal boton-grande" onClick={takeBack}>Seguir en esta ventana</button>

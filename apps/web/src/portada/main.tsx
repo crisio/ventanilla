@@ -21,7 +21,7 @@ function Portada() {
         <div class="cielo">
           <Cerros altura={0.6} sol={760} />
           <nav aria-label="Principal">
-            <a class="marca" href="#inicio" aria-label="Ventanilla, inicio"><Wordmark size={34} /></a>
+            <a class="marca" href="#inicio" aria-label="Ventanilla, inicio"><Wordmark alto={34} /></a>
             <ul>
               <li><a href="#visita">Cómo funciona</a></li>
               <li><a href="#costos">Costos</a></li>
@@ -156,7 +156,7 @@ function Portada() {
             <a class="boton" href={DEMO}>Ver la demostración</a>
           </div>
           <div class="ancho base">
-            <Wordmark size={26} tone="claro" />
+            <Wordmark alto={26} tone="claro" />
             <p>Prototipo. La empresa, los clientes y los cobros de la demostración son ficticios.</p>
             <p class="enlaces">
               <a href={local('totem/')} target="_blank" rel="noopener">Tótem de prueba</a>

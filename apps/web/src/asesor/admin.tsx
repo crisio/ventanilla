@@ -214,7 +214,7 @@ function Kiosks({ s }: { s: Session }) {
       {adding.value ? (
         <form class="cajon-forma" onSubmit={add}>
           <h2>Agregar un tótem</h2>
-          <Field label="Lugar" value={f.value.place} onInput={(place) => { f.value = { ...f.value, place }; }} maxLength={60} placeholder="Gracias, Lempira" autofocus hint="Así aparece cuando alguien espera." />
+          <Field label="Lugar" value={f.value.place} onInput={(place) => { f.value = { ...f.value, place }; }} maxLength={60} placeholder="Santa Rosa de Copán" autofocus hint="Así aparece cuando alguien espera." />
           <Field label="Nombre" value={f.value.name} onInput={(name) => { f.value = { ...f.value, name }; }} maxLength={40} placeholder="Tótem de la entrada" />
           <div class="grupo-botones"><button class="boton boton-principal">Agregar y ver el código</button><button type="button" class="boton" onClick={() => { adding.value = false; }}>Cancelar</button></div>
         </form>

@@ -42,10 +42,16 @@ function clockOffset(): number {
 }
 
 const FAQ: [RegExp, string][] = [
-  [/plan|precio|mega|velocidad|cuesta/, 'Tenemos tres planes: 30 megas a 599 lempiras, 60 megas a 899, y 100 megas a 1,199 al mes.'],
-  [/contrat|instal|requisito|nuevo servicio/, 'Para contratar necesita su identidad y un recibo público de la casa. La instalación tarda de dos a cuatro días hábiles.'],
-  [/efectivo|billete/, 'Aquí solo recibo tarjetas de crédito y débito; no puedo recibir efectivo.'],
-  [/vence|fecha de pago|cuando (tengo que )?pag/, 'Las facturas vencen el día cinco de cada mes. El servicio se suspende diez días después y se reactiva al pagar.'],
+  [/disney/, 'Disney+ Standard cuesta L 319 al mes y Disney+ Premium, L 469. Se agregan a su plan.'],
+  [/canal|television|\btv\b|tele\b|futbol/, 'Todos los planes traen la app ASI TV con más de 115 canales. Con los paquetes adicionales llega hasta 253.'],
+  [/instal|cuanto tarda/, 'Con cobertura confirmada, la instalación se hace en menos de 24 horas.'],
+  [/contrat|requisito|nuevo servicio/, 'Puede contratar en cualquiera de las 14 oficinas, donde el primer mes es gratis, o en asi.hn.'],
+  [/garantia/, 'Todos los planes tienen garantía de 30 días.'],
+  [/plan|precio|mega|velocidad|cuesta/, 'Hay cuatro planes: 250 Mbps a L 799.99, 500 a L 999.99, 900 a L 1,199.99 y 1000 a L 2,999.99 al mes, con impuestos incluidos.'],
+  [/oficina|sucursal|tienda|donde estan/, 'ASI tiene 14 oficinas. Abren de lunes a sábado, de 8 de la mañana a 5 de la tarde.'],
+  [/telefono de|numero de|whatsapp/, 'Atención al cliente es el 2544-0601, y ventas, el 3270-2550.'],
+  [/efectivo|billete/, 'Aquí solo recibo tarjetas de crédito y débito. En efectivo puede pagar en las oficinas de ASI.'],
+  [/vence|fecha de pago|cuando (tengo que )?pag/, 'La fecha de vencimiento viene en su factura. Si el servicio se suspende por falta de pago, se reactiva solo al pagar.'],
   [/robot|maquina|persona real|eres real|es usted real|inteligencia/, 'Soy una asistente virtual, no una persona. Si prefiere, le busco a alguien de verdad.'],
 ];
 const answerLocally = async (text: string): Promise<Understanding | null> => {

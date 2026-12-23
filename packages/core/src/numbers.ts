@@ -45,6 +45,16 @@ export function speakMoney(cents: number): string {
   return c ? `${head} con ${toWords(c, true)} ${c === 1 ? 'centavo' : 'centavos'}` : head;
 }
 
+/** Cómo se dice en voz alta lo que en la pantalla va abreviado. "ASI" se lee como palabra: «así». */
+export function aloud(text: string): string {
+  return text
+    .replace(/[«»]/g, '')
+    .replace(/\basi\.hn\b/gi, 'así punto hache ene')
+    .replace(/\bASI\b/g, 'Así')
+    .replace(/\bL\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)/g, (_, whole: string, cents?: string) => speakMoney(Number(whole.replace(/,/g, '')) * 100 + Number(cents ?? 0)))
+    .replace(/\bMbps\b/g, 'megas');
+}
+
 export function normalize(text: string): string {
   return text
     .toLowerCase()

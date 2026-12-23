@@ -23,7 +23,7 @@
 .campo textarea {
   width: 100%;
   padding: 12px 16px;
-  border: 2px solid var(--piedra);
+  border: 2px solid var(--linea);
   border-radius: var(--r2);
   background: var(--blanco);
   font-size: 18px;
@@ -34,10 +34,10 @@
   border-color: var(--tinta-2);
 }
 .campo textarea:focus-visible {
-  border-color: var(--anil);
+  border-color: var(--azul);
 }
 .seguro-calmo {
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .seguro .seguro-nota {
   color: var(--tinta-2);
@@ -54,7 +54,7 @@
   overflow: hidden;
   padding: 62px 28px 0;
   border-radius: var(--r3);
-  background: linear-gradient(var(--anil) 0 0) top / 100% calc(100% - 26px) no-repeat, var(--teja);
+  background: linear-gradient(var(--azul) 0 0) top / 100% calc(100% - 26px) no-repeat, var(--rojo);
   color: var(--blanco);
 }
 .hoy > svg {
@@ -80,7 +80,7 @@
   overflow: hidden;
   aspect-ratio: 5 / 6;
   border-radius: 999px 999px 0 0;
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .ventana-rostro .hojas {
   font-size: 11px;
@@ -106,7 +106,7 @@
   grid-column: 1 / -1;
 }
 .rostros .ventana-rostro {
-  background: var(--piedra);
+  background: var(--linea);
 }
 .invita {
   display: grid;
@@ -114,7 +114,7 @@
   justify-items: start;
   padding: 26px 28px 28px;
   border-radius: var(--r3);
-  background: var(--ocre-claro);
+  background: var(--amarillo-claro);
 }
 .invita h2 {
   font-size: 26px;
@@ -128,7 +128,7 @@
   width: 100vw;
   /* Lo que queda debajo de la cabecera fija. */
   scroll-padding-block: 150px 24px;
-  background: var(--cal);
+  background: var(--fondo);
 }
 .cajon-taller[open] {
   animation-name: aparece;
@@ -144,8 +144,8 @@
   top: 0;
   z-index: 3;
   padding: 14px clamp(20px, 4vw, 56px) 12px;
-  border-bottom: 2px solid var(--cal-2);
-  background: var(--cal);
+  border-bottom: 2px solid var(--fondo-2);
+  background: var(--fondo);
 }
 .taller-cabeza > header {
   display: grid;
@@ -177,11 +177,11 @@
   border: 0;
   border-radius: var(--r2);
   background: transparent;
-  font-weight: 620;
+  font-weight: 600;
   text-align: start;
 }
 .etapas button:hover:not(:disabled) {
-  background: var(--cal-2);
+  background: var(--fondo-2);
 }
 .etapas button:disabled {
   color: var(--tinta-2);
@@ -192,7 +192,7 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 2px solid var(--piedra);
+  border: 2px solid var(--linea);
   border-radius: 50%;
   font-style: normal;
   line-height: 1;
@@ -202,12 +202,12 @@
   color: var(--verde);
 }
 .etapas button[aria-current] {
-  background: var(--anil-claro);
-  color: var(--anil-noche);
+  background: var(--azul-claro);
+  color: var(--noche);
 }
 .etapas button[aria-current] i:nth-child(1) {
-  border-color: var(--anil);
-  background: var(--anil);
+  border-color: var(--azul);
+  background: var(--azul);
   color: var(--blanco);
 }
 .taller-llaman {
@@ -219,7 +219,7 @@
   margin-bottom: 10px;
   padding: 10px 10px 10px 18px;
   border-radius: var(--r2);
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .taller-lado {
   grid-area: lado;
@@ -271,7 +271,7 @@
   align-items: center;
   padding: 14px 18px;
   border-radius: var(--r2);
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .paso-nota > :first-child {
   flex: none;
@@ -295,7 +295,7 @@
   align-items: center;
   height: 100dvh;
   padding: 64px 32px 24px;
-  background: linear-gradient(var(--teja) 0 0) bottom / 100% 14px no-repeat, var(--anil);
+  background: linear-gradient(var(--rojo) 0 0) bottom / 100% 14px no-repeat, var(--azul);
   color: var(--blanco);
 }
 .taller-pared > svg {
@@ -309,7 +309,7 @@
   max-width: 100%;
   padding: 10px;
   border-radius: 26px;
-  background: var(--anil-noche);
+  background: var(--noche);
   box-shadow: -14px 18px 0 rgb(11 24 64 / 0.35);
 }
 .pantalla {
@@ -319,7 +319,7 @@
   width: 100%;
   height: 100%;
   border-radius: 17px;
-  background: var(--anil-hondo);
+  background: var(--marino);
 }
 .pantalla > * {
   grid-area: 1 / 1;
@@ -396,10 +396,10 @@
   color: var(--tinta);
 }
 .pie-mal {
-  background: var(--teja-claro);
+  background: var(--rojo-claro);
 }
 .pie-duda {
-  background: var(--ocre-claro);
+  background: var(--amarillo-claro);
 }
 .pie-mal svg,
 .pie-duda svg {
@@ -479,10 +479,10 @@
   inset: 44% 14% auto;
   padding: 10px 12px;
   border-radius: var(--r1);
-  background: var(--cal);
+  background: var(--fondo);
   color: var(--tinta);
   font-size: 18px;
-  font-weight: 620;
+  font-weight: 600;
   text-align: center;
   opacity: 0;
   transition: opacity 0.3s;
@@ -505,7 +505,7 @@
 .describe legend {
   margin-bottom: 6px;
   padding: 0;
-  font-weight: 620;
+  font-weight: 600;
 }
 .sugeridos {
   display: grid;
@@ -533,7 +533,7 @@
   transform: translateY(-3px);
 }
 .sugeridos button[aria-pressed='true'] .dibujo {
-  outline: 4px solid var(--anil);
+  outline: 4px solid var(--azul);
   outline-offset: 3px;
 }
 .sugeridos span {
@@ -554,7 +554,7 @@
   border-radius: 11px;
 }
 .genero .turno button[aria-checked='true'] {
-  background: var(--anil);
+  background: var(--azul);
 }
 .colores {
   display: flex;
@@ -569,7 +569,7 @@
   border-radius: var(--r1);
 }
 .colores button[aria-pressed='true'] {
-  outline: 4px solid var(--anil);
+  outline: 4px solid var(--azul);
   outline-offset: 2px;
 }
 .paso-fin {
@@ -605,10 +605,10 @@
   padding: 0;
   border: 0;
   border-radius: var(--r2);
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .retratos button[aria-pressed='true'] {
-  outline: 4px solid var(--anil);
+  outline: 4px solid var(--azul);
   outline-offset: 3px;
 }
 .retratos img {
@@ -628,7 +628,7 @@
   border-radius: var(--r1);
   background: var(--verde);
   color: var(--blanco);
-  font-weight: 620;
+  font-weight: 600;
 }
 .caminos {
   display: grid;
@@ -641,7 +641,7 @@
 }
 .caminos > div + div {
   padding-top: 22px;
-  border-top: 2px solid var(--cal-2);
+  border-top: 2px solid var(--fondo-2);
 }
 .caminos h3,
 .tramo h3,
@@ -655,7 +655,7 @@
   align-items: center;
   padding: 16px 18px;
   border-radius: var(--r2);
-  background: var(--ocre-claro);
+  background: var(--amarillo-claro);
 }
 .sin-llave p {
   flex: 1 1 280px;
@@ -663,7 +663,7 @@
 .boton-costo b {
   padding-left: 12px;
   border-left: 2px solid color-mix(in oklab, currentcolor 32%, transparent);
-  font-weight: 620;
+  font-weight: 600;
 }
 .gasto {
   display: grid;
@@ -671,7 +671,7 @@
   width: 100%;
   padding: 18px 20px;
   border-radius: var(--r2);
-  background: var(--ocre-claro);
+  background: var(--amarillo-claro);
   color: var(--tinta);
 }
 .gasto > p:first-child {
@@ -683,7 +683,7 @@
 .receta {
   width: 100%;
   padding: 12px;
-  border: 2px solid var(--piedra);
+  border: 2px solid var(--linea);
   border-radius: var(--r1);
   background: var(--blanco);
   color: var(--tinta);
@@ -729,16 +729,16 @@
   overflow: hidden;
   aspect-ratio: 9 / 16;
   margin-bottom: 6px;
-  border: 5px solid var(--anil);
+  border: 5px solid var(--azul);
   border-radius: 10px;
-  background: var(--anil-noche);
+  background: var(--noche);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .toma:hover .toma-vano {
-  border-color: var(--anil-hondo);
+  border-color: var(--marino);
 }
 .toma[aria-pressed='true'] .toma-vano {
-  box-shadow: 0 0 0 4px var(--cal), 0 0 0 8px var(--anil);
+  box-shadow: 0 0 0 4px var(--fondo), 0 0 0 8px var(--azul);
 }
 .toma-vano > img {
   width: 100%;
@@ -756,7 +756,7 @@
   content: '';
   position: absolute;
   inset: 0 calc(50% - 2px);
-  background: var(--ocre);
+  background: var(--amarillo);
   box-shadow: 0 0 18px 7px rgb(244 173 31 / 0.75);
   animation: enciende 2.4s ease-in-out infinite alternate;
 }
@@ -769,7 +769,7 @@
   position: absolute;
   inset: auto auto 0 0;
   height: 8px;
-  background: var(--ocre);
+  background: var(--amarillo);
   transition: inline-size 0.3s;
 }
 .toma-marca {
@@ -780,11 +780,11 @@
   height: 28px;
   padding: 4px;
   border-radius: 50%;
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
 }
 .toma[data-tono='mal'] .toma-marca {
-  background: var(--teja);
+  background: var(--rojo);
   color: var(--blanco);
 }
 .toma-estado {
@@ -793,16 +793,16 @@
 }
 .toma[data-tono='bien'] .toma-estado {
   color: var(--verde);
-  font-weight: 620;
+  font-weight: 600;
 }
 .toma[data-tono='mal'] .toma-estado {
-  color: var(--teja);
-  font-weight: 620;
+  color: var(--rojo);
+  font-weight: 600;
 }
 .toma[data-tono='duda'] .toma-estado,
 .toma[data-tono='espera'] .toma-estado {
-  color: var(--ocre-tinta);
-  font-weight: 620;
+  color: var(--amarillo-tinta);
+  font-weight: 600;
 }
 
 /* ───────── conversar ───────── */
@@ -816,20 +816,20 @@
   padding: 14px 20px;
   border: 0;
   border-radius: var(--r3) var(--r3) var(--r3) 6px;
-  background: var(--anil-claro);
-  color: var(--anil-noche);
+  background: var(--azul-claro);
+  color: var(--noche);
   font-size: 18px;
   text-align: start;
   transition: background 0.2s, color 0.2s;
 }
 .frases > button:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--anil-claro) 84%, var(--anil));
+  background: color-mix(in oklab, var(--azul-claro) 84%, var(--azul));
 }
 .frases > button:disabled {
   opacity: 0.6;
 }
 .frases > button[aria-pressed='true']:nth-child(n) {
-  background: var(--anil);
+  background: var(--azul);
   color: var(--blanco);
 }
 .frases form {
@@ -862,8 +862,8 @@
   padding-inline: 15px;
 }
 .mandos .boton[aria-pressed='true'] {
-  border-color: var(--anil);
-  background: var(--anil);
+  border-color: var(--azul);
+  background: var(--azul);
   color: var(--blanco);
 }
 .estreno {
@@ -872,7 +872,7 @@
   justify-items: start;
   padding: 24px 26px;
   border-radius: var(--r3);
-  background: var(--ocre-claro);
+  background: var(--amarillo-claro);
 }
 .estreno[data-hoy='true'] {
   background: var(--verde-claro);

@@ -138,14 +138,14 @@ async function day() {
   await desk.keyboard.press('Enter');
   await desk.locator('.boton-cobrar').waitFor();
   await snap(desk, '04-asesor-cuenta');
-  assert.match(await desk.locator('.boton-cobrar').innerText(), /899\.00/);
+  assert.match(await desk.locator('.boton-cobrar').innerText(), /999\.99/);
   await desk.locator('.boton-cobrar').click();
   await kiosk.bringToFront();
   await kiosk.locator('.tarjeta').waitFor();
-  assert.match(await kiosk.locator('.cobro-monto').innerText(), /899\.00/);
+  assert.match(await kiosk.locator('.cobro-monto').innerText(), /999\.99/);
   await fits(kiosk, 'el cobro durante la llamada');
   await snap(kiosk, '05-cobro');
-  step('el lector del tótem se encendió por L 899.00');
+  step('el lector del tótem se encendió por L 999.99');
   assert.ok(await kiosk.locator('.yo-pausa').isVisible(), 'la cámara del cliente debe pausarse mientras paga');
   await desk.bringToFront();
   await desk.getByText('Video en pausa para proteger la clave').waitFor();
@@ -237,7 +237,7 @@ async function night() {
   const phone = await ctx.newPage();
   await phone.setViewportSize({ width: 390, height: 844 });
   await phone.goto(link);
-  await phone.getByText('L 899.00').first().waitFor();
+  await phone.getByText('L 999.99').first().waitFor();
   assert.match(await phone.locator('body').innerText(), /simulado/i, 'un recibo de la demo debe decir que es simulado');
   await snap(phone, '15-recibo');
   await phone.close();

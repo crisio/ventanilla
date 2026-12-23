@@ -1,7 +1,7 @@
 /* Un papelito que sale por la ranura de la ventanilla. */
 body {
   min-height: 100dvh;
-  background: var(--anil);
+  background: var(--azul);
   font-size: 18px;
 }
 main {
@@ -17,7 +17,7 @@ main::before {
   height: 16px;
   margin-top: 30px;
   border-radius: 8px;
-  background: var(--anil-noche);
+  background: var(--noche);
   box-shadow: 0 3px 0 #3558c9;
 }
 .papel {
@@ -51,13 +51,13 @@ main::before {
 }
 .empresa {
   font-size: 23px;
-  font-weight: 740;
+  font-weight: 700;
   line-height: 1.15;
 }
 h1 {
   margin-top: 2px;
   font-size: 18px;
-  font-weight: 420;
+  font-weight: 400;
   letter-spacing: 0;
 }
 .monto {
@@ -75,7 +75,7 @@ h1 {
 .simulado {
   margin: 22px -26px 0;
   padding: 13px 20px 14px;
-  background: var(--teja);
+  background: var(--rojo);
   color: #fff;
   font-size: 19px;
   font-weight: 700;
@@ -102,7 +102,7 @@ dt {
 }
 dd {
   min-width: 0;
-  font-weight: 640;
+  font-weight: 600;
   text-align: right;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -121,7 +121,7 @@ dd {
   min-height: 56px;
   border: 0;
   border-radius: var(--r1);
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
   font-weight: 700;
 }
@@ -144,7 +144,7 @@ dd {
 .fallo h1 {
   margin-top: 14px;
   font-size: 29px;
-  font-weight: 760;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .fallo p {

@@ -60,7 +60,7 @@ const stop = (p, signal = 'SIGTERM') =>
 
 const state = join(tmp, 'estado');
 const wrangler = (...a) => execFileSync('npx', ['wrangler', ...a], { cwd: api, env, stdio: 'pipe' });
-const always = JSON.stringify({ name: 'Fibra del Valle', schedule: { timeZone: 'America/Tegucigalpa', days: Array(7).fill({ open: 0, close: 1440 }) } });
+const always = JSON.stringify({ name: 'ASI Network', schedule: { timeZone: 'America/Tegucigalpa', days: Array(7).fill({ open: 0, close: 1440 }) } });
 const server = () =>
   start('npx', ['wrangler', 'dev', '--local', '--port', String(API), '--inspector-port', '0', '--persist-to', state,
     '--var', 'AUTH_PEPPER:pimienta-de-prueba-0123456789', '--var', 'SETUP_TOKEN:clave-de-instalacion', '--var', 'PAYMENTS_MODE:puente',
@@ -117,7 +117,7 @@ try {
   await desk.getByRole('button', { name: /Administrar/ }).click();
   await desk.getByRole('tab', { name: 'Tótems' }).click();
   await desk.getByRole('button', { name: 'Agregar un tótem' }).click();
-  await desk.getByLabel('Lugar').fill('Gracias, Lempira');
+  await desk.getByLabel('Lugar').fill('Santa Rosa de Copán');
   await desk.getByLabel('Nombre', { exact: true }).fill('Tótem de la entrada');
   await desk.getByRole('button', { name: 'Agregar y ver el código' }).click();
   const code = (await desk.locator('.codigo-n').innerText()).replace(/\s/g, '');
@@ -204,7 +204,7 @@ try {
 
   const phone = watch(await (await context({ width: 390, height: 844 })).newPage(), 'teléfono');
   await phone.goto(link);
-  await phone.getByText('L 899.00').first().waitFor();
+  await phone.getByText('L 999.99').first().waitFor();
   assert.match(await phone.locator('body').innerText(), /Ramón M\./);
   await phone.close();
   step('el recibo sale del servidor con su llave');

@@ -104,7 +104,7 @@ function Bar() {
   const { notice } = track.value;
   return (
     <header class="barra">
-      <a class="casa" href={BASE} aria-label="Volver a la portada"><Logo size={38} tone="claro" /></a>
+      <a class="casa" href={BASE} aria-label="Volver a la portada"><Logo alto={38} tone="claro" /></a>
       <div class="paso" aria-live="polite">
         <p class="paso-titulo">
           {s ? <><b data-donde={s.where}>{PLACE[s.where]}</b> {s.title}</> : 'Visita terminada. Empiece de nuevo o cambie la hora'}
@@ -143,7 +143,7 @@ function Stage() {
         <div class="mueble">
           <div class="cabezal"><i class="camara" /></div>
           <div class="pantalla">{mounted.value && <iframe title="Pantalla del tótem" src={kioskSrc.value} allow="camera; microphone; autoplay; fullscreen" />}</div>
-          <div class="panza"><Logo size={26} tone="claro" /><i class="rejilla" /></div>
+          <div class="panza"><Logo alto={26} tone="claro" /><i class="rejilla" /></div>
           <div class="pata" />
           <CardReader r={track.value.reader} />
         </div>

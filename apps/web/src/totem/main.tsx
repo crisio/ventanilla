@@ -14,7 +14,7 @@ const KEY = 'ventanilla.totem';
 const q = new URLSearchParams(location.search);
 if (q.get('marco') === '0') document.body.classList.add('sin-marco');
 
-const DEMO: KioskInfo = { id: 'demo-gracias', name: 'Tótem de Gracias', place: 'Oficina de Gracias, Lempira' };
+const DEMO: KioskInfo = { id: 'demo-santa-rosa', name: 'Tótem de Santa Rosa', place: 'Oficina de Santa Rosa de Copán' };
 
 interface Paired {
   token: string;
@@ -59,7 +59,7 @@ function App() {
     return (
       <main class="escenario">
         <section class="encendido">
-          <Logo size={72} tone="claro" />
+          <Logo alto="13cqw" tone="claro" />
           <h1>Encender la ventanilla</h1>
           <p>Vamos a pedir permiso para la cámara y el micrófono. La cámara solo nota si hay alguien enfrente; el video sale de aquí únicamente durante una llamada.</p>
           <button class="opcion primary" onClick={on}>Encender</button>
@@ -149,7 +149,7 @@ function Pair({ onDone, note }: { onDone(p: Paired): void; note?: string }) {
   return (
     <main class="escenario">
       <form class="encendido" onSubmit={(e) => void go(e)}>
-        <Logo size={72} tone="claro" />
+        <Logo alto="13cqw" tone="claro" />
         <h1>Vincular este tótem</h1>
         <p>En la consola del asesor, una supervisora crea el tótem y recibe un código de 8 caracteres.</p>
         <label>

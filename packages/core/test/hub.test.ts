@@ -52,7 +52,7 @@ describe('la historia completa: llega, pide una persona, paga y se va', () => {
     await t.op({ t: 'abrir_cuenta', code: '1002' });
     expect(t.last('asesor:a1', 'cuenta')!.account!.status).toBe('suspendido');
     await t.op({ t: 'cobrar', code: '1002', invoiceIds: ['F-1002-202612'] });
-    expect(pay(t)).toMatchObject({ amountCents: 89900, state: 'esperando_tarjeta', simulated: true });
+    expect(pay(t)).toMatchObject({ amountCents: 99999, state: 'esperando_tarjeta', simulated: true });
     expect(pay(t)).not.toHaveProperty('requestedBy');
 
     await t.kiosk({ t: 'pago_avance', paymentId: pay(t).id });
@@ -75,7 +75,7 @@ describe('la historia completa: llega, pide una persona, paga y se va', () => {
     expect(t.last('totem:k1', 'avatar')!.say.text).toContain('vuelven mañana a las ocho de la mañana');
     await t.kiosk({ t: 'dice', text: 'entonces quiero pagar el internet' });
     await t.kiosk({ t: 'dice', text: 'uno cero cero dos' });
-    expect(t.last('totem:k1', 'avatar')!.say.speech).toContain('ochocientos noventa y nueve lempiras');
+    expect(t.last('totem:k1', 'avatar')!.say.speech).toContain('novecientos noventa y nueve lempiras con noventa y nueve centavos');
     await t.kiosk({ t: 'dice', text: 'sí, por favor' });
     expect(pay(t).state).toBe('esperando_tarjeta');
     await t.kiosk({ t: 'pago_resultado', paymentId: pay(t).id, outcome: { approved: true, authCode: '1' } });
@@ -261,7 +261,7 @@ describe('presencia y espera', () => {
     await t.kiosk({ t: 'toca', id: 'pagar' });
     await t.kiosk({ t: 'toca', id: 'codigo', value: '4127' });
     await t.kiosk({ t: 'toca', id: 'si' });
-    expect(pay(t).amountCents).toBe(89900);
+    expect(pay(t).amountCents).toBe(99999);
     await t.op({ t: 'atender', sessionId: t.last('asesor:a1', 'fila')!.queue[0]!.sessionId });
     expect(t.last('asesor:a1', 'cobro')!.payment.id).toBe(pay(t).id);
   });

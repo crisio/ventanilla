@@ -82,7 +82,7 @@ function Receipt({ d }: { d: ReceiptData }) {
     <main>
       <article class="papel" aria-labelledby="t">
         <header>
-          <Logo size={44} />
+          <Logo alto={44} />
           <p class="empresa">{d.company}</p>
           <h1 id="t">Recibo de pago</h1>
         </header>
@@ -108,14 +108,14 @@ function App() {
   if (v.s === 'buscando') {
     return (
       <main aria-busy="true">
-        <div class="papel vacio"><Logo size={44} /><p role="status">Buscando su recibo</p><i /><i /><i /></div>
+        <div class="papel vacio"><Logo alto={44} /><p role="status">Buscando su recibo</p><i /><i /><i /></div>
       </main>
     );
   }
   return (
     <main>
       <div class="papel fallo" role="alert">
-        <Logo size={44} />
+        <Logo alto={44} />
         <h1>{v.title}</h1>
         <p>{v.text}</p>
       </div>

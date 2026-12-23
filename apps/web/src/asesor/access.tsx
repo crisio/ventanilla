@@ -24,7 +24,7 @@ export function Access({ boot, retry }: { boot: 'cargando' | 'listo' | string; r
         )}
       </div>
       <main class="acceso-lado">
-        <Wordmark size={34} />
+        <Wordmark alto={34} />
         <div class="acceso-caja">
           {IS_LOCAL ? <LocalForm plate={plate} />
             : boot === 'cargando' ? <p class="acceso-carga" role="status"><Spinner /> Conectando con el servidor</p>

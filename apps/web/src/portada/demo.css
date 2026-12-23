@@ -7,7 +7,7 @@ body,
 .demo {
   --pared-a: #f9dc97;
   --pared-b: #bfe3d6;
-  --piso-a: var(--teja);
+  --piso-a: var(--rojo);
   --piso-b: #0a5a45;
   --letra-pared: var(--tinta);
   --barra: 76px;
@@ -34,7 +34,7 @@ body,
   gap: 12px;
   min-height: var(--barra);
   padding: 8px 20px 12px;
-  background: var(--anil-hondo);
+  background: var(--marino);
   color: #fff;
 }
 .casa {
@@ -59,7 +59,7 @@ body,
   margin-right: 8px;
   padding: 1px 9px 2px;
   border-radius: 6px;
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
   font-size: 0.82em;
 }
@@ -95,7 +95,7 @@ body,
   display: flex;
   padding: 3px;
   border-radius: 10px;
-  background: var(--anil-noche);
+  background: var(--noche);
 }
 .hora button {
   display: flex;
@@ -110,11 +110,11 @@ body,
   font-weight: 600;
 }
 .hora button[aria-pressed='true'] {
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
 }
 [data-hora='noche'] .hora button[aria-pressed='true'] {
-  background: var(--anil-claro);
+  background: var(--azul-claro);
 }
 .avance {
   position: absolute;
@@ -132,7 +132,7 @@ body,
   background: #7fd1b6;
 }
 .avance .ahora {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 
 .sonido {
@@ -150,12 +150,12 @@ body,
 }
 .sonido .b {
   min-height: 44px;
-  background: var(--anil);
+  background: var(--azul);
   color: #fff;
 }
 .sonido .b-solo {
-  background: var(--anil-claro);
-  color: var(--anil-hondo);
+  background: var(--azul-claro);
+  color: var(--marino);
 }
 
 .barra :focus-visible,
@@ -188,7 +188,7 @@ body,
   flex: none;
   align-self: stretch;
   font-size: 17px;
-  font-weight: 640;
+  font-weight: 600;
   letter-spacing: 0;
   line-height: 30px;
   text-align: center;
@@ -204,7 +204,7 @@ body,
   color: #fff;
 }
 [data-hora='noche'] .lado[data-activo='true'] h2 span {
-  background: var(--ocre);
+  background: var(--amarillo);
   color: var(--tinta);
 }
 .lado-totem {
@@ -266,7 +266,7 @@ body,
   width: var(--a);
   height: 100%;
   border: 0;
-  background: var(--anil);
+  background: var(--azul);
 }
 .panza {
   display: flex;
@@ -359,13 +359,13 @@ body,
   background: #e06a52;
 }
 .lector-teclas i:nth-child(11) {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 .lector-teclas i:nth-child(12) {
   background: #4db394;
 }
 [data-estado='esperando_tarjeta'] .lector-pantalla {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 [data-estado='esperando_tarjeta'] .lector-cuerpo {
   color: #ffd27a;
@@ -375,7 +375,7 @@ body,
   animation: luz 1.2s steps(1) infinite;
 }
 [data-estado='procesando'] .lector-luces i {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 [data-estado='aprobado'] .lector-pantalla {
   background: #9fe0c9;
@@ -409,7 +409,7 @@ body,
   height: 100%;
   overflow: hidden;
   border-radius: 5px;
-  background: var(--cal);
+  background: var(--fondo);
 }
 .ajuste iframe {
   position: absolute;
@@ -485,7 +485,7 @@ body,
   height: 46px;
   border: 0;
   border-radius: var(--r1);
-  background: var(--cal-2);
+  background: var(--fondo-2);
 }
 .nota {
   margin-top: 4px;
@@ -503,11 +503,11 @@ body,
   border-radius: var(--r1);
   background: none;
   text-align: left;
-  font-weight: 640;
+  font-weight: 600;
   line-height: 1.3;
 }
 .pasos button:hover {
-  background: var(--cal-2);
+  background: var(--fondo-2);
 }
 .pasos small,
 td small {
@@ -524,17 +524,17 @@ td small {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: var(--anil-claro);
+  background: var(--azul-claro);
   color: #fff;
 }
 .pasos .hecho .marca {
   background: var(--verde);
 }
 .pasos [aria-current] {
-  background: var(--ocre-claro);
+  background: var(--amarillo-claro);
 }
 .pasos [aria-current] .marca {
-  background: var(--ocre);
+  background: var(--amarillo);
 }
 table {
   width: 100%;
@@ -544,19 +544,19 @@ table {
 th,
 td {
   padding: 9px 0;
-  border-top: 1px solid var(--piedra);
+  border-top: 1px solid var(--linea);
   text-align: left;
   vertical-align: top;
 }
 th {
   width: 78px;
   font-size: 23px;
-  font-weight: 760;
+  font-weight: 700;
   line-height: 1.1;
 }
 td:last-child {
   text-align: right;
-  font-weight: 640;
+  font-weight: 600;
   white-space: nowrap;
 }
 .opciones {
@@ -566,8 +566,8 @@ td:last-child {
   margin-top: 22px;
 }
 .opciones .b {
-  background: var(--anil-claro);
-  color: var(--anil-hondo);
+  background: var(--azul-claro);
+  color: var(--marino);
 }
 .opciones p {
   color: var(--tinta-2);
@@ -603,7 +603,7 @@ td:last-child {
   margin-top: 12px;
   padding: 0 26px;
   border-radius: var(--r1);
-  background: var(--anil);
+  background: var(--azul);
   color: #fff;
   font-size: 22px;
   font-weight: 700;
@@ -655,7 +655,7 @@ td:last-child {
   .pestanas {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    background: var(--anil-hondo);
+    background: var(--marino);
   }
   .pestanas button {
     display: flex;
@@ -666,7 +666,7 @@ td:last-child {
     border: 0;
     background: none;
     color: #fff;
-    font-weight: 640;
+    font-weight: 600;
   }
   .pestanas [aria-selected='true'] {
     background: var(--pared-a);
@@ -678,7 +678,7 @@ td:last-child {
   .aqui {
     padding: 1px 8px;
     border-radius: 6px;
-    background: var(--ocre);
+    background: var(--amarillo);
     color: var(--tinta);
     font-size: 14px;
   }

@@ -1,6 +1,6 @@
 import { CANCELLED_AT_READER } from './types.ts';
 import type { Availability, CompanyConfig, Payment, PublicAccount } from './types.ts';
-import { formatMoney, speakMoney, spellDigits, toWords } from './numbers.ts';
+import { aloud, formatMoney, speakMoney, spellDigits, toWords } from './numbers.ts';
 import { greetingFor, speakSchedule } from './schedule.ts';
 import type { Understanding } from './understand.ts';
 
@@ -128,6 +128,9 @@ const NONE: View = { kind: 'ninguna' };
 type SayInput = Omit<Partial<Say>, 'text'> & { text: string; asks?: Asked | null | undefined };
 const TAPS = ['persona', 'pagar', 'sin_servicio', 'que_me_llamen', 'si', 'no', 'adios', 'detener', 'otra_cuenta'] as const;
 
+/** "Mil seiscientos" también es el monto cuando la factura dice L 1,599.98. */
+const owes = (digits: string, a: PublicAccount | null): boolean => !!a && [Math.trunc, Math.ceil].some((f) => digits === String(f(a.pendingCents / 100)));
+
 export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Step {
   const s: AssistantState = { ...prev };
   const effects: Effect[] = [];
@@ -140,7 +143,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
 
   const done = (i: SayInput | null): Step => {
     if (!i) return { state: s, say: null, effects };
-    const say: Say = { text: i.text, speech: (i.speech ?? i.text).replace(/[«»]/g, ''), mood: i.mood ?? 'neutral', choices: i.choices ?? [], view: i.view ?? NONE };
+    const say: Say = { text: i.text, speech: aloud(i.speech ?? i.text), mood: i.mood ?? 'neutral', choices: i.choices ?? [], view: i.view ?? NONE };
     if (i.gesture) say.gesture = i.gesture;
     if (i.personal || (s.account && i.text.includes(s.account.firstName))) say.personal = true;
     s.last = say;
@@ -309,8 +312,8 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
     s.goal = g;
     if (g === 'que_me_llamen') return askPhone('Claro. ');
     const a = s.account;
-    // Un código dictado manda sobre la cuenta abierta, salvo que sea el mismo o el monto que debe.
-    if (digits?.length === CODE_LENGTH && digits !== a?.code && digits !== String(Math.trunc((a?.pendingCents ?? 0) / 100))) return lookup(digits);
+    // Un código dictado manda sobre la cuenta abierta, salvo que sea el mismo o el monto que debe, con centavos o redondeado.
+    if (digits?.length === CODE_LENGTH && digits !== a?.code && !owes(digits, a)) return lookup(digits);
     if (a && g === 'pagar' && a.pendingCents === 0) return askCode('Esa cuenta ya no debe nada. ¿Pagamos otra? ');
     if (a) return g === 'pagar' && s.step === 'ofrecer_pago' ? confirmPay(a) : presentAccount(a);
     return askCode(g === 'sin_servicio' ? 'Lamento que esté sin internet; lo revisamos ahora mismo. ' : 'Con mucho gusto. ');

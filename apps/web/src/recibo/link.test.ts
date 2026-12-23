@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeReceipt, encodeReceipt, parseReceipt, receiptUrl, type ReceiptData } from './link.ts';
 
 const data: ReceiptData = {
-  company: 'Fibra del Valle', amountCents: 119800, currency: 'HNL', decidedAt: Date.UTC(2026, 11, 22, 18, 31),
+  company: 'ASI Network', amountCents: 159998, currency: 'HNL', decidedAt: Date.UTC(2026, 11, 22, 18, 31),
   customer: { code: '2045', displayName: 'Marta O.' }, periods: ['2026-11', '2026-12'], simulated: true, authCode: '482913', brand: 'Visa', last4: '4242',
 };
 const encodeRaw = (v: unknown): string => encodeReceipt(v as ReceiptData);
@@ -32,7 +32,7 @@ describe('datos del recibo', () => {
   });
 
   it('acepta la empresa como texto o como objeto', () => {
-    expect(parseReceipt({ ...data, company: { name: 'Fibra del Valle' } })?.company).toBe('Fibra del Valle');
+    expect(parseReceipt({ ...data, company: { name: 'ASI Network' } })?.company).toBe('ASI Network');
   });
 
   it.each([
