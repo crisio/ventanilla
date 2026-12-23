@@ -649,6 +649,10 @@ h1 {
   --h: clamp(140px, 18vh, 190px);
   --l: 128px;
 }
+.calle:has(li strong),
+.calle[data-muchos]:has(li strong) {
+  --l: 154px;
+}
 .calle[data-muchos] li b {
   font-size: 18px;
 }

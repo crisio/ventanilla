@@ -494,7 +494,7 @@ export function advance(prev: AssistantState, ev: AssistantEvent, ctx: Ctx): Ste
         if (s.step === 'pedir_telefono' || /^Anotado/.test(s.last?.text ?? '')) return askPhone('No hay problema. ');
         s.account = null;
         if (s.goal !== 'sin_servicio') s.goal = 'pagar';
-        return askCode('No hay problema, busquemos otra vez. ');
+        return askCode(s.step === 'algo_mas' ? 'Con mucho gusto. ' : 'No hay problema, busquemos otra vez. ');
       case 'reclamo':
         if (s.account) return dispute(s.account);
         s.claims = true;
