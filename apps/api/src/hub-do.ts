@@ -24,7 +24,7 @@ interface Attachment { peer: PeerId; connId: string; openedAt: number; sid?: str
 export const CLOSE = { silent: 4000, replaced: 4001, revoked: 4003 } as const;
 export const HUB_NAME = 'organizacion';
 
-/** Freno por conexión. Vive en memoria a propósito: quien inunda no deja dormir al objeto. */
+/** Freno por persona o tótem, no por conexión: reconectarse no lo reinicia. Vive en memoria a propósito: quien inunda no deja dormir al objeto. */
 interface Budget { frames: number; speech: number; at: number }
 const FRAMES = { burst: 150, perSecond: 15 };
 const SPEECH = { burst: 6, perSecond: 0.4 };
@@ -37,7 +37,7 @@ const SPEECH = { burst: 6, perSecond: 0.4 };
  * espera menos y se revisa más seguido.
  */
 const SILENCE = { totem: 50_000, asesor: 130_000, call: 35_000 } as const;
-const SWEEP_EVERY = { idle: 30_000, call: 10_000 } as const;
+const SWEEP_EVERY = { idle: 30_000, call: 10_000, watched: 5 * 60_000 } as const;
 
 export class HubDO extends DurableObject<Env> {
   private readonly hub: Hub;
@@ -137,10 +137,11 @@ export class HubDO extends DurableObject<Env> {
   /** Hay una sola alarma por objeto: suena para lo primero que toque. */
   private schedule(): void {
     this.write('wake', JSON.stringify(this.hubWake));
-    // Solo mientras hay alguien siendo atendido; con la oficina vacía el objeto duerme.
+    // Con la oficina vacía el objeto duerme; si hay un asesor mirando la lista de tótems, se revisa de vez en cuando.
     const sessions = Object.values(this.hub.state.sessions);
-    const next = Date.now() + (sessions.some((s) => s.mode === 'llamada') ? SWEEP_EVERY.call : SWEEP_EVERY.idle);
-    if (sessions.length === 0) this.sweepAt = null;
+    const watched = Object.values(this.hub.state.operators).some((o) => o.connId);
+    const next = Date.now() + (sessions.some((s) => s.mode === 'llamada') ? SWEEP_EVERY.call : sessions.length ? SWEEP_EVERY.idle : SWEEP_EVERY.watched);
+    if (sessions.length === 0 && !watched) this.sweepAt = null;
     else if (this.sweepAt === null || this.sweepAt <= Date.now() || this.sweepAt > next) this.sweepAt = next;
     const times = [this.hubWake, this.outbox.nextAt(), this.nextExpiry(), this.sweepAt].filter((t): t is number => t !== null);
     const at = times.length ? Math.min(...times) : null;
@@ -218,7 +219,7 @@ export class HubDO extends DurableObject<Env> {
     } catch {
       msg = null; // El hub contesta "mensaje_invalido".
     }
-    const pace = this.spend(a.connId, (msg as { t?: unknown } | null)?.t === 'dice');
+    const pace = this.spend(a.peer, (msg as { t?: unknown } | null)?.t === 'dice');
     if (pace === 'flood') return close(ws, 1008, 'Demasiados mensajes');
     if (pace === 'slow') return send(ws, { t: 'error', code: 'no_permitido', message: 'Un momento, por favor. Hable de nuevo en unos segundos.' });
     try {
@@ -242,19 +243,18 @@ export class HubDO extends DurableObject<Env> {
   private async lost(ws: WebSocket): Promise<void> {
     const a = attachmentOf(ws);
     if (!a) return;
-    this.budgets.delete(a.connId);
     this.heard.delete(a.connId);
     await this.hub.disconnect(a.peer, a.connId);
   }
 
-  private spend(connId: string, speech: boolean): 'ok' | 'slow' | 'flood' {
+  private spend(peer: PeerId, speech: boolean): 'ok' | 'slow' | 'flood' {
     const now = Date.now();
-    const b = this.budgets.get(connId) ?? { frames: FRAMES.burst, speech: SPEECH.burst, at: now };
+    const b = this.budgets.get(peer) ?? { frames: FRAMES.burst, speech: SPEECH.burst, at: now };
     const s = (now - b.at) / 1000;
     b.at = now;
     b.frames = Math.min(FRAMES.burst, b.frames + s * FRAMES.perSecond) - 1;
     b.speech = Math.min(SPEECH.burst, b.speech + s * SPEECH.perSecond);
-    this.budgets.set(connId, b);
+    this.budgets.set(peer, b);
     if (b.frames < 0) return 'flood';
     if (!speech) return 'ok';
     if (b.speech < 1) return 'slow';
@@ -335,6 +335,7 @@ export class HubDO extends DurableObject<Env> {
     await this.hub.reviewed(paymentId, charged, by);
   }
   async onlineKiosks(): Promise<string[]> {
+    await this.sweep();
     return Object.values(this.hub.state.kiosks).filter((k) => k.connId).map((k) => k.id);
   }
 

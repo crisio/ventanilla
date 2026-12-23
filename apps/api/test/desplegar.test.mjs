@@ -130,6 +130,22 @@ test('una empresa mal escrita no se publica', { skip }, async () => {
   assert.match(r.out, /No trae schedule, knowledge/);
 });
 
+test('una dirección con ruta no se publica: ninguna página podría conectarse', { skip }, async () => {
+  for (const value of ['https://su-usuario.github.io/ventanilla/', 'su-usuario.github.io', 'https://uno.hn;https://dos.hn', `${SITE},https://dos.hn/x`]) {
+    const r = await deploy({ ALLOWED_ORIGINS: value, COMPANY });
+    assert.equal(r.code, 1, value);
+    assert.match(r.out, /ALLOWED_ORIGINS no sirve/);
+    assert.deepEqual(r.calls, []);
+  }
+  const two = await deploy({ ALLOWED_ORIGINS: 'https://uno.hn, https://Dos.hn:8443/', COMPANY });
+  assert.equal(two.code, 0, two.out);
+});
+
+test('un salto de línea pegado a la ficha no la echa a perder', { skip }, async () => {
+  const r = await deploy({ ALLOWED_ORIGINS: SITE, COMPANY, CLOUDFLARE_API_TOKEN: 'falsa\n' });
+  assert.equal(r.code, 0, r.out);
+});
+
 test('a una ficha sin permiso de D1 se le dice cuál le falta, también en GitHub', { skip }, async () => {
   const r = await deploy({ ALLOWED_ORIGINS: SITE, SIN_D1: '1', GITHUB_ACTIONS: 'true' });
   assert.equal(r.code, 1);

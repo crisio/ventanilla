@@ -225,6 +225,20 @@ describe('conexiones', () => {
     expect(at! - Date.now()).toBeLessThanOrEqual(15_000);
   });
 
+  it('con la oficina quieta, un tótem sin luz deja de salir como conectado', async () => {
+    const age = () => runInDurableObject(hub(), (_i, s) => {
+      for (const ws of s.getWebSockets(`totem:${paired.kiosk.id}`)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object), openedAt: Date.now() - 3_600_000 });
+    });
+    // Nadie enfrente y un asesor mirando: se revisa sola cada 5 minutos.
+    const at = await runInDurableObject(hub(), (_i, s) => s.storage.getAlarm());
+    expect(at! - Date.now()).toBeLessThanOrEqual(5 * 60_000);
+    await age();
+    await evictDurableObject(hub());
+    const list = await api<{ totems: { id: string; online: boolean }[] }>('/api/totems', { token: boss.token });
+    expect(list.data.totems.find((t) => t.id === paired.kiosk.id)?.online).toBe(false);
+    expect((await k.untilClosed()).code).toBe(4000);
+  });
+
   it('sin llamada, un asesor con la pestaña escondida no pierde la conexión por callar un minuto', async () => {
     k.send({ t: 'hola' });
     await k.until('avatar');

@@ -14,6 +14,15 @@ describe('instalación', () => {
     expect((await api<{ installed: boolean }>('/api/estado')).data.installed).toBe(false);
   });
 
+  it('un salto de línea pegado al final del secreto no impide instalar', async () => {
+    const kept = env.SETUP_TOKEN ?? SETUP;
+    env.SETUP_TOKEN = `${SETUP}\n`;
+    const r = await api('/api/instalacion', { body: { setupToken: ` ${SETUP}`, user: '', name: 'X', title: 'Y', key: await key('a') } });
+    env.SETUP_TOKEN = kept;
+    // Pasó de la clave: lo que rechaza es el usuario vacío.
+    expect(r.status).toBe(400);
+  });
+
   it('dos instalaciones a la vez crean un solo supervisor, y después ya no se puede', async () => {
     const body = async (user: string) => ({ setupToken: SETUP, user, name: 'Ana Prueba', title: 'Supervisora', key: await key('clave de ana') });
     const rs = await Promise.all([api<Login>('/api/instalacion', { body: await body('jefa') }), api<Login>('/api/instalacion', { body: await body('intrusa') })]);
@@ -145,6 +154,22 @@ describe('permisos', () => {
     expect(again.status).toBe(201);
     expect(again.data.operator.id).toBe(d.operator.id);
     expect((await api('/api/asesores', { token: boss.token, body: { user: 'saliente', name: 'Otro', title: 'Asesor', role: 'asesor', key: await key('nueva') } })).error?.code).toBe('usuario_ocupado');
+  });
+
+  it('si la base falla a media baja, repetirla sí saca al asesor y al tótem', async () => {
+    const d = await newOperator(boss, 'despedido');
+    const robbed = await newKiosk(boss, 'Tótem robado');
+    const [op, kiosk] = [await operatorScreen(d.token), await kioskScreen(robbed.token)];
+    await Promise.all([op.until('bienvenida'), kiosk.until('bienvenida')]);
+    await env.DB.prepare("CREATE TRIGGER falla BEFORE INSERT ON audit WHEN NEW.action LIKE '%.baja' BEGIN SELECT RAISE(ABORT, 'se cayó'); END").run();
+    try {
+      expect((await api(`/api/asesores/${d.operator.id}`, { method: 'DELETE', token: boss.token })).status).toBe(500);
+      expect((await api(`/api/totems/${robbed.kiosk.id}`, { method: 'DELETE', token: boss.token })).status).toBe(500);
+    } finally {
+      await env.DB.prepare('DROP TRIGGER falla').run();
+    }
+    expect((await op.untilClosed()).code).toBe(4003);
+    expect((await kiosk.untilClosed()).code).toBe(4003);
   });
 
   it('salir cierra la pantalla abierta con esa sesión', async () => {

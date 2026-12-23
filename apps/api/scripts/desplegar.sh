@@ -37,9 +37,15 @@ revisar_empresa() {
   if [ -n "$falta" ]; then aviso warning 'COMPANY está incompleta' "No trae $falta: eso sale de la empresa de demostración. En knowledge van sus planes y precios."; fi
 }
 # La ficha va por la entrada estándar: así no aparece en la lista de procesos.
+# Al copiar y pegar en GitHub suele colarse un salto de línea al final.
+CLOUDFLARE_API_TOKEN=$(tr -d '[:space:]' <<<"${CLOUDFLARE_API_TOKEN:-}"); export CLOUDFLARE_API_TOKEN
 cf() { printf 'header = "Authorization: Bearer %s"\n' "$CLOUDFLARE_API_TOKEN" | curl -sS --max-time 30 --retry 2 -K - "$@"; }
 
 if [ -n "${COMPANY:-}" ]; then export COMPANY; revisar_empresa; fi
+# El navegador manda solo https://dominio: con una ruta pegada, ninguna página podría conectarse.
+if [ -n "${ALLOWED_ORIGINS:-}" ] && ! grep -qxE '(https?://[A-Za-z0-9.-]+(:[0-9]+)?/?)(,(https?://[A-Za-z0-9.-]+(:[0-9]+)?/?))*' <<<"${ALLOWED_ORIGINS// /}"; then
+  falla 'ALLOWED_ORIGINS no sirve' 'Va solo https:// y el dominio, sin ruta y separadas por comas (por ejemplo https://totem.su-dominio.hn). No se publicó nada.'
+fi
 
 echo "== Cuenta"
 if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then

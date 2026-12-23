@@ -62,9 +62,10 @@ export async function removeKiosk(env: Env, by: string, id: string, force = fals
   const r = await env.DB.prepare(
     'UPDATE kiosks SET disabled_at = ?2, token_hash = NULL, pairing_hash = NULL, pairing_expires_at = NULL, bridge_secret = NULL WHERE id = ?1 AND disabled_at IS NULL',
   ).bind(id, now).run();
+  // Antes que nada y también al repetir: si el intento anterior se cortó aquí, el equipo seguiría conectado.
+  await hub.revoke(`totem:${id}`);
   if (r.meta.changes !== 1) throw noKiosk();
   await auditStatement(env.DB, { at: now, actor: by, action: 'totem.baja', subject: id, ...(busy ? { detail: 'con un cobro abierto' } : {}) }).run();
-  await hub.revoke(`totem:${id}`);
 }
 
 /** Se muestra una sola vez. Cambiarlo invalida el anterior en el acto. */

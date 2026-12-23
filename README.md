@@ -85,14 +85,14 @@ En GitHub: *Settings → Secrets and variables → Actions*.
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | La ficha del paso 2 |
 | `CLOUDFLARE_ACCOUNT_ID` | Panel de Cloudflare. Solo hace falta si la ficha ve varias cuentas. |
-| `AUTH_PEPPER` | `openssl rand -hex 32`. **No lo cambie después:** nadie podría entrar. |
-| `SETUP_TOKEN` | Otro `openssl rand -hex 32`. Se usa una vez, en el paso 6. |
+| `AUTH_PEPPER` | 40 caracteres o más al azar: `openssl rand -hex 32`, o los que genere su gestor de contraseñas. **No lo cambie después:** nadie podría entrar. |
+| `SETUP_TOKEN` | Otro igual de largo, distinto. Se usa una vez, en el paso 6. |
 
 | Variable | Valor |
 |---|---|
 | `API_URL` | La dirección que da el paso 5, sin `/` al final |
 | `COMPANY` | Su empresa, en JSON. Mientras no la ponga, sale la empresa de demostración. |
-| `ALLOWED_ORIGINS` | Nada, salvo que el sitio viva en más de una dirección: `https://uno.hn,https://dos.hn` |
+| `ALLOWED_ORIGINS` | Nada, salvo que el sitio viva en más de una dirección: `https://uno.hn,https://dos.hn`. Solo el dominio, sin lo que va después de la `/`. |
 | `PAGES_DOMAIN` | Solo con dominio propio: `totem.su-dominio.hn` |
 | `PAYMENTS_MODE` | Nada por ahora. `puente` cuando haya pinpad real; borrarla después no regresa a simulado. |
 
@@ -128,7 +128,18 @@ En `/asesor/`: *Administrar → Agregar un tótem*. En el equipo del tótem, abr
 
 ### 8. Sus clientes
 
-Todavía no hay pantalla para cargarlos ni conexión con su sistema de cobro. Mientras tanto, en un archivo y desde `apps/api`: `npx wrangler d1 execute ventanilla --remote --file clientes.sql`. El código son 4 números y los montos van en **centavos**:
+Todavía no hay pantalla para cargarlos ni conexión con su sistema de cobro. Mientras tanto se cargan con SQL. No hay que instalar nada: en el panel de Cloudflare, *D1 → ventanilla → Console*, se pega y se ejecuta.
+
+Si en el paso 5 cargó los clientes de demostración, quítelos antes; si no, sus códigos (1002, 2045, 3310 y 4127) chocan con los de usted y siguen abriendo cuentas inventadas:
+
+```sql
+DELETE FROM payment_invoices WHERE payment_id IN (SELECT id FROM payments WHERE customer_code IN (SELECT code FROM customers WHERE demo = 1));
+DELETE FROM invoices WHERE customer_code IN (SELECT code FROM customers WHERE demo = 1);
+DELETE FROM payments WHERE customer_code IN (SELECT code FROM customers WHERE demo = 1);
+DELETE FROM customers WHERE demo = 1;
+```
+
+Después, los suyos. El código son 4 números y los montos van en **centavos**:
 
 ```sql
 INSERT INTO customers (code, name, phone, town, plan, status) VALUES
@@ -193,11 +204,15 @@ Así funciona todo menos los modelos: Lucía usa la voz del navegador y se le co
 
 ## Si nadie puede entrar
 
-Si la única supervisora olvidó su contraseña, o cambió `AUTH_PEPPER`, hay que volver al paso 6. Esto borra a los usuarios, no a los clientes ni los pagos. Desde `apps/api`, con `npx wrangler d1 execute ventanilla --remote --file reiniciar.sql`:
+Si la única supervisora olvidó su contraseña, o cambió `AUTH_PEPPER`, hay que volver al paso 6. Esto borra a los usuarios, no a los clientes ni los pagos. En el panel de Cloudflare, *D1 → ventanilla → Console*:
 
 ```sql
 DELETE FROM operator_sessions;
 DELETE FROM operators;
 ```
+
+Las llaves de la bóveda se cierran con `AUTH_PEPPER`: si lo cambió, vuelva a escribirlas. También los secretos del puente del pinpad.
+
+Todo el SQL de esta página se puede correr igual desde una terminal, con el repositorio descargado, Node 22.19, `npm install` en la raíz y `npx wrangler login`: desde `apps/api`, `npx wrangler d1 execute ventanilla --remote --file archivo.sql`.
 
 Para un asesor es más simple: *Administrar → Asesores*, darlo de baja y crearlo otra vez con el mismo usuario.

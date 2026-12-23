@@ -134,7 +134,7 @@ export async function install(env: Env, f: Fields): Promise<Login> {
   const pepper = pepperOf(env);
   if (await isInstalled(env)) throw installed();
   if (!env.SETUP_TOKEN) throw new ApiError(503, 'sin_configurar', 'Falta configurar el secreto SETUP_TOKEN en el servidor.');
-  if (typeof f.setupToken !== 'string' || !(await sameSecret(f.setupToken, env.SETUP_TOKEN))) {
+  if (typeof f.setupToken !== 'string' || !(await sameSecret(f.setupToken.trim(), env.SETUP_TOKEN.trim()))) {
     await auditStatement(env.DB, { at: Date.now(), actor: 'desconocido', action: 'instalacion.fallida' }).run();
     throw new ApiError(403, 'clave_de_instalacion', 'La clave de instalación no es correcta. Es el valor de SETUP_TOKEN.');
   }
@@ -168,9 +168,10 @@ export async function removeOperator(env: Env, by: string, id: string): Promise<
     env.DB.prepare('UPDATE operators SET disabled_at = ?2 WHERE id = ?1 AND disabled_at IS NULL').bind(id, Date.now()),
     env.DB.prepare('DELETE FROM operator_sessions WHERE operator_id = ?1').bind(id),
   ]);
+  // Antes que nada y también al repetir: si el intento anterior se cortó aquí, seguiría conectado.
+  await hubOf(env).revoke(`asesor:${id}`);
   if (gone?.meta.changes !== 1) return false;
   await auditStatement(env.DB, { at: Date.now(), actor: by, action: 'asesor.baja', subject: id }).run();
-  await hubOf(env).revoke(`asesor:${id}`);
   return true;
 }
 

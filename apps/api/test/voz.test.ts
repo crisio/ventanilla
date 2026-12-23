@@ -223,6 +223,21 @@ describe('interpretar', () => {
     s.send({ t: 'dice', text: 'sí, por favor' });
     await s.until('cobro', (m) => m.payment.state === 'esperando_tarjeta');
   });
+
+  it('reconectarse no le devuelve frases a quien las gasta sin parar', async () => {
+    let calls = 0;
+    await runInDurableObject(hub(), (i) => { (i as unknown as { env: Env }).env.AI = { run: async () => { calls++; return { response: '{"intent":"pregunta"}' }; } } as unknown as Ai; });
+    const own = await newKiosk(boss, 'Tótem gastador');
+    for (let turn = 0; turn < 5; turn++) {
+      const s = await kioskScreen(own.token);
+      await s.until('bienvenida');
+      s.send({ t: 'hola' });
+      for (let i = 0; i < 8; i++) s.send({ t: 'dice', text: `cuál es la capital de Francia número ${turn}${i}` });
+      await s.until('error');
+    }
+    // Seis de entrada y las pocas que se recuperan mientras corre la prueba, no treinta.
+    expect(calls).toBeLessThan(12);
+  });
 });
 
 describe('TURN', () => {
