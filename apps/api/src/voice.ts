@@ -102,37 +102,46 @@ export async function listen(env: Env, kioskId: string, req: Request, most?: num
     })) as { text?: unknown };
     return textOf(r.text);
   };
-  const attempt = async (who: string, job: () => Promise<string>, ms: number): Promise<string> => {
-    try {
-      return await within(job(), ms);
-    } catch (e) {
-      // El aviso es de Cloudflare («3040: sin capacidad»): no trae nada de lo que se dijo.
-      console.error('voz: escuchar', who, e instanceof Error ? `${e.name} ${e.message.slice(0, 80)}` : '');
-      throw e;
-    }
-  };
-
   try {
-    return await attempt('nova', nova, LIFE.sttMs);
+    // Workers AI falla o se queda callado a ratos, y al instante ya contesta: en vivo, una de cada cinco veces.
+    return await within(relay([[nova], [nova, whisper], [nova], [nova]], LIFE.sttGapMs), LIFE.sttMs);
   } catch {
-    // Workers AI falla a ratos, y al instante ya contesta: en vivo, una de cada cinco veces. Se le insiste, y a la vez
-    // se le pide al respaldo: gana el primero.
-    const insist = async (): Promise<string> => {
-      for (let wait = 150; ; wait *= 2) {
-        try {
-          return await nova();
-        } catch (e) {
-          if (wait > 600) throw e;
-          await new Promise((r) => setTimeout(r, wait));
-        }
+    throw deaf();
+  }
+}
+
+/** Por relevos: si uno falla o tarda más de `gap`, sale el siguiente sin soltar al que ya iba. Gana el primero que conteste. */
+function relay(steps: (() => Promise<string>)[][], gap: number): Promise<string> {
+  return new Promise((won, lost) => {
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const go = (): void => {
+      const step = steps[next++] ?? [];
+      if (next < steps.length) timer = setTimeout(go, gap);
+      for (const job of step) {
+        running++;
+        job().then(
+          (text) => {
+            done = true;
+            clearTimeout(timer);
+            won(text);
+          },
+          (e: unknown) => {
+            // El aviso es de Cloudflare («3040: sin capacidad»): no trae nada de lo que se dijo.
+            console.error('voz: escuchar', e instanceof Error ? `${e.name} ${e.message.slice(0, 80)}` : '');
+            running--;
+            if (done) return;
+            clearTimeout(timer);
+            if (next < steps.length) timer = setTimeout(go, 120);
+            else if (!running) lost(e);
+          },
+        );
       }
     };
-    try {
-      return await Promise.any([attempt('nova otra vez', insist, LIFE.sttAgainMs), attempt('whisper', whisper, LIFE.sttAgainMs)]);
-    } catch {
-      throw deaf();
-    }
-  }
+    go();
+  });
 }
 
 /** El hub acepta hasta 500 letras por frase. */

@@ -117,16 +117,24 @@ describe('escuchar', () => {
     expect((await hear(none, wav())).status).toBe(503);
   });
 
-  it('si nova-3 falla, se le insiste: gana quien conteste primero', async () => {
-    let n = 0;
-    const hiccup = withAI((m) => {
-      if (!m.includes('nova')) return new Promise(() => undefined); // whisper no contesta nunca
-      if (n++ < 3) throw new Error('3040: sin capacidad');
-      return { results: { channels: [{ alternatives: [{ transcript: 'mil dos' }] }] } };
-    });
-    expect(await (await hear(hiccup, wav())).json()).toEqual({ text: 'mil dos' });
-    expect(n).toBe(4);
-  });
+  it('si nova-3 falla o se queda callado, se le insiste sin esperar', async () => {
+    const answer = (t: string) => ({ results: { channels: [{ alternatives: [{ transcript: t }] }] } });
+    const never = () => new Promise(() => undefined);
+    const play = (...turns: (() => unknown)[]) => withAI((m) => (m.includes('nova') ? turns.shift()!() : never()));
+    const down = () => { throw new Error('3040: sin capacidad'); };
+
+    const failing = play(down, down, down, () => answer('mil dos'));
+    expect(await (await hear(failing, wav())).json()).toEqual({ text: 'mil dos' });
+
+    const t0 = performance.now();
+    expect(await (await hear(play(never, () => answer('quiero pagar')), wav())).json()).toEqual({ text: 'quiero pagar' });
+    expect(performance.now() - t0).toBeLessThan(3500);
+    // El que ya contestó no deja a nadie más saliendo.
+    const once = play(() => answer('sí'));
+    await hear(once, wav());
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(once.AI!.run).toHaveBeenCalledTimes(1);
+  }, 15_000);
 
   it('el silencio es una respuesta válida y no gasta el respaldo', async () => {
     const quiet = withAI(() => ({ results: { channels: [{ alternatives: [{ transcript: '' }] }] } }));
