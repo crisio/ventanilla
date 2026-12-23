@@ -97,9 +97,10 @@ export async function publish(env: Env, by: string, id: string, raw: unknown, se
 
   const ids = JSON.stringify(files.map((f) => f.id));
   // `?2` es la versión que se leyó: si otra persona publicó mientras tanto, ninguna de estas hace nada.
+  const ready = `FROM human_photos WHERE human_id = ?1 AND photo <> '${PORTRAITS}' AND state = 'lista'`;
   const same = `EXISTS (SELECT 1 FROM humans WHERE id = ?1 AND version = ?2) AND (SELECT COUNT(*) FROM human_files WHERE id IN (SELECT value FROM json_each(?3))) = ${files.length}
-    AND (SELECT COUNT(*) FROM human_photos WHERE human_id = ?1 AND state = 'lista') = (SELECT COUNT(*) FROM json_each(?4))
-    AND NOT EXISTS (SELECT 1 FROM human_photos WHERE human_id = ?1 AND state = 'lista' AND at IS NOT (SELECT value FROM json_each(?4) WHERE key = photo))`;
+    AND (SELECT COUNT(*) ${ready}) = (SELECT COUNT(*) FROM json_each(?4))
+    AND NOT EXISTS (SELECT 1 ${ready} AND at IS NOT (SELECT value FROM json_each(?4) WHERE key = photo))`;
   const old = 'human_id = ?1 AND version IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?3))';
   const key = [id, human.version, ids, JSON.stringify(saw)] as const;
   const results = await env.DB.batch([

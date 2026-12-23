@@ -134,7 +134,7 @@ const packOf = (id: string, extra: PhotoId[] = []): HumanPack => ({
 /** Con la pantalla al día, salvo que se diga qué vio. */
 async function publish(id: string, pack: unknown = packOf(id), seen?: unknown) {
   const { at, listas } = await now(id);
-  return post(`/api/humanos/${id}/publicar`, { pack, seen: seen ?? Object.fromEntries(listas.map((p) => [p, at[p as StillId]])) });
+  return post(`/api/humanos/${id}/publicar`, { pack, seen: seen ?? Object.fromEntries(listas.filter((p) => p !== 'retratos').map((p) => [p, at[p as StillId]])) });
 }
 async function published(name?: string): Promise<string> {
   const id = await newHuman(name);
@@ -972,6 +972,16 @@ describe('publicar y usar', () => {
     expect((await download(id, 'alegre.webp', '?v=3')).status).toBe(404);
     expect((await publish(id, packOf(id, ['alegre']))).status).toBe(200);
     expect((await download(id, 'alegre.webp', '?v=4')).bytes).toEqual(WEBP);
+  });
+
+  it('con los retratos pedidos a Higgsfield también se publica: no son una foto del rostro', async () => {
+    const id = await newHuman();
+    await portraits(id);
+    deliver('retrato');
+    expect((await look(id)).portraits.state).toBe('lista');
+    await post(`/api/humanos/${id}/retrato`, { n: 1 });
+    for (const p of ['base', ...ESSENTIAL] as const) await save(id, p);
+    expect((await publish(id)).data).toMatchObject({ ready: true });
   });
 
   it('no publica si una foto cambió, llegó o se repitió después de verla', async () => {
