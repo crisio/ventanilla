@@ -42,6 +42,7 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/config.ts` | Modelos, plazos y límites: lo que se ajusta sin tocar la lógica |
 | `src/company.ts` | Lee y revisa `COMPANY`. También la usa el despliegue. |
 | `scripts/desplegar.sh` | El despliegue completo. Se puede repetir sin riesgo. |
+| `scripts/direccion.sh` | Dónde quedó publicada la API, según GitHub. Con eso se compila el sitio. |
 
 Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas de la demostración.
 
@@ -49,7 +50,7 @@ Las reglas del negocio no están aquí sino en `packages/core`, y son las mismas
 
 | Nombre | Tipo | Para qué |
 |---|---|---|
-| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos, secretos de puente y la bóveda. Sin él nadie entra. |
+| `AUTH_PEPPER` | secreto | Protege contraseñas, códigos, secretos de puente y la bóveda. Sin él nadie entra. Si no se define, el primer despliegue inventa uno que nadie llega a ver. |
 | `SETUP_TOKEN` | secreto | Crea a la primera supervisora. Después no sirve para nada. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | secreto, opcional | Videollamada en redes cerradas. Lo normal es escribirla en *Administrar → Llaves*; si está ahí, manda esa. |
 | `ALLOWED_ORIGINS` | variable | Páginas que pueden usar la API, separadas por coma, sin ruta |
