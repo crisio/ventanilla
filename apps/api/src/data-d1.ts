@@ -126,6 +126,8 @@ export class D1DataPort implements DataPort {
       ).bind(p.id, now, p.authCode ?? null, p.last4 ?? null, p.brand ?? null, p.receiptKey ? await sha256(p.receiptKey) : null, p.needsReview ? 1 : 0),
     ]);
     const first = payment?.meta.changes === 1;
+    // El hub se reinició a medias: el recibo que se va a mostrar es el de ahora.
+    if (!first && p.receiptKey) await this.db.prepare('UPDATE payments SET receipt_key_hash = ?2 WHERE id = ?1').bind(p.id, await sha256(p.receiptKey)).run();
     const clean = first
       ? invoices?.meta.changes === p.invoiceIds.length
       : (await this.db.prepare('SELECT needs_review FROM payments WHERE id = ?1').bind(p.id).first<number>('needs_review')) === 0;

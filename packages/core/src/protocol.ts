@@ -56,6 +56,8 @@ export type ToKiosk =
   | { t: 'llamada_fin'; reason: 'colgo_asesor' | 'colgo_cliente' | 'se_corto' }
   | { t: 'rtc'; callId: string; signal: RtcSignal }
   | { t: 'cobro'; payment: KioskPayment; description: string }
+  /** Cobros sin confirmar de este tótem: que el lector diga qué pasó con cada uno. No se muestra. */
+  | { t: 'aclarar'; payments: Pick<KioskPayment, 'id' | 'nonce' | 'amountCents' | 'createdAt'>[] }
   | { t: 'sesion_fin' }
   | { t: 'error'; code: ErrorCode; message: string };
 

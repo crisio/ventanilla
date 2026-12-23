@@ -26,6 +26,7 @@ export interface Entry {
 }
 
 const KEEP = 200;
+const done = (e: Entry): boolean => e.phase === 'cancelado' || (e.phase === 'final' && (!!e.delivered || !e.outcome?.approved));
 
 /**
  * Cuaderno de cobros en disco. Se escribe ANTES de encender la terminal y en cada
@@ -66,13 +67,22 @@ export class Ledger {
     return undefined;
   }
 
+  /**
+   * Si un cobro pedido en ese momento hubiera encendido esta terminal, aquí seguiría anotado.
+   * Lo terminado se olvida en orden, así que basta con que quede algo terminado de antes.
+   * Un cuaderno nuevo (otro equipo) no lo puede asegurar.
+   */
+  covers(at: number): boolean {
+    for (const e of this.entries.values()) if (e.nonce && e.createdAt < at && done(e)) return true;
+    return false;
+  }
+
   /** Olvida lo viejo, menos lo incierto y los aprobados que el hub no ha confirmado. */
   private trim(): void {
     if (this.entries.size <= KEEP) return;
     for (const [id, e] of this.entries) {
       if (this.entries.size <= KEEP) return;
-      const done = e.phase === 'cancelado' || (e.phase === 'final' && (e.delivered || !e.outcome?.approved));
-      if (done) this.entries.delete(id);
+      if (done(e)) this.entries.delete(id);
     }
   }
 

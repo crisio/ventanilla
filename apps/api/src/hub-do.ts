@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { emptyState, Hub, type HubState, type KioskInfo, type OperatorInfo, type Payment, type PaymentOutcome, type PeerId } from '@ventanilla/core';
+import { emptyState, Hub, LIMITS, type HubState, type KioskInfo, type OperatorInfo, type Payment, type PaymentOutcome, type PeerId } from '@ventanilla/core';
 import { companyOf, isSimulated, LIFE, SIZE } from './config.ts';
 import { open, hmac, randomToken, sameSecret, sha256 } from './crypto.ts';
 import { D1DataPort } from './data-d1.ts';
@@ -140,8 +140,10 @@ export class HubDO extends DurableObject<Env> {
     // Con la oficina vacía el objeto duerme; si hay un asesor mirando la lista de tótems, se revisa de vez en cuando.
     const sessions = Object.values(this.hub.state.sessions);
     const watched = Object.values(this.hub.state.operators).some((o) => o.connId);
-    const next = Date.now() + (sessions.some((s) => s.mode === 'llamada') ? SWEEP_EVERY.call : sessions.length ? SWEEP_EVERY.idle : SWEEP_EVERY.watched);
-    if (sessions.length === 0 && !watched) this.sweepAt = null;
+    // Recién apagado un lector: si ese tótem ya no estaba, hay que notarlo a tiempo para dudar del cobro.
+    const fresh = Object.values(this.hub.state.payments).some((p) => Date.now() - (p.decidedAt ?? 0) < LIMITS.recentMs);
+    const next = Date.now() + (sessions.some((s) => s.mode === 'llamada') ? SWEEP_EVERY.call : sessions.length || fresh ? SWEEP_EVERY.idle : SWEEP_EVERY.watched);
+    if (sessions.length === 0 && !fresh && !watched) this.sweepAt = null;
     else if (this.sweepAt === null || this.sweepAt <= Date.now() || this.sweepAt > next) this.sweepAt = next;
     const times = [this.hubWake, this.outbox.nextAt(), this.nextExpiry(), this.sweepAt].filter((t): t is number => t !== null);
     const at = times.length ? Math.min(...times) : null;

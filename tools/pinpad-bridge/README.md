@@ -130,7 +130,7 @@ WebSocket en `ws://127.0.0.1:<puerto>`, subprotocolo `ventanilla-pinpad.v1`, men
 | `{t:'hola', v:1, token}` | Primer mensaje, antes de 5 s. |
 | `{t:'cobrar', payment:{id, nonce, amountCents, currency:'HNL', simulated}}` | Enciende la terminal. |
 | `{t:'consultar', paymentId}` | ¿En qué va? |
-| `{t:'cancelar', paymentId}` | Solo tiene efecto antes de la tarjeta. |
+| `{t:'cancelar', paymentId, nonce, amountCents, createdAt}` | Solo tiene efecto antes de la tarjeta. Si el cuaderno no conoce ese cobro y ya se usaba cuando se pidió, contesta firmado que no se cobró. |
 | `{t:'registrado', paymentId}` | El servidor ya lo anotó: no hace falta ofrecerlo más. |
 | `ping` (texto) | Responde `pong`. |
 

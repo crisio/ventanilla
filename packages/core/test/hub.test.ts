@@ -413,6 +413,37 @@ describe('cortes a medio cobro', () => {
   });
 });
 
+describe('la cámara ya no ve a nadie', () => {
+  const withAccount = async (over: Partial<HubDeps> = {}) => {
+    const t = setup(over);
+    await t.hub.connectKiosk(K, 'c-k1');
+    await t.kiosk({ t: 'hola' });
+    await t.kiosk({ t: 'toca', id: 'pagar' });
+    await t.kiosk({ t: 'toca', id: 'codigo', value: '1002' });
+    await t.kiosk({ t: 'presencia', present: false });
+    return t;
+  };
+  const open = (t: T) => Object.keys(t.hub.state.sessions).length;
+
+  it.each([['con el modelo', { interpret: async () => ({ intent: 'nada' as const }) }], ['sin modelo', {}]])('la plática de atrás no deja abierta la cuenta de quien se fue (%s)', async (_n, over) => {
+    const t = await withAccount(over);
+    for (let i = 0; i < 6 && open(t); i++) {
+      await t.pass(12_000);
+      if (open(t)) await t.kiosk({ t: 'dice', text: ['ayer llovió bastante por la carretera', 'ese partido estuvo bien peleado'][i % 2] });
+    }
+    expect(open(t)).toBe(0);
+  });
+
+  it('a quien sí se le entiende le queda tiempo para contestar cuando Lucía termina de hablar', async () => {
+    const t = await withAccount();
+    await t.pass(10_000);
+    await t.kiosk({ t: 'dice', text: 'sí, quiero pagar' });
+    const talk = t.last('totem:k1', 'avatar')!.say.speech.length * 62;
+    await t.pass(talk + LIMITS.absentMs - 1000);
+    expect(open(t)).toBe(1);
+  });
+});
+
 it('un tótem no sirve para adivinar códigos: se bloquea aunque empiece de nuevo', async () => {
   const t = setup();
   await t.hub.connectKiosk(K, 'c-k1');

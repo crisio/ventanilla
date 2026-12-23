@@ -1,4 +1,4 @@
-import { signal, type ReadonlySignal } from '@preact/signals';
+import { batch, signal, type ReadonlySignal } from '@preact/signals';
 import type { KioskPayment, PaymentOutcome } from '@ventanilla/core';
 import type { KioskLink } from '../lib/link.ts';
 
@@ -21,7 +21,7 @@ export interface PinpadDriver {
    * (recarga, reconexión) no cobra dos veces: devuelve la misma espera.
    * `onCard` avisa que ya hay tarjeta: desde ahí no se puede cancelar.
    */
-  charge(p: KioskPayment, cb: { onCard(): void }): Promise<PaymentOutcome>;
+  charge(p: KioskPayment, cb: { onCard(): void }, again?: boolean): Promise<PaymentOutcome>;
   /** Apaga el lector si todavía no hay tarjeta. Con tarjeta no hace nada. */
   cancel(): void;
   dispose(): void;
@@ -313,6 +313,7 @@ export class BridgePinpad implements PinpadDriver {
   private permission: PermissionStatus | null = null;
   private job: BridgeJob | null = null;
   private readonly acked = new Set<string>();
+  private unclear: readonly Pick<KioskPayment, 'id' | 'nonce' | 'amountCents' | 'createdAt'>[] = [];
 
   constructor(
     private readonly config: BridgeConfig | null,
@@ -332,7 +333,8 @@ export class BridgePinpad implements PinpadDriver {
     this.retry(0);
   }
 
-  charge(p: KioskPayment, cb: { onCard(): void }): Promise<PaymentOutcome> {
+  /** `again`: el cobro es de antes de abrir esta página; la anterior quizá ya encendió el lector. */
+  charge(p: KioskPayment, cb: { onCard(): void }, again = false): Promise<PaymentOutcome> {
     if (this.closed) return Promise.reject(new PinpadError('cerrado', 'El lector ya se cerró.'));
     if (this.job?.p.id === p.id) {
       this.job.cb = cb;
@@ -343,7 +345,7 @@ export class BridgePinpad implements PinpadDriver {
     if (known) return Promise.resolve(known);
 
     const job: BridgeJob = {
-      p, cb, done: deferred(), sent: false, card: p.state === 'procesando', told: false, stopping: false, giveUp: undefined,
+      p, cb, done: deferred(), sent: again, card: p.state === 'procesando', told: false, stopping: false, giveUp: undefined,
       asking: setInterval(() => { if (job.card) this.ask(); }, this.t.askMs),
     };
     this.job = job;
@@ -365,6 +367,21 @@ export class BridgePinpad implements PinpadDriver {
     if (!job.sent) this.fail(new PinpadError('cancelado', 'Se canceló el cobro.'));
     // Si la orden ya salió, solo el puente sabe si la tarjeta entró antes.
     else if (this.authed) this.ask();
+    else this.unsure();
+  }
+
+  /** El puente no contesta y el lector quizá sigue encendido: que nadie diga que no se cobró. */
+  private unsure(): void {
+    const job = this.job;
+    if (!job?.stopping || !job.sent || job.told) return;
+    job.told = true;
+    job.cb.onCard();
+  }
+
+  /** Cobros que el hub no sabe cómo terminaron. El puente apaga el que siga encendido y firma lo que pasó. */
+  clarify(payments: typeof this.unclear): void {
+    this.unclear = payments;
+    for (const { id, nonce, amountCents, createdAt } of payments) if (this.job?.p.id !== id) this.send({ t: 'cancelar', paymentId: id, nonce, amountCents, createdAt });
   }
 
   /** El hub ya registró este resultado: el puente deja de ofrecerlo. */
@@ -438,6 +455,7 @@ export class BridgePinpad implements PinpadDriver {
     clearInterval(this.beat);
     this.problem.value = code === 4003 ? 'clave' : code === 4001 ? 'otra_pantalla' : 'apagado';
     this.refresh();
+    this.unsure();
     // La ventana nueva manda; si esta insistiera, se quitarían el lector una a la otra.
     if (code === 4001) return;
     if (code === 4003) return this.retry(15_000);
@@ -465,9 +483,9 @@ export class BridgePinpad implements PinpadDriver {
     const job = this.job;
     if (!job || !this.authed) return;
     clearTimeout(job.giveUp);
-    const { id, nonce, amountCents, currency, simulated } = job.p;
+    const { id, nonce, amountCents, currency, simulated, createdAt } = job.p;
     if (job.card) this.send({ t: 'consultar', paymentId: id });
-    else if (job.stopping) this.send({ t: 'cancelar', paymentId: id });
+    else if (job.stopping) this.send({ t: 'cancelar', paymentId: id, nonce, amountCents, createdAt });
     else {
       job.sent = true;
       this.send({ t: 'cobrar', payment: { id, nonce, amountCents, currency, simulated } });
@@ -485,10 +503,14 @@ export class BridgePinpad implements PinpadDriver {
           if (Date.now() - this.lastHeard > 25_000) this.ws?.close();
           else if (this.ws?.readyState === 1) this.ws.send('ping');
         }, 10_000);
-        for (const { paymentId, outcome } of m.pending) {
-          if (this.acked.has(paymentId)) this.send({ t: 'registrado', paymentId });
-          else this.finished(paymentId, outcome);
-        }
+        // Todos juntos: si cambió el secreto, no sale ninguno con la firma vieja.
+        batch(() => {
+          for (const { paymentId, outcome } of m.pending) {
+            if (this.acked.has(paymentId)) this.send({ t: 'registrado', paymentId });
+            else this.finished(paymentId, outcome);
+          }
+        });
+        this.clarify(this.unclear);
         return this.ask();
       case 'terminal':
         return this.setTerminal(m.ready, m.busy);
@@ -506,6 +528,8 @@ export class BridgePinpad implements PinpadDriver {
 
   private onPhase(m: Extract<FromBridge, { t: 'cobro' }>): void {
     if (m.phase === 'final' && m.outcome) return this.finished(m.paymentId, m.outcome);
+    // Viene firmado: si el hub se quedó con la duda, con esto suelta la factura.
+    if (m.phase === 'cancelado' && m.outcome && !this.acked.has(m.paymentId)) this.keep(m.paymentId, m.outcome);
     const job = this.job;
     if (!job || job.p.id !== m.paymentId) return; // Lo que falte por entregar vuelve en `lista`.
     switch (m.phase) {
@@ -519,8 +543,6 @@ export class BridgePinpad implements PinpadDriver {
         }
         return;
       case 'cancelado':
-        // Viene firmado: si el hub se quedó con la duda, con esto suelta la factura.
-        if (m.outcome) this.keep(m.paymentId, m.outcome);
         return this.fail(new PinpadError('cancelado', m.message ?? 'Se apagó el lector. No se cobró nada.'));
       case 'rehusado':
         return this.fail(new PinpadError(this.terminalReady ? 'ocupado' : 'desconectado', m.message ?? 'El lector no pudo empezar el cobro.'));
@@ -590,6 +612,7 @@ export function deliverOutcomes(pinpad: BridgePinpad, link: KioskLink, confirmMs
       // El hub se cayó a medio registro: no cuenta como entregado.
       if (m.t === 'error' && m.code === 'fallo_interno') {
         forget();
+        clearTimeout(retry);
         retry = setTimeout(push, 3000);
       }
     }),

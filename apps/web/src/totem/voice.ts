@@ -149,7 +149,10 @@ export interface Ear {
 /** Con servidor: corta la frase aquí y manda solo ese pedacito a transcribir. */
 export async function serverEar(stream: MediaStream, token: string, h: Heard): Promise<Ear> {
   const ctx = new AudioContext({ sampleRate: 16_000 });
-  await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}oido/captura.js`);
+  await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}oido/captura.js`).catch((e: unknown) => {
+    void ctx.close();
+    throw e;
+  });
   const src = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
   const node = new AudioWorkletNode(ctx, 'captura', { numberOfOutputs: 0 });
   const vad = new Vad();

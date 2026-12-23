@@ -91,6 +91,33 @@ describe('un cobro', () => {
     assert.equal(rig.terminal.sales.length, 0);
   });
 
+  /** El hub pregunta por un cobro que este equipo no conoce. */
+  const ask = async (c: Awaited<ReturnType<ReturnType<Rig['client']>['hello']>>, id: string, createdAt: number) => {
+    const { nonce, amountCents } = pay(id);
+    c.send({ t: 'cancelar', paymentId: id, nonce, amountCents, createdAt });
+    await c.toPhase(id, 'cancelado');
+    return outcomeOf(c.last('cobro')) as Record<string, unknown> | undefined;
+  };
+
+  it('firma que un cobro nunca encendió el lector solo si el cuaderno ya se usaba', async () => {
+    const c = await rig.client().hello();
+    const before = Date.now() - 60_000;
+    // Cuaderno nuevo: otro equipo pudo haberlo cobrado. Preguntar por varios no lo vuelve confiable,
+    // ni siquiera si el reloj de este equipo está atrasado y todo parece venir de después.
+    assert.equal(await ask(c, 'p1', before), undefined);
+    assert.equal(await ask(c, 'p2', Date.now() + 60_000), undefined);
+
+    c.send({ t: 'cobrar', payment: pay('p3') });
+    await c.toPhase('p3', 'esperando');
+    rig.terminal.finish({ state: 'rechazado', reason: 'fondos' });
+    await c.toPhase('p3', 'final');
+    assert.equal(await ask(c, 'p4', before), undefined);
+    assert.deepEqual(await ask(c, 'p5', Date.now() + 1000), {
+      approved: false, declineReason: outcomeOf(c.last('cobro')).declineReason, signature: sign(SECRET, pay('p5'), { approved: false }),
+    });
+    assert.equal(rig.terminal.sales.length, 1);
+  });
+
   it('se apaga sola si nadie pone tarjeta', async () => {
     await rig.down();
     rig = await new Rig().up({ cardWaitMs: 30 });

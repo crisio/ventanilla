@@ -54,7 +54,7 @@ Un cobro va a revisión (`needs_review`) cuando:
 
 **Un cobro sin confirmar bloquea sus facturas.** Nadie sabe si el banco cobró, así que al cliente se le pide que no pague otra vez y ningún tótem puede volver a cobrarlas. Se libera de tres formas:
 
-- llega la respuesta firmada del lector, aunque sea días después. Si nadie puso la tarjeta, el puente también lo firma y la factura se suelta sola al volver la conexión;
+- llega la respuesta firmada del lector, aunque sea días después. Si nadie puso la tarjeta, o la orden nunca llegó al lector, el puente también lo firma y la factura se suelta sola al volver la conexión. La excepción es un puente recién instalado: con el cuaderno vacío no puede asegurar que el equipo anterior no haya cobrado, y espera a una persona;
 - alguien marca *No se cobró* en *Pendientes*, con el reporte del banco a la vista;
 - un **supervisor** marca *Sí se cobró*: la factura queda pagada y el servicio se reactiva.
 

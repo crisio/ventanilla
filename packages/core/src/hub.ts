@@ -192,6 +192,8 @@ export class Hub {
       } else this.toKiosk(k.id, { t: 'sesion_fin' }); // Que no quede a la vista la cuenta de quien ya se fue.
       const p = this.livePayment(k.id) ?? (s && this.recentPayment(s));
       if (p) this.toKiosk(k.id, { t: 'cobro', payment: kioskView(p), description: describe(p) });
+      const payments = Object.values(this.state.payments).filter((x) => x.kioskId === k.id && x.uncertain).map(({ id, nonce, amountCents, createdAt }) => ({ id, nonce, amountCents, createdAt }));
+      if (payments.length) this.toKiosk(k.id, { t: 'aclarar', payments });
       this.broadcastFloor();
     });
   }
@@ -302,11 +304,14 @@ export class Hub {
     await this.run(async () => {
       const s = this.state.sessions[before.id];
       if (!s || s.mode === 'llamada') return;
-      this.stay(s);
       this.note(s, 'cliente', text);
       // Si mientras tanto la conversación avanzó, un "sí" viejo ya no vale.
       if (s.assistant.step !== step && (heard.intent === 'si' || heard.intent === 'no')) return;
       await this.assistant(s, { type: 'dice', heard });
+      // Entenderle es saber que sigue ahí, y el plazo corre cuando Lucía termina de contestar.
+      // Un radio o quien platica atrás no guarda el lugar de nadie.
+      if (heard.intent === 'nada' || (s.assistant.unclear ?? 0) > 1 || s.absentSince === null) return;
+      s.absentSince = this.d.now() + (s.assistant.last?.speech.length ?? 0) * 62;
     });
   }
 
@@ -321,7 +326,7 @@ export class Hub {
         const was = k.present;
         k.present = m.present;
         const bye = s?.assistant.step === 'despedida';
-        if (s && m.present && !was && bye && s.absentSince !== null && now - s.absentSince >= LIMITS.newcomerMs && s.mode === 'avatar' && !this.livePayment(kioskId)) {
+        if (s && m.present && !was && s.absentSince !== null && now - s.absentSince >= (bye ? LIMITS.newcomerMs : LIMITS.absentMs) && s.mode === 'avatar' && !this.livePayment(kioskId)) {
           // El de antes ya se despidió: quien aparece ahora empieza de cero, no frente al recibo del otro.
           await this.endSession(s);
           await this.openSession(kioskId);
@@ -563,7 +568,7 @@ export class Hub {
     const now = this.d.now();
     for (const [id, p] of Object.entries(this.state.payments)) {
       const settled = p.state === 'aprobado' || p.state === 'rechazado';
-      const keep = settled || p.simulated || p.needsReview === false ? LIMITS.lateMs : LIMITS.unconfirmedMs;
+      const keep = settled || p.simulated || (p.needsReview === false && !p.byHand) ? LIMITS.lateMs : LIMITS.unconfirmedMs;
       if (!live(p) && !p.uncertain && ((settled && !this.state.sessions[p.sessionId]) || now - (p.decidedAt ?? p.createdAt) > keep)) delete this.state.payments[id];
     }
   }
@@ -733,7 +738,10 @@ export class Hub {
     if (!live(p) || (to === 'cancelado' && p.state === 'procesando' && by !== 'fin de la atención')) return;
     // Con la tarjeta ya puesta, que se acabe el tiempo no significa que no se cobró. Sin
     // conexión con el tótem tampoco: el lector sigue encendido y nadie lo puede apagar.
-    if (!p.simulated && (p.state === 'procesando' || !this.state.kiosks[p.kioskId]?.connId)) {
+    // Ni con el puente del lector caído: la terminal sigue cobrando sola.
+    const k = this.state.kiosks[p.kioskId];
+    const deaf = !k?.connId || (p.needsReview !== false && !!k.trouble?.includes('lector'));
+    if (!p.simulated && (p.state === 'procesando' || p.carded || deaf)) {
       p.uncertain = true;
       p.needsReview = true;
     }
@@ -782,6 +790,11 @@ export class Hub {
       return this.fail(peer, 'no_encontrado', 'Ese cobro no es de este tótem.');
     }
     if (p.state === 'aprobado' || p.state === 'rechazado') return; // resultado repetido
+    if (o.approved && !p.simulated) {
+      // Aunque la firma no se pueda comprobar, hubo tarjeta: ya no se puede decir que no se cobró.
+      p.carded = true;
+      if (!live(p)) await this.doubt(p);
+    }
     if (!p.simulated && !(await this.d.verifyOutcome?.(p, o))) {
       this.log(peer, 'cobro.firma_invalida', p.id);
       return this.fail(peer, 'no_permitido', 'El resultado del pinpad no trae una firma válida.');
@@ -830,6 +843,7 @@ export class Hub {
         this.log(by, 'cobro.confirmado', p.id);
         this.announcePayment(p);
       }
+      else if (p.uncertain) p.byHand = true;
       delete p.uncertain;
       this.forgetPayments();
     });

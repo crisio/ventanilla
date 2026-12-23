@@ -86,6 +86,8 @@ export interface Payment {
    * persona. `false` = ya se sabe qué pasó y no se vuelve a dudar.
    */
   needsReview?: boolean;
+  /** Una persona dijo que no se cobró; el lector todavía puede decir otra cosa. */
+  byHand?: true;
   /** Tras aprobarse: si el servicio quedó activo. Sin dato si la base no alcanzó a contestar. */
   serviceActive?: boolean;
   /** Nombre corto para el recibo: "Ramón M.". */

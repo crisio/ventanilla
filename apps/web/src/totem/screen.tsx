@@ -176,6 +176,7 @@ function Caption({ k }: { k: Kiosk }) {
 function Ears({ k }: { k: Kiosk }) {
   const mode = k.speaking.value ? 'habla' : k.listening.value ? 'escucha' : 'piensa';
   const heard = k.heard.value;
+  if (k.status.value !== 'conectado') return <p class="oido" data-modo="piensa" role="status">Se fue la conexión. Espere un momento, por favor.</p>;
   return (
     <p class="oido" data-modo={mode}>
       <span class="oido-barras" style={{ '--nivel': k.level.value }} aria-hidden="true">
@@ -225,6 +226,12 @@ function ViewPanel({ k, view, short }: { k: Kiosk; view: View; short: boolean })
 function Keypad({ k, what, length }: { k: Kiosk; what: 'codigo' | 'telefono'; length: number }) {
   const v = useSignal('');
   const sent = useSignal(false);
+  // Si Lucía vuelve a preguntar es que el número no llegó: el teclado tiene que servir otra vez.
+  const asked = k.say.value;
+  useEffect(() => {
+    if (sent.peek()) v.value = '';
+    sent.value = false;
+  }, [asked]);
   const press = (d: string) => {
     if (sent.value || v.value.length >= length) return;
     v.value += d;

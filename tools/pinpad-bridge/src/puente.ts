@@ -111,7 +111,7 @@ export class Bridge {
         if (isId(m.paymentId)) return this.answer(m.paymentId);
         break;
       case 'cancelar':
-        if (isId(m.paymentId)) return this.cancel(m.paymentId);
+        if (isId(m.paymentId)) return this.cancel(m.paymentId, m);
         break;
       case 'registrado': {
         const e = isId(m.paymentId) ? this.o.ledger.get(m.paymentId) : undefined;
@@ -203,12 +203,19 @@ export class Bridge {
     return { ...signed, ...(brand ? { brand } : {}), ...(declineReason ? { declineReason } : {}), signature: sign(this.o.secret, e, signed) };
   }
 
-  private cancel(id: string): void {
+  private cancel(id: string, m: Obj): void {
     const e = this.o.ledger.get(id);
     if (!e) {
       // Se anota igual: si la orden de cobrar llegara tarde, ya no enciende nada.
       const now = this.o.now();
-      this.o.ledger.save({ id, nonce: '', amountCents: 0, currency: 'HNL', phase: 'cancelado', createdAt: now, updatedAt: now });
+      const e: Entry = { id, nonce: '', amountCents: 0, currency: 'HNL', phase: 'cancelado', createdAt: now, updatedAt: now };
+      // Si es seguro que aquí nunca se encendió, eso también se firma y el hub suelta la factura.
+      if (isId(m.nonce) && Number.isSafeInteger(m.amountCents) && this.o.ledger.covers(Number(m.createdAt))) {
+        e.nonce = m.nonce;
+        e.amountCents = m.amountCents as number;
+        e.outcome = this.outcome(e, { state: 'rechazado', reason: CANCELLED });
+      }
+      this.o.ledger.save(e);
       return this.answer(id);
     }
     if (e.phase === 'esperando') this.stopSale?.abort(); // La terminal tiene la última palabra.

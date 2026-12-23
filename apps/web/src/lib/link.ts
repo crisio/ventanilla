@@ -48,7 +48,8 @@ function remote<Out, In>(token: string): Link<Out, In> {
   let tries = 0;
   let timer = 0;
   let beat = 0;
-  let lastPong = 0;
+  /** Cuándo se mandó el ping que nadie ha contestado; 0 si no se debe ninguno. */
+  let asked = 0;
 
   const retry = () => {
     if (closed) return;
@@ -68,21 +69,31 @@ function remote<Out, In>(token: string): Link<Out, In> {
       ws = s;
       s.onopen = () => {
         tries = 0;
-        lastPong = Date.now();
+        asked = 0;
         b.status.value = 'conectado';
         clearInterval(beat);
         beat = window.setInterval(() => {
-          if (Date.now() - lastPong > 45_000) return s.close();
-          if (s.readyState === WebSocket.OPEN) s.send('ping');
+          if (!asked) {
+            asked = Date.now();
+            if (s.readyState === WebSocket.OPEN) s.send('ping');
+          } else if (Date.now() - asked > 25_000) {
+            // Sin red, el navegador tarda otro minuto en dar el cierre: para nosotros ya se cortó.
+            // Tiene que notarse antes de los 60 s con que `deliverOutcomes` da por entregado un resultado.
+            clearInterval(beat);
+            ws = null;
+            s.close();
+            retry();
+          }
         }, 15_000);
       };
       s.onmessage = (e: MessageEvent<string>) => {
-        lastPong = Date.now();
+        if (ws !== s) return;
+        asked = 0;
         if (e.data !== 'pong') b.emit(JSON.parse(e.data) as In);
       };
       s.onclose = (e) => {
-        clearInterval(beat);
         if (ws !== s) return;
+        clearInterval(beat);
         ws = null;
         if (e.code === 4001) {
           closed = true;
