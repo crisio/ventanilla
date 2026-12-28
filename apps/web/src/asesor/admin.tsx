@@ -380,16 +380,18 @@ interface KeyKind {
   works: string;
   drop: string;
   how: ComponentChildren;
-  id: { label: string; hint?: string };
-  secret: { label: string; hint?: string };
-  save(id: string, secret: string): Promise<VaultKey>;
-  test(): Promise<unknown>;
+  /** Lo que se escribe, en orden. */
+  fields: { label: string; hint?: string; masked?: true }[];
+  save(typed: string[]): Promise<VaultKey>;
+  /** Probarla. Si hace falta decir con qué, `trial` lo pregunta antes. */
+  test(on: string): Promise<unknown>;
+  trial?: { title: string; note: string; label: string; send: string; sending: string; sent(on: string): string };
   remove(): Promise<VaultKey>;
   read(): Promise<VaultKey>;
 }
 
 function Vault({ s }: { s: Session }) {
-  const keys = useSignal<{ turn: VaultKey; higgsfield?: VaultKey } | null>(null);
+  const keys = useSignal<{ turn: VaultKey; sms?: VaultKey; higgsfield?: VaultKey } | null>(null);
   const error = useSignal<string | null>(null);
   const api = admin(s.token);
   const load = () => {
@@ -415,12 +417,27 @@ function Vault({ s }: { s: Session }) {
         works: 'Cloudflare la aceptó. Ya se usa en la próxima llamada.',
         drop: '¿Borrar esta llave? Las llamadas en redes cerradas pueden dejar de conectar.',
         how: <>En el panel de Cloudflare abra <b>Realtime</b>, luego <b>TURN Server</b>, y cree uno. Ahí salen los dos datos; el segundo se muestra una sola vez.</>,
-        id: { label: 'Identificador', hint: 'En Cloudflare se llama Turn Token ID.' },
-        secret: { label: 'Llave', hint: 'En Cloudflare se llama API Token.' },
-        save: (id, token) => api.saveTurnKey({ id, token }),
+        fields: [{ label: 'Identificador', hint: 'En Cloudflare se llama Turn Token ID.' }, { label: 'Llave', hint: 'En Cloudflare se llama API Token.', masked: true }],
+        save: ([id = '', token = '']) => api.saveTurnKey({ id, token }),
         test: api.testTurnKey,
         remove: api.dropTurnKey,
         read: async () => (await api.vault()).turn,
+      }} />}
+      {k?.sms && <VaultCard first={k.sms} kind={{
+        title: 'Código por SMS para entrar a la app',
+        why: 'Con esta llave, Twilio le manda al cliente el código que comprueba que es él, al teléfono que ustedes ya tienen anotado. Sin ella, en la app solo entran los clientes de prueba. Cada mensaje cuesta.',
+        none: 'Falta la de Twilio',
+        write: 'Agregar la de Twilio',
+        who: 'Twilio',
+        works: 'Twilio la aceptó. Toque «Probar» para mandarse un mensaje.',
+        drop: '¿Borrar la llave de Twilio? Los teléfonos que ya entraron siguen adentro, pero no podrá entrar nadie nuevo.',
+        how: <>En Twilio abra <b>Verify</b>, luego <b>Services</b>, y cree uno con el nombre de la empresa: es el que sale en el mensaje. Deje el código en 6 números y active SMS. Después, en <b>API keys</b>, cree una llave de tipo <b>Standard</b>.</>,
+        fields: [{ label: 'Service SID', hint: 'El del servicio de Verify. Empieza con VA.' }, { label: 'API Key SID', hint: 'Empieza con SK.' }, { label: 'API Key Secret', hint: 'Se muestra una sola vez.', masked: true }],
+        save: ([service = '', id = '', secret = '']) => api.saveSmsKey({ service, id, secret }),
+        test: api.testSmsKey,
+        trial: { title: 'Mandar un mensaje de prueba', note: 'Es un SMS de verdad y se cobra. Con una cuenta de prueba de Twilio, solo llega a los teléfonos que verificó ahí.', label: 'Celular de Honduras', send: 'Mandar', sending: 'Mandando', sent: (to) => `Twilio lo mandó al ${to}. Debe llegar en unos segundos.` },
+        remove: api.dropSmsKey,
+        read: async () => (await api.vault()).sms!,
       }} />}
       {k?.higgsfield && <VaultCard first={k.higgsfield} kind={{
         title: 'Rostros realistas',
@@ -431,9 +448,8 @@ function Vault({ s }: { s: Session }) {
         works: 'Higgsfield la aceptó. Ya puede crear un rostro.',
         drop: '¿Borrar la llave de Higgsfield? Los rostros ya hechos siguen funcionando, pero no se podrán pedir fotos desde aquí.',
         how: <>Entre a <b>cloud.higgsfield.ai</b>, abra las llaves de la API y cree una. Ahí salen los dos datos; el segundo se muestra una sola vez.</>,
-        id: { label: 'Key ID' },
-        secret: { label: 'Key Secret' },
-        save: (id, secret) => api.saveHiggsfieldKey({ id, secret }),
+        fields: [{ label: 'Key ID' }, { label: 'Key Secret', masked: true }],
+        save: ([id = '', secret = '']) => api.saveHiggsfieldKey({ id, secret }),
         test: api.testHiggsfieldKey,
         remove: api.dropHiggsfieldKey,
         read: async () => (await api.vault()).higgsfield!,
@@ -447,13 +463,13 @@ function VaultCard({ first, kind }: { first: VaultKey; kind: KeyKind }) {
   const error = useSignal<string | null>(null);
   /** Lo que se está esperando de quien la comprueba, o cómo salió la prueba. */
   const busy = useSignal<'guardar' | 'probar' | 'borrar' | null>(null);
-  const works = useSignal(false);
-  const editing = useSignal(false);
-  const f = useSignal({ id: '', secret: '' });
+  const works = useSignal('');
+  const open = useSignal<'escribir' | 'probar' | null>(null);
+  const f = useSignal<string[]>([]);
   const attempt = async (what: 'guardar' | 'probar' | 'borrar', fn: () => Promise<void>) => {
     if (busy.value) return;
     error.value = null;
-    works.value = false;
+    works.value = '';
     busy.value = what;
     try {
       await fn();
@@ -467,21 +483,33 @@ function VaultCard({ first, kind }: { first: VaultKey; kind: KeyKind }) {
   };
   const close = () => {
     // Ya salió para el servidor: decir que se canceló sería mentira.
-    if (busy.value === 'guardar') return;
+    if (busy.value) return;
     clear();
   };
   const clear = () => {
-    editing.value = false;
-    f.value = { id: '', secret: '' };
+    open.value = null;
+    error.value = null;
+    f.value = [];
   };
+  const show = (what: 'escribir' | 'probar') => {
+    clear();
+    works.value = '';
+    open.value = what;
+  };
+  const type = (i: number) => (v: string) => { f.value = Object.assign([...f.value], { [i]: v }); };
   const save = (e: TargetedSubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     void attempt('guardar', async () => {
-      key.value = await kind.save(f.value.id.trim(), f.value.secret.trim());
-      works.value = true;
+      key.value = await kind.save(f.value.map((v) => v.trim()));
+      works.value = kind.works;
       clear();
     });
   };
+  const test = (on = '') => void attempt('probar', async () => {
+    await kind.test(on);
+    works.value = kind.trial?.sent(on) ?? kind.works;
+    clear();
+  });
   const k = key.value;
   const has = k.source !== 'ninguna';
   return (
@@ -489,8 +517,8 @@ function VaultCard({ first, kind }: { first: VaultKey; kind: KeyKind }) {
       <section class="grupo">
         <h2>{kind.title}</h2>
         <p class="cajon-nota">{kind.why}</p>
-        {!editing.value && <Problem text={error.value} />}
-        {!editing.value && (
+        {!open.value && <Problem text={error.value} />}
+        {!open.value && (
           <ul>
             <li>
               <div>
@@ -501,23 +529,31 @@ function VaultCard({ first, kind }: { first: VaultKey; kind: KeyKind }) {
                 {k.savedAt && <p class="grupo-meta">La guardó {k.savedBy ?? 'alguien que ya no está'}, {when(k.savedAt)}</p>}
               </div>
               <div class="grupo-botones">
-                {has && <button type="button" class="boton" aria-disabled={busy.value !== null} onClick={() => void attempt('probar', async () => { await kind.test(); works.value = true; })}>{busy.value === 'probar' ? <><Spinner /> Probando</> : 'Probar'}</button>}
-                <button type="button" class={`boton ${has ? '' : 'boton-principal'}`} onClick={() => { editing.value = true; works.value = false; error.value = null; }}>{has ? 'Cambiar' : kind.write}</button>
+                {has && <button type="button" class="boton" aria-disabled={busy.value !== null} onClick={() => (kind.trial ? show('probar') : test())}>{busy.value === 'probar' ? <><Spinner /> Probando</> : 'Probar'}</button>}
+                <button type="button" class={`boton ${has ? '' : 'boton-principal'}`} onClick={() => show('escribir')}>{has ? 'Cambiar' : kind.write}</button>
                 {busy.value === 'borrar' ? <p class="grupo-meta" role="status"><Spinner /> Borrando</p> : (k.source === 'boveda' || k.unreadable) && !busy.value && <Remove label="Borrar" ask={kind.drop} yes="Sí, borrarla" onYes={() => void attempt('borrar', async () => { key.value = await kind.remove(); })} />}
               </div>
             </li>
           </ul>
         )}
-        <div role="status">{works.value && <p class="boveda-bien"><Check /> {kind.works}</p>}</div>
+        <div role="status">{works.value && <p class="boveda-bien"><Check /> {works.value}</p>}</div>
       </section>
-      {editing.value && (
+      {open.value === 'escribir' && (
         <form class="cajon-forma" onSubmit={save} autocomplete="off">
           <h2>{has ? 'Cambiar la llave' : kind.write}</h2>
           <p>{kind.how}</p>
-          <Field value={f.value.id} onInput={(id) => { f.value = { ...f.value, id }; }} maxLength={128} autocomplete="off" spellcheck={false} autofocus {...kind.id} />
-          <Field masked value={f.value.secret} onInput={(secret) => { f.value = { ...f.value, secret }; }} maxLength={512} autocomplete="off" spellcheck={false} {...kind.secret} />
+          {kind.fields.map((x, i) => <Field key={x.label} value={f.value[i] ?? ''} onInput={type(i)} maxLength={x.masked ? 512 : 128} autocomplete="off" spellcheck={false} autofocus={i === 0} {...x} />)}
           <Problem text={error.value} />
           <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value !== null}>{busy.value === 'guardar' ? <><Spinner /> Comprobando con {kind.who}</> : 'Comprobar y guardar'}</button><button type="button" class="boton" aria-disabled={busy.value === 'guardar'} onClick={close}>Cancelar</button></div>
+        </form>
+      )}
+      {open.value === 'probar' && kind.trial && (
+        <form class="cajon-forma" onSubmit={(e) => { e.preventDefault(); test((f.value[0] ?? '').trim()); }}>
+          <h2>{kind.trial.title}</h2>
+          <p>{kind.trial.note}</p>
+          <Field label={kind.trial.label} value={f.value[0] ?? ''} onInput={type(0)} inputMode="tel" maxLength={20} autocomplete="off" autofocus />
+          <Problem text={error.value} />
+          <div class="grupo-botones"><button class="boton boton-principal" aria-disabled={busy.value !== null}>{busy.value === 'probar' ? <><Spinner /> {kind.trial.sending}</> : kind.trial.send}</button><button type="button" class="boton" aria-disabled={busy.value !== null} onClick={close}>Cancelar</button></div>
         </form>
       )}
     </>

@@ -13,7 +13,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 | Lo que Lucía contesta | El texto, a Workers AI para convertirlo en voz. | Las frases fijas, sí: quedan en caché hasta 30 días sin uso. Las que nombran al cliente, repiten su código o dicen lo que debe, **no se guardan**. |
 | Código, nombre, lugar, plan, teléfono, facturas | Base de datos (Cloudflare D1). El teléfono completo nunca sale de ahí: el asesor ve los últimos 4. | Sí, sin fecha de borrado |
 | Pagos | D1: monto, autorización, marca, últimos 4. Nunca la tarjeta. | Sí, sin fecha de borrado |
-| App del cliente | El código de seis cifras, al teléfono que ya estaba registrado; en la base queda solo su huella, diez minutos. En el teléfono del cliente, su primer nombre con una inicial y una ficha al azar que lo mantiene adentro. | La ficha, hasta que salga o pasen unos 400 días sin usarla; 5 teléfonos por cliente como mucho |
+| App del cliente | Para mandar el código de seis cifras, **el número de teléfono va a Twilio**, y de ahí a la telefónica; nada más del cliente. Twilio hace el código y lo comprueba: en la base solo queda el número de ese envío, diez minutos. En el teléfono del cliente, su primer nombre con una inicial y una ficha al azar que lo mantiene adentro. | La ficha, hasta que salga o pasen unos 400 días sin usarla; 5 teléfonos por cliente como mucho |
 | Visitas | D1: hora, tótem, motivo, código, si habló con alguien, estrellas. Sin lo conversado. | Un año |
 | Pedidos de llamada y fallas reportadas | D1: teléfono dictado, código, motivo. | Un año después de resolverse |
 | Bitácora | D1: quién buscó, abrió o cobró. Incluye lo que el asesor escribió al buscar, que puede ser un nombre. | Dos años |

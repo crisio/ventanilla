@@ -53,7 +53,7 @@ function Broken({ text, retry }: { text: string; retry(): void }) {
   );
 }
 
-interface FieldProps extends Pick<InputHTMLAttributes<HTMLInputElement>, 'autocomplete' | 'maxLength' | 'autofocus' | 'spellcheck' | 'placeholder'> {
+interface FieldProps extends Pick<InputHTMLAttributes<HTMLInputElement>, 'autocomplete' | 'inputMode' | 'maxLength' | 'autofocus' | 'spellcheck' | 'placeholder'> {
   label: string;
   value: string;
   onInput(v: string): void;

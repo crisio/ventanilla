@@ -353,10 +353,14 @@ export const admin = (token: string) => ({
   removeAgent: (id: string) => api_<unknown>(`/api/asesores/${encodeURIComponent(id)}`, { token, method: 'DELETE' }),
   pending: () => api_<Pending>('/api/pendientes', { token }),
   resolve: (kind: PendingKind, id: string, charged = false) => api_<unknown>(`/api/pendientes/${kind}/${encodeURIComponent(id)}/resolver`, { token, body: { charged } }),
-  /** Con un servidor que todavía no se ha actualizado, `higgsfield` no viene. */
-  vault: () => api_<{ turn: VaultKey; higgsfield?: VaultKey }>('/api/boveda', { token }),
+  /** Con un servidor que todavía no se ha actualizado, `sms` y `higgsfield` no vienen. */
+  vault: () => api_<{ turn: VaultKey; sms?: VaultKey; higgsfield?: VaultKey }>('/api/boveda', { token }),
   saveTurnKey: async (b: { id: string; token: string }) => (await api_<{ turn: VaultKey }>('/api/boveda/turn', { token, body: b })).turn,
   testTurnKey: () => api_<unknown>('/api/boveda/turn/probar', { token, method: 'POST' }),
+  saveSmsKey: async (b: { service: string; id: string; secret: string }) => (await api_<{ sms: VaultKey }>('/api/boveda/sms', { token, body: b })).sms,
+  /** Manda un mensaje de verdad. */
+  testSmsKey: (phone: string) => api_<unknown>('/api/boveda/sms/probar', { token, body: { phone } }),
+  dropSmsKey: async () => (await api_<{ sms: VaultKey }>('/api/boveda/sms', { token, method: 'DELETE' })).sms,
   saveHiggsfieldKey: async (b: { id: string; secret: string }) => (await api_<{ higgsfield: VaultKey }>('/api/boveda/higgsfield', { token, body: b })).higgsfield,
   testHiggsfieldKey: () => api_<unknown>('/api/boveda/higgsfield/probar', { token, method: 'POST' }),
   dropHiggsfieldKey: async () => (await api_<{ higgsfield: VaultKey }>('/api/boveda/higgsfield', { token, method: 'DELETE' })).higgsfield,

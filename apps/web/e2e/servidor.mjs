@@ -247,6 +247,28 @@ try {
   await snap(desk, '02b-llave');
   await desk.getByRole('button', { name: 'Cancelar' }).click();
   await desk.getByText('Todavía no hay llave').waitFor();
+  await desk.getByRole('button', { name: 'Agregar la de Twilio' }).click();
+  await desk.getByLabel('Service SID').fill(`VA${'0'.repeat(32)}`);
+  await desk.getByLabel('API Key SID').fill(`SK${'0'.repeat(32)}`);
+  await desk.getByLabel('API Key Secret').fill('esta-llave-no-existe-0123456789');
+  await desk.getByRole('button', { name: 'Comprobar y guardar' }).click();
+  await desk.getByText(/Twilio no (aceptó|contestó)/).waitFor({ timeout: 15_000 });
+  await snap(desk, '02c-twilio');
+  // Con la llave puesta, «Probar» pregunta a qué teléfono. Twilio se imita: aquí no se manda nada.
+  const trial = [];
+  await desk.route('**/api/boveda/sms', (r) => r.fulfill({ json: { sms: { source: 'boveda', hint: '0000', savedAt: Date.now(), savedBy: 'Ensayo' } } }));
+  await desk.route('**/api/boveda/sms/probar', (r) => { trial.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); });
+  await desk.getByRole('button', { name: 'Comprobar y guardar' }).click();
+  await desk.getByText('Twilio la aceptó').waitFor();
+  await desk.getByRole('button', { name: 'Probar', exact: true }).click();
+  await desk.getByLabel('Celular de Honduras').fill('9999-0000');
+  await snap(desk, '02d-twilio-probar');
+  await desk.getByRole('button', { name: 'Mandar', exact: true }).click();
+  await desk.getByText('Twilio lo mandó al 9999-0000').waitFor();
+  assert.deepEqual(trial, [{ phone: '9999-0000' }]);
+  await snap(desk, '02e-twilio-lista');
+  await desk.unroute('**/api/boveda/sms');
+  await desk.unroute('**/api/boveda/sms/probar');
   await desk.getByRole('button', { name: 'Cerrar' }).click();
 
   execFileSync(process.execPath, ['puente.mjs', 'iniciar', '--origen', site, '--puerto', String(PIN), '--config', pinConfig], { cwd: join(root, 'tools/pinpad-bridge') });
@@ -255,6 +277,7 @@ try {
   writeFileSync(pinConfig, JSON.stringify({ ...pin, simularCobrosReales: true, simulada: { tarjetaMs: 300, bancoMs: 2500 } }));
   let bridge = await bridgeRun();
   step('la bóveda no guarda una llave que no sirve');
+  step('la llave de Twilio se escribe y se prueba con un teléfono');
   step('tótem creado y puente del pinpad encendido con su secreto');
 
   const KIOSK = `${site}/totem/?avatar=fijo&silencio=1`;

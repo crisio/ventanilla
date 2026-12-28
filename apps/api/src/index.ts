@@ -5,6 +5,7 @@ import { closeDevices, createOperator, hubOf, identify, install, isInstalled, is
 import { askPin, enter, home, leave, restart } from './clientes.ts';
 import { allowedOrigins, companyOf, DEMO_EAR, isSimulated, SIZE } from './config.ts';
 import { dropHiggsfield, higgsfieldStatus, saveHiggsfield, testHiggsfield } from './higgsfield.ts';
+import { dropSms, saveSms, smsStatus, testSms } from './sms.ts';
 import type { Who } from './hub-do.ts';
 import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, readJson, throttle, unauthorized } from './http.ts';
 import { activePack, createHuman, listHumans, packFile, publish, removeHuman, useHuman } from './humans.ts';
@@ -126,6 +127,7 @@ app.get('/api/estado', async (c) => {
   const avisos = [...problems];
   const turn = (await turnStatus(c.env)).source !== 'ninguna';
   if (!turn) avisos.push('Sin TURN: en redes muy cerradas la videollamada puede no conectar. Ponga la llave en Administrar, Llaves.');
+  if ((await smsStatus(c.env)).source === 'ninguna') avisos.push('Sin Twilio: a la app solo entran los clientes de prueba. Ponga la llave en Administrar, Llaves.');
   if (!c.env.AI) avisos.push('Sin Workers AI: la asistente solo entiende frases comunes y usa la voz del navegador.');
   if (!isSimulated(c.env)) {
     for (const k of await listKiosks(c.env)) if (!k.bridge) avisos.push(`${k.name} todavía no tiene secreto de puente: sus cobros no se van a aprobar.`);
@@ -256,8 +258,8 @@ app.delete('/api/asesores/:id/equipos', async (c) => {
 
 app.get('/api/boveda', async (c) => {
   await supervisor(c);
-  const [turn, higgsfield] = await Promise.all([turnStatus(c.env), higgsfieldStatus(c.env)]);
-  return c.json({ turn, higgsfield });
+  const [turn, sms, higgsfield] = await Promise.all([turnStatus(c.env), smsStatus(c.env), higgsfieldStatus(c.env)]);
+  return c.json({ turn, sms, higgsfield });
 });
 app.post('/api/boveda/turn', async (c) => {
   const who = await supervisor(c);
@@ -273,6 +275,22 @@ app.post('/api/boveda/turn/probar', async (c) => {
 app.delete('/api/boveda/turn', async (c) => {
   const who = await supervisor(c);
   return c.json({ turn: await dropTurn(c.env, who.operator.id) });
+});
+
+app.post('/api/boveda/sms', async (c) => {
+  const who = await supervisor(c);
+  await limitDoor(c, 'boveda');
+  return c.json({ sms: await saveSms(c.env, who.operator.id, await readJson(c.req.raw)) });
+});
+app.post('/api/boveda/sms/probar', async (c) => {
+  await supervisor(c);
+  await limitDoor(c, 'boveda');
+  await testSms(c.env, await readJson(c.req.raw));
+  return c.json({ ok: true });
+});
+app.delete('/api/boveda/sms', async (c) => {
+  const who = await supervisor(c);
+  return c.json({ sms: await dropSms(c.env, who.operator.id) });
 });
 
 app.post('/api/boveda/higgsfield', async (c) => {

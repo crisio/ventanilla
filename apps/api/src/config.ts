@@ -40,6 +40,8 @@ export const LIFE = {
   sttGapMs: 2_200,
   ttsMs: 8_000,
   turnMs: 3_000,
+  /** Mandar un SMS o comprobar su código. */
+  smsMs: 10_000,
   /** Comprobar la llave de Higgsfield o preguntar por un pedido. */
   higgsfieldMs: 10_000,
   /** Hacerle un pedido. Más largo: si no se espera la respuesta, no se sabe si cobró. */
@@ -83,6 +85,11 @@ export const APP = {
   perPlaceAndCustomer: 6,
   perCustomer: 12,
   perPlace: 30,
+  /**
+   * SMS al día entre todos los clientes. Es el techo de lo que puede gastar quien pida códigos por molestar:
+   * a unos 38 centavos de dólar cada uno, 38 dólares. Súbalo si un día normal se acerca.
+   */
+  smsPerDay: 100,
   /** Teléfonos recordados por cuenta. */
   phones: 5,
 };

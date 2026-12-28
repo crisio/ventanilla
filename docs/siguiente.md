@@ -27,9 +27,9 @@ El cambio es chico: el sitio son archivos estáticos y ya hay cuenta de Cloudfla
 
 ### La app del cliente
 
-Ya funciona de punta a punta con clientes de prueba. Para uno real faltan tres cosas, y ninguna es de programar primero:
+Ya funciona de punta a punta con clientes de prueba. Para uno real faltan tres cosas:
 
-1. **Quién manda el código.** Un proveedor de WhatsApp o SMS. Se conecta en un solo lugar: `deliver()`, en `apps/api/src/clientes.ts`. Mientras no exista, a un cliente real se le contesta que todavía no se puede; nunca se le enseña el código en la pantalla.
+1. **La cuenta de Twilio.** El código por SMS ya está hecho, con Twilio Verify; falta [ponerle la llave](../README.md#7-el-código-por-sms) y probarlo con un teléfono de verdad en Tigo y en Claro. Mientras no esté, a un cliente real se le contesta que todavía no se puede; nunca se le enseña el código en la pantalla. Para otro proveedor o WhatsApp, el cambio va en `apps/api/src/sms.ts`.
 2. **Quién cobra.** Un banco o procesador que acepte Apple Pay y Google Pay en una página web. Qué preguntarle: [pagos.md](pagos.md#pagar-desde-el-teléfono).
 3. **Un dominio propio.** Apple pide un archivo de verificación en la raíz del dominio, y en GitHub Pages esa raíz no es de este proyecto. Es el mismo cambio del punto 3.
 

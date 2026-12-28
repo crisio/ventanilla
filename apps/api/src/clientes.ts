@@ -4,6 +4,7 @@ import { APP, companyOf, isSimulated, LIFE } from './config.ts';
 import { hmac, randomDigits, randomToken, sameSecret, sha256 } from './crypto.ts';
 import { auditStatement, D1DataPort } from './data-d1.ts';
 import { ApiError, clientIp, notFound, tooMany, type Fields } from './http.ts';
+import { checkSms, mobileOf, sendSms } from './sms.ts';
 
 /**
  * La app del cliente. Un tótem lo vincula un supervisor; un teléfono entra solo, desde cualquier parte,
@@ -15,15 +16,21 @@ import { ApiError, clientIp, notFound, tooMany, type Fields } from './http.ts';
 
 interface Holder { code: string; name: string; phone: string; demo: number }
 
+/** Lo que se guarda para comprobarlo: la huella de un código nuestro, o con cuál de Twilio se pregunta. */
+const BY_SMS = 'sms:';
 /**
- * Cómo le llega. `pantalla` es la prueba sin mensajería: el código se enseña ahí mismo, así que no comprueba
- * nada y solo vale para los clientes inventados. A uno de verdad se le dice que todavía no se puede.
- *
- * Para mandarlo por WhatsApp o SMS, el envío va aquí: es el único lugar que conoce el teléfono y el código.
+ * Cómo le llega. A un cliente inventado se le enseña en la pantalla: ahí no comprueba nada, y sus teléfonos no
+ * existen. A uno de verdad le llega por SMS o no entra; nunca se le enseña.
  */
-async function deliver(env: Env, who: Holder, pin: string): Promise<{ shown: string } | null> {
-  if (isSimulated(env) && who.demo === 1) return { shown: pin };
-  return null;
+async function deliver(env: Env, who: Holder, pepper: string, requestHash: string): Promise<{ proof: string; shown?: string }> {
+  if (who.demo === 1) {
+    if (!isSimulated(env)) throw new ApiError(503, 'sin_mensajes', 'Ese es un cliente de prueba, y aquí ya se cobra de verdad.');
+    const shown = randomDigits(APP.digits);
+    return { proof: await pinHash(pepper, requestHash, shown), shown };
+  }
+  const to = mobileOf(who.phone);
+  if (!to) throw new ApiError(409, 'sin_telefono', 'El teléfono que tenemos anotado no recibe mensajes. Pase por una oficina y lo cambiamos.');
+  return { proof: BY_SMS + (await sendSms(env, to)) };
 }
 
 interface Tally { fails: number; first_at: number }
@@ -68,17 +75,12 @@ export async function askPin(env: Env, req: Request, f: Fields): Promise<PinAske
   if (!who) throw notFound('No encontramos ese código. Revíselo en su recibo.');
   if (!/\d{2}$/.test(who.phone)) throw new ApiError(409, 'sin_telefono', 'Esa cuenta no tiene un teléfono anotado. Pase por una oficina y lo agregamos.');
 
-  const pin = randomDigits(APP.digits);
   const request = randomToken();
   const requestHash = await sha256(request);
   const expiresAt = now + APP.pinMs;
-  await env.DB.prepare('INSERT INTO app_pins (request_hash, customer_code, pin_hash, expires_at) VALUES (?1, ?2, ?3, ?4)').bind(requestHash, code, await pinHash(pepper, requestHash, pin), expiresAt).run();
-  const sent = await deliver(env, who, pin);
-  if (!sent) {
-    await env.DB.prepare('DELETE FROM app_pins WHERE request_hash = ?1').bind(requestHash).run();
-    throw new ApiError(503, 'sin_mensajes', 'Todavía no podemos mandarle el código a su teléfono. Mientras tanto le atendemos en cualquiera de nuestras oficinas.');
-  }
-  return { request, ends: who.phone.slice(-2), expiresAt, test: sent.shown };
+  const { proof, shown } = await deliver(env, who, pepper, requestHash);
+  await env.DB.prepare('INSERT INTO app_pins (request_hash, customer_code, pin_hash, expires_at) VALUES (?1, ?2, ?3, ?4)').bind(requestHash, code, proof, expiresAt).run();
+  return { request, ends: who.phone.slice(-2), expiresAt, ...(shown ? { test: shown } : {}) };
 }
 
 const pinHash = (pepper: string, requestHash: string, pin: string): Promise<string> => hmac(pepper, `pin:${requestHash}:${pin}`);
@@ -93,7 +95,14 @@ export async function enter(env: Env, f: Fields): Promise<{ token: string; name:
   const row = await env.DB.prepare('UPDATE app_pins SET tries = tries + 1 WHERE request_hash = ?1 AND expires_at > ?2 AND tries < ?3 RETURNING customer_code, pin_hash, tries')
     .bind(requestHash, now, APP.tries).first<{ customer_code: string; pin_hash: string; tries: number }>();
   if (!row) throw late();
-  if (!(await sameSecret(await pinHash(pepper, requestHash, pin), row.pin_hash))) {
+  let good: boolean;
+  if (!row.pin_hash.startsWith(BY_SMS)) good = await sameSecret(await pinHash(pepper, requestHash, pin), row.pin_hash);
+  else {
+    const said = pin ? await checkSms(env, row.pin_hash.slice(BY_SMS.length), pin) : 'mal';
+    if (said === 'vencido') throw late();
+    good = said === 'bien';
+  }
+  if (!good) {
     const left = APP.tries - row.tries;
     throw new ApiError(401, 'pin_equivocado', left > 0 ? `Ese no es el código. Le ${left === 1 ? 'queda un intento' : `quedan ${left} intentos`}.` : 'Ese no es el código. Pida otro.');
   }

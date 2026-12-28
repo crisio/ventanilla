@@ -68,6 +68,21 @@ Cada pedido se redondea hacia arriba, al centavo. Con la base y las siete indisp
 - El servidor deja de pedir a los $5 por rostro y a los $10 por día entre todos (`FACE`, en `apps/api/src/config.ts`). Son estimados nuestros: no recargue allá más saldo del que piensa usar.
 - Los archivos viven en D1, donde ocupan un tercio más. El paquete que bajan los tótems pesa unos 0.6 MB. Lo que más ocupa son los retratos para escoger, de unos 3 MB cada uno: un rostro con cuatro son unos 16 MB en la base. **Cuide el espacio con el plan gratuito: si la base se llena, tampoco se guardan los cobros.** Borre los rostros que no use.
 
+## La app del cliente
+
+Entrar a la app cuesta un SMS, **una sola vez por teléfono**: después queda recordado. Lo cobra Twilio, aparte.
+
+| | Precio |
+|---|---:|
+| Verify, por cada código que se comprueba bien | $0.05 |
+| El SMS a Honduras, llegue a usarse o no | $0.33 |
+| **Un cliente que entra a la primera** | **$0.38** |
+
+Mil clientes son unos $380. El precio del SMS es el más alto de los dos que publica Twilio: su [página de Honduras](https://www.twilio.com/en-us/sms/pricing/hn) dice $0.3296 y su lista descargable, $0.0847, con lo que serían $0.13 por cliente. No sabemos cuál cobra Verify: mírelo en su cuenta después de los primeros mensajes.
+
+- El servidor deja de mandar a los **100 mensajes en 24 horas** entre todos (`smsPerDay`, en `apps/api/src/config.ts`): $38 en el peor caso. Solo manda a celulares de Honduras.
+- Ponga también un tope en Twilio: saldo prepagado y sin recarga automática.
+
 ## Cómo gastar menos
 
 1. **Frases más cortas.** Cada letra que Lucía no dice se ahorra en cada visita. También se agradece del otro lado.
@@ -79,5 +94,6 @@ Cada pedido se redondea hacia arriba, al centavo. Con la base y las siete indisp
 - Workers AI: <https://developers.cloudflare.com/workers-ai/platform/pricing/>
 - TURN: <https://developers.cloudflare.com/realtime/turn/>
 - Workers: <https://developers.cloudflare.com/workers/platform/pricing/>
+- Verify: <https://www.twilio.com/en-us/verify/pricing>
 
 No se ha hecho ninguna llamada a una cuenta real. Después de la primera semana, compare con *Billing* en el panel y corrija los supuestos.

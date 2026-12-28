@@ -33,7 +33,8 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/data-d1.ts` | El único archivo que conoce las tablas de clientes, facturas y pagos |
 | `src/outbox.ts` | Lo que D1 no pudo guardar se reintenta solo |
 | `src/auth.ts`, `src/admin.ts` | Entradas, enlaces, equipos recordados, vinculación, asesores, pendientes, recibos |
-| `src/clientes.ts` | La app del cliente: el código que llega al teléfono, los teléfonos recordados y su cuenta. `deliver()` es donde se conecta WhatsApp o SMS. |
+| `src/clientes.ts` | La app del cliente: el código que llega al teléfono, los teléfonos recordados y su cuenta. |
+| `src/sms.ts` | El código por SMS, con Twilio Verify. **Aquí se gasta.** |
 | `src/vault.ts` | La bóveda: llaves de otros servicios, cifradas en D1. Se escriben en la consola y no vuelven a salir. |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
 | `src/humans.ts` | Rostros realistas: crearlos, publicarlos, ponerlos en uso y lo que bajan los tótems |
@@ -105,15 +106,17 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `DELETE /api/asesores/:id` | supervisor | `{ok}` y se corta la conexión. Se borran sus sesiones y enlaces. |
 | `POST /api/asesores/:id/enlace` `{always?}` | supervisor | 201 `{token, expiresAt}`, una sola vez; los enlaces anteriores de esa persona dejan de valer. Con `always: true` sirve siempre y `expiresAt` es `null`; para un supervisor, 400 `enlace_de_supervisor`. |
 | `DELETE /api/asesores/:id/equipos` | supervisor | `{closed}`: cuántas sesiones cerró. También anula sus enlaces y corta la conexión. Sobre uno mismo conserva la que se está usando. |
-| `GET /api/boveda` | supervisor | `{turn, higgsfield}`, cada una `{source, hint?, savedAt?, savedBy?, unreadable?}`; nunca la llave |
+| `GET /api/boveda` | supervisor | `{turn, sms, higgsfield}`, cada una `{source, hint?, savedAt?, savedBy?, unreadable?}`; nunca la llave |
 | `POST /api/boveda/turn` `{id, token}` | supervisor | lo mismo, si Cloudflare la acepta; si no, 400 `llave_rechazada` o 503 `sin_respuesta` y queda la anterior |
 | `POST /api/boveda/turn/probar` | supervisor | `{ok}`, o los mismos errores; 404 si no hay llave |
 | `DELETE /api/boveda/turn` | supervisor | `{turn}`; 404 si ya no estaba |
+| `POST /api/boveda/sms` `{service, id, secret}`, `DELETE` | supervisor | igual que las de TURN, con `{sms}`. Comprobarla no manda nada. |
+| `POST /api/boveda/sms/probar` `{phone}` | supervisor | `{ok}`. Manda un SMS de verdad, y se cobra. |
 | `POST /api/boveda/higgsfield` `{id, secret}`, `POST …/probar`, `DELETE` | supervisor | igual que las de TURN, con `{higgsfield}`. Comprobarla no gasta créditos. |
 | `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros, total}`: hasta 200 de cada uno, los más viejos primero; `total` dice cuántos hay |
 | `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
 | `POST /api/ticket` | tótem, asesor o cliente | `{ticket}`: un uso, 30 segundos. Si esa persona atiende una llamada con otra sesión, 409 `en_llamada`; con `?tomar=1` se le da igual y la llamada pasa aquí. |
-| `POST /api/app/codigo` `{code}` | cualquiera | `{request, ends, expiresAt, test?}`. `test` es el número, y solo va con cobros simulados y un cliente de prueba (`demo = 1`); a uno real, sin quién mande el mensaje, 503 `sin_mensajes`. |
+| `POST /api/app/codigo` `{code}` | cualquiera | `{request, ends, expiresAt, test?}`. `test` es el número, y solo va con cobros simulados y un cliente de prueba (`demo = 1`); a uno real le llega por SMS. 409 `sin_telefono` si el anotado no es un celular de Honduras; 503 `sin_mensajes` si no hay llave de Twilio, no lo mandó o se llegó al tope del día. |
 | `POST /api/app/entrar` `{request, pin}` | quien recibió el número | `{token, name, expiresAt}` |
 | `GET /api/app/cuenta` | cliente | `{account, history, company, simulated, pays, demo}` |
 | `GET /api/app/recibos/:id` | cliente | su recibo |
@@ -228,6 +231,7 @@ Están en `src/config.ts` y `wrangler.jsonc`.
 | Audio escuchado por tótem | 200 MB al día (unas 2 horas) |
 | Peticiones de voz | 30 por minuto y tótem, de cada tipo |
 | Oído de la demostración pública | 30 por minuto y dirección, y 60 MB al día entre todos |
+| SMS | 100 en 24 horas entre todos, contando las pruebas |
 | Pedidos a Higgsfield | $5 por rostro y $10 al día entre todos, según el estimado; 20 solicitudes por minuto y supervisor |
 | Rostros | 8 guardados, con 24 retratos cada uno. Un archivo, hasta 1 MB; el paquete que baja un tótem, hasta 8 MB; todo lo guardado de un rostro sin contar retratos, hasta 60 MB. |
 

@@ -15,7 +15,7 @@ Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su nav
 
 También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` es solo el tótem: se toca «Empezar», se le deja usar la cámara y el micrófono, y Lucía le ve y le contesta. Sin permisos también se usa, tocando. De día, «Hablar con una persona» lo contesta un asesor simulado; de noche atiende Lucía sola.
 
-**La app del cliente**, en `/pagar/`, es lo mismo desde su propio teléfono, donde esté y sin que nadie lo vincule. Entra con su código de cliente y un número de seis cifras que se le manda al teléfono que tiene registrado; después queda recordado. Ve lo que debe, paga con Apple Pay o Google Pay, habla con Lucía o llama por video a un asesor, que lo recibe en la misma fila que los tótems. Sin servidor, o con `/pagar/?demo`, todo pasa en el teléfono. Hoy los pagos son simulados y el número sale en la pantalla en lugar de mandarse, solo para los clientes de prueba: [qué falta](docs/siguiente.md#la-app-del-cliente).
+**La app del cliente**, en `/pagar/`, es lo mismo desde su propio teléfono, donde esté y sin que nadie lo vincule. Entra con su código de cliente y un número de seis cifras que se le manda al teléfono que tiene registrado; después queda recordado. Ve lo que debe, paga con Apple Pay o Google Pay, habla con Lucía o llama por video a un asesor, que lo recibe en la misma fila que los tótems. Sin servidor, o con `/pagar/?demo`, todo pasa en el teléfono. El número llega por SMS cuando [se pone la llave de Twilio](#7-el-código-por-sms); a los clientes de prueba les sale en la pantalla. Los pagos son simulados: [qué falta](docs/siguiente.md#la-app-del-cliente).
 
 Las dos se instalan: en un iPhone, *Compartir → Agregar a inicio*; en Android, el botón *Instalar*. Abren a pantalla completa y también sin red.
 
@@ -27,7 +27,7 @@ Las dos se instalan: en un iPhone, *Compartir → Agregar a inicio*; en Android,
 | Lucía: detecta que hay alguien, escucha, contesta, busca la cuenta, cobra, reporta fallas, toma teléfonos | **La reactivación.** Cambia el estado en la base de Ventanilla; todavía no avisa a los equipos de la red. |
 | Reglas de cobro, firma de resultados, aprobaciones tardías y puente del pinpad, con pruebas | **El protocolo de la terminal.** Lo entrega el banco con el contrato. |
 | Usuarios, tótems, pendientes, bitácora y recibos con QR | **Los clientes.** Todos los de la demostración son inventados. |
-| App del cliente: código de un solo uso, teléfono recordado, saldo, recibos y videollamada a la misma fila | **Apple Pay y Google Pay**, y el mensaje con el código. Falta un procesador de pagos y un proveedor de WhatsApp o SMS. |
+| App del cliente: código de un solo uso por SMS, teléfono recordado, saldo, recibos y videollamada a la misma fila | **Apple Pay y Google Pay.** Falta un procesador de pagos. El SMS pide una cuenta de Twilio, y con una real no se ha probado. |
 
 Lo que falta, en orden: [docs/siguiente.md](docs/siguiente.md).
 
@@ -135,11 +135,23 @@ En Cloudflare: *Realtime → TURN Server → Create*. Sin cerrar esa página, co
 
 Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
 
-### 7. El primer tótem
+### 7. El código por SMS
+
+Es lo que deja entrar a sus clientes a la app. Lo manda Twilio Verify, con el remitente que Twilio use en Honduras (suele ser *AUTHMSG*). Sin esto, en la app solo entran los clientes de prueba.
+
+1. En Twilio, suba la cuenta de prueba a una de pago. Una de prueba solo manda a los teléfonos que usted verificó ahí.
+2. *Verify → Services → Create*, con el nombre de la empresa: es el que sale en el mensaje. Active SMS y deje el código en 6 números. Copie el *Service SID*, que empieza con `VA`.
+3. *Verify → Settings → Geo permissions*: permita Honduras y bloquee los demás países.
+4. *API keys → Create*, de tipo *Standard*. Copie el SID, que empieza con `SK`, y el secreto, que se muestra una sola vez.
+5. En *Administrar → Llaves*, escriba los tres. Después toque *Probar* y mándese un mensaje.
+
+Cada mensaje cuesta: [docs/costos.md](docs/costos.md#la-app-del-cliente).
+
+### 8. El primer tótem
 
 En `/asesor/`: *Agregar un tótem* (después del primero, en *Administrar → Tótems*). En el equipo del tótem, abra `/totem/` y escriba el código de 8 caracteres antes de 15 minutos. Después, deje el equipo listo con [docs/quiosco.md](docs/quiosco.md).
 
-### 8. Sus clientes
+### 9. Sus clientes
 
 Todavía no hay pantalla para cargarlos ni conexión con su sistema de cobro. Mientras tanto se cargan con SQL. No hay que instalar nada: en el panel de Cloudflare, *D1 → ventanilla → Console*, se pega y se ejecuta.
 
@@ -152,7 +164,7 @@ DELETE FROM payments WHERE customer_code IN (SELECT code FROM customers WHERE de
 DELETE FROM customers WHERE demo = 1;
 ```
 
-Después, los suyos. El código son 4 números y los montos van en **centavos**:
+Después, los suyos. El código son 4 números, los montos van en **centavos** y el teléfono es el celular al que le llega el código de la app:
 
 ```sql
 INSERT INTO customers (code, name, phone, town, plan, status) VALUES
@@ -216,7 +228,7 @@ Los tótems hablan siempre con voz de mujer y se presentan como «la asistente v
 
 Vale la pena: los permisos de cámara y del pinpad se dan por dominio, y en `github.io` los comparten todos sus proyectos. También lo que recuerda a cada equipo: otra página suya en `github.io` podría leerlo. Ejemplo con el DNS en Cloudflare.
 
-**Hágalo antes de vincular tótems (paso 7).** La vinculación y los ajustes del lector se guardan por dirección. Si ya tiene alguno, cambie la dirección con la oficina cerrada y en cada equipo:
+**Hágalo antes de vincular tótems (paso 8).** La vinculación y los ajustes del lector se guardan por dirección. Si ya tiene alguno, cambie la dirección con la oficina cerrada y en cada equipo:
 
 - abra la dirección nueva y vincúlelo con un código nuevo;
 - vuelva a poner el puerto y la clave del lector;
