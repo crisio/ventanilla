@@ -72,6 +72,33 @@ Si aparece *El resultado del pinpad no trae una firma válida*, el secreto del p
 
 En los cobros ya aprobados, *Ya lo revisé* solo quita el aviso y anota quién lo revisó. No devuelve dinero ni cambia facturas: la devolución se hace en el portal o la terminal del banco.
 
+## Pagar desde el teléfono
+
+En la app el cliente paga solo, o el asesor le manda el cobro durante la llamada. Las reglas son las de arriba: el monto lo pone el servidor, hay un solo cobro vivo por factura y se reactiva al quedar en cero. Si la app muestra un total y el servidor cobra otro, no se cobra.
+
+**Hoy Apple Pay y Google Pay son simulados.** Los botones no abren la billetera ni leen una tarjeta. Con `PAYMENTS_MODE` en cualquier otro valor, la app no cobra (`sin_pago_en_app`): un teléfono no tiene un puente que firme, así que su palabra no vale como aprobación.
+
+Para cobrar de verdad:
+
+1. El teléfono le pide a la billetera un pago por el monto que dijo el servidor, y recibe una ficha cifrada. Nunca el número de la tarjeta.
+2. Esa ficha va al servidor, y el servidor la cobra con el procesador.
+3. **Aprueba la respuesta del procesador al servidor**, no la del teléfono. Si tarda o se pierde, el cobro queda sin confirmar, igual que con un pinpad.
+
+Lo que se encontró sobre Honduras, en diciembre de 2026:
+
+| | Estado |
+|---|---|
+| Tarjetas hondureñas en Apple Pay | Sí: el país está en [la lista de Apple](https://support.apple.com/en-lamr/102775) |
+| Cobrar con Apple Pay en una página | BAC lo ofrece a [comercios con Compra Click](https://www.baccredomatic.com/es-hn/pymes/landing/apple-pay-comercio-electronico) |
+| Google Pay | BAC lo describe para [pagar sin contacto](https://www.baccredomatic.com/es-hn/personas/billetera-digital/google-pay). **No se encontró quién lo procese en una página en Honduras:** hay que preguntarlo. |
+
+Qué preguntarle al banco o procesador:
+
+- ¿Aceptan Apple Pay y Google Pay dentro de una página propia, o solo en una página de ustedes?
+- ¿La ficha de la billetera se cobra desde nuestro servidor, y con qué documentación?
+- ¿Cómo se consulta un cobro que no contestó, y cómo se devuelve uno?
+- ¿Qué comisión tiene, y qué cuestionario PCI nos toca?
+
 ## Conciliar cada día
 
 El reporte de cierre del banco es la verdad sobre el dinero; esta base es la verdad sobre las facturas. Compárelos **todos los días**: por código de autorización, monto y últimos 4.

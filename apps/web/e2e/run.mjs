@@ -505,7 +505,7 @@ async function app() {
     ctx.setDefaultTimeout(20_000);
     await ctx.addInitScript(apple);
     await ctx.route(`${API}/**`, (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { text: '' } }));
-    const p = await open(ctx, 'pagar/', 'app de pagos');
+    const p = await open(ctx, 'pagar/?demo', 'app de pagos');
     /** A lo ancho no se sale nada, y lo que se toca es grande. */
     const fits = async (what) => {
       const was = p.viewportSize();
@@ -533,7 +533,8 @@ async function app() {
     await fits('el cobro');
     await p.getByRole('button', { name: 'Probar un rechazo' }).tap();
     await p.getByText('No se le cobró nada').waitFor();
-    await p.getByRole('button', { name: 'Intentar otra vez' }).tap();
+    assert.deepEqual(await p.locator('.billetera').allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, ' '))), ['Pagar con Apple Pay', 'Pagar con Google Pay'], 'en un iPhone, primero la suya');
+    await p.getByRole('button', { name: 'Pagar con Apple Pay' }).tap();
     await p.getByText('Su internet está activo').waitFor();
     await fits('el pago aprobado');
     await snap(p, '41-app-aprobado');

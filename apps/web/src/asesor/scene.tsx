@@ -305,12 +305,13 @@ const rect = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y
  * El tótem de verdad, dibujado: la pantalla con su marco marino, la base blanca con el logo
  * y el lector al lado. Con alguien enfrente, de la pantalla salen las ondas.
  * `grande` es el dibujo de cuando alguien espera: sus ondas llegan hasta la orilla.
+ * `app`: llama desde su teléfono, así que es solo la pantalla, sin base, lector ni nadie enfrente.
  */
-export function Kiosk({ state, index = 0, grande = false }: { state: KioskState | 'vacio'; index?: number; grande?: boolean }) {
+export function Kiosk({ state, index = 0, grande = false, app = false }: { state: KioskState | 'vacio'; index?: number; grande?: boolean; app?: boolean }) {
   const id = useId();
   const off = state === 'apagado';
   const talks = state === 'lucia' || state === 'espera' || state === 'llamada';
-  const people = talks || state === 'gente';
+  const people = !app && (talks || state === 'gente');
   if (state === 'vacio') {
     return (
       <svg class="totem totem-vacio" viewBox="0 0 240 240" aria-hidden="true">
@@ -329,16 +330,17 @@ export function Kiosk({ state, index = 0, grande = false }: { state: KioskState 
         <linearGradient id={`${id}p`} x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#0a1a6e" /><stop offset=".55" stop-color="#1237c4" /><stop offset="1" stop-color="#1a5cff" /></linearGradient>
         <linearGradient id={`${id}m`}><stop offset="0" stop-color="#22358c" /><stop offset=".12" stop-color="#0a1444" /><stop offset=".88" stop-color="#0a1444" /><stop offset="1" stop-color="#1f3288" /></linearGradient>
         <linearGradient id={`${id}b`}><stop offset="0" stop-color="#bccaea" /><stop offset=".16" stop-color="#fff" /><stop offset=".78" stop-color="#fff" /><stop offset="1" stop-color="#cbd6ef" /></linearGradient>
-        <clipPath id={`${id}s`}><rect {...rect(SCREEN)} rx="3" /></clipPath>
+        <clipPath id={`${id}s`}><rect {...rect(SCREEN)} rx={app ? 12 : 3} /></clipPath>
         <clipPath id={`${id}c`}><circle r="33" /></clipPath>
       </defs>
       {people && <g transform="translate(54 0)"><Visitor kind={index % 3} waving={state === 'espera'} /></g>}
-      <g transform={`translate(${people ? 152 : 114} 0)`}>
+      <g transform={app ? 'translate(114 38)' : `translate(${people ? 152 : 114} 0)`}>
         {talks && (
           <g class="totem-ondas" transform="translate(0 64)">
             {(grande ? [70, 92, 116] : [70, 91]).map((r, i) => <path key={r} d={arc(r, 38)} style={{ animationDelay: `${i * 0.16}s` }} />)}
           </g>
         )}
+        {app ? <ellipse cy="197" rx="56" ry="4" fill="rgb(11 27 94 / 0.16)" /> : <>
         <ellipse cy="235" rx="60" ry="4" fill="rgb(11 27 94 / 0.16)" />
         {/* base */}
         <path d="M-43 194h86v32h-86z" fill={off ? '#c4cbdb' : `url(#${id}b)`} />
@@ -354,8 +356,9 @@ export function Kiosk({ state, index = 0, grande = false }: { state: KioskState 
         {off ? <path d="M61.500 167h16" stroke="#a9b2c9" stroke-width="3" stroke-linecap="round" /> : (
           <g stroke-width="3" stroke-linecap="round"><path d="M61.500 167h3" stroke="#ff6b5e" /><path d="M68 167h3" stroke="var(--amarillo)" /><path d="M74.500 167h3" stroke="#35c98b" /></g>
         )}
+        </>}
         {/* marco y pantalla */}
-        <rect x="-52" y="12" width="104" height="184" rx="7" fill={off ? '#8d97b0' : `url(#${id}m)`} />
+        <rect x="-52" y="12" width="104" height="184" rx={app ? 16 : 7} fill={off ? '#8d97b0' : `url(#${id}m)`} />
         <circle cy="15" r="1.200" fill={off ? '#5f6a86' : '#7f95e6'} />
         <g clip-path={`url(#${id}s)`}>
           {off ? (

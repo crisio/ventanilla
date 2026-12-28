@@ -107,7 +107,7 @@ export async function listOperators(env: Env): Promise<OperatorRow[]> {
 /* ───────── pendientes ───────── */
 
 interface KioskCols { kioskId: string; kioskName: string | null; kioskPlace: string | null }
-const kioskOf = (r: KioskCols): KioskInfo => ({ id: r.kioskId, name: r.kioskName ?? 'Tótem dado de baja', place: r.kioskPlace ?? '' });
+const kioskOf = (r: KioskCols): KioskInfo => (r.kioskId.startsWith('app-') ? { id: r.kioskId, name: 'App', place: 'Desde su teléfono' } : { id: r.kioskId, name: r.kioskName ?? 'Tótem dado de baja', place: r.kioskPlace ?? '' });
 const KIOSK = 't.kiosk_id AS kioskId, k.name AS kioskName, k.place AS kioskPlace';
 
 export interface Pending {
@@ -195,11 +195,11 @@ export interface Receipt {
   simulated: boolean;
 }
 
-/** Se abre con el código QR del tótem. Sin la llave correcta no se dice ni si el cobro existe. */
-export async function receipt(env: Env, paymentId: string, key: string): Promise<Receipt> {
+/** Se abre con el código QR del tótem, o en la app si el pago es de esa cuenta. Si no, no se dice ni si el cobro existe. */
+export async function receipt(env: Env, paymentId: string, by: { key: string } | { customer: string }): Promise<Receipt> {
   const none = (): ApiError => notFound('No encontramos ese recibo. Revise que el enlace esté completo.');
   const p = await env.DB.prepare("SELECT * FROM payments WHERE id = ?1 AND state = 'aprobado'").bind(paymentId.slice(0, 64)).first<StoredPayment>();
-  const ok = await sameSecret(await sha256(key.slice(0, 200)), p?.receipt_key_hash ?? 'nada');
+  const ok = 'customer' in by ? p?.customer_code === by.customer : await sameSecret(await sha256(by.key.slice(0, 200)), p?.receipt_key_hash ?? 'nada');
   if (!p || !ok) throw none();
   const [account, periods] = await Promise.all([
     new D1DataPort(env.DB).findCustomer(p.customer_code),
@@ -218,6 +218,8 @@ export async function cleanUp(env: Env, now = Date.now()): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM operator_sessions WHERE expires_at <= ?1').bind(now),
     env.DB.prepare('DELETE FROM operator_links WHERE expires_at IS NOT NULL AND (used_at IS NOT NULL OR expires_at <= ?1)').bind(now),
+    env.DB.prepare('DELETE FROM app_sessions WHERE expires_at <= ?1').bind(now),
+    env.DB.prepare('DELETE FROM app_pins WHERE expires_at <= ?1').bind(now),
     env.DB.prepare('DELETE FROM login_attempts WHERE first_at <= ?1').bind(now - DAY),
     env.DB.prepare('UPDATE kiosks SET pairing_hash = NULL, pairing_expires_at = NULL WHERE pairing_expires_at <= ?1').bind(now),
     env.DB.prepare('DELETE FROM voice_cache WHERE used_on < ?1').bind(Math.floor(now / DAY) - 30),

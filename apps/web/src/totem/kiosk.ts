@@ -5,7 +5,7 @@ import {
 } from '@ventanilla/core';
 import { audioSession, resumeAudio, unlockAudio } from '../avatar/audio.ts';
 import type { AvatarStage } from '../avatar/types.ts';
-import { API_URL, IS_LOCAL, SOLO } from '../lib/config.ts';
+import { API_URL, APP, IS_LOCAL, ON_PHONE } from '../lib/config.ts';
 import type { KioskLink } from '../lib/link.ts';
 import { openMedia, stopMedia, type MediaProblem } from '../lib/media.ts';
 import { Call, type CallView } from '../lib/rtc.ts';
@@ -150,6 +150,8 @@ export class Kiosk {
   }
 
   private usePinpad(simulated: boolean): void {
+    // Un teléfono no tiene lector del banco: con cobros de verdad, el hub no le manda ninguno.
+    if (APP && !simulated) return;
     const now = this.pinpad.value;
     if (now?.kind === (simulated ? 'simulado' : 'puente')) return;
     now?.dispose();
@@ -164,10 +166,10 @@ export class Kiosk {
 
   /** Debe llamarse desde un toque: el navegador exige un gesto para sonar y pedir cámara. */
   async powerOn(): Promise<void> {
-    audioSession(SOLO ? 'playback' : 'play-and-record');
+    audioSession(ON_PHONE ? 'playback' : 'play-and-record');
     unlockAudio();
     void this.keepAwake();
-    if (SOLO) {
+    if (ON_PHONE) {
       this.greeting.value = true;
       await this.phoneSenses();
       this.awake.value = true;
@@ -198,13 +200,49 @@ export class Kiosk {
     this.media.value = stream?.getVideoTracks().length ? stream : null;
     if (mics.length) {
       const heard = { ...this.senses, onHearing: (s: Hearing) => (this.hearing.value = s) };
-      this.ear = API_URL ? new PhoneEar(heard) : browserEar(heard);
+      this.ear = API_URL ? new PhoneEar(heard, this.o.token) : browserEar(heard);
       this.hearing.value = !this.ear.supported ? 'sin' : API_URL ? 'abre' : 'oye';
     }
-    addEventListener('pagehide', () => {
-      this.ear?.dispose();
-      stopMedia(this.media.value);
-    });
+    addEventListener('pagehide', () => this.leave());
+  }
+
+  /** Se cierra la app: que al asesor no le quede una imagen congelada ni a la fila alguien que ya se fue. */
+  leave(): void {
+    if (APP) this.o.link.send({ t: 'salir' });
+    this.ear?.dispose();
+    stopMedia(this.media.value);
+  }
+
+  /**
+   * Con una persona del otro lado, el teléfono manda su cámara y su micrófono. Al terminar vuelve a lo
+   * de siempre: verle en chiquito, y el micrófono cerrado para que Lucía se oiga con todo el volumen.
+   */
+  private async phoneCall(on: boolean): Promise<void> {
+    const mine = ++this.sensing;
+    this.eyes?.stop();
+    this.eyes = null;
+    this.sees.value = false;
+    // Un iPhone no presta la cámara dos veces: primero se suelta.
+    stopMedia(this.media.value);
+    this.media.value = null;
+    audioSession(on ? 'play-and-record' : 'playback');
+    const { stream, problem } = await openMedia(on ? {} : { small: true, deaf: true });
+    if (mine !== this.sensing) return stopMedia(stream);
+    this.media.value = stream;
+    this.mediaProblem.value = problem;
+    if (!on) return this.watch(stream);
+    await this.call.value?.setLocal(stream);
+    // Entró una llamada normal o se cambió de aplicación y el teléfono se quedó con la cámara: al volver, otra.
+    for (const t of stream?.getTracks() ?? []) {
+      t.addEventListener('ended', () => {
+        const back = () => {
+          if (mine !== this.sensing || !this.callId) return;
+          if (document.hidden) document.addEventListener('visibilitychange', back, { once: true });
+          else void this.phoneCall(true);
+        };
+        setTimeout(back, 600);
+      });
+    }
   }
 
   /** Lo que se hace con lo que se oye, venga del oído que venga. */
@@ -230,7 +268,7 @@ export class Kiosk {
         this.touch(p);
         // Un teléfono se baja y se deja en la mesa a media visita: que no se le vea no es que se fue.
         // Y el primer saludo es de `greet`, que espera a que Lucía ya tenga cara y voz.
-        if (!SOLO || (p && !this.greeting.value)) this.tellPresence(p);
+        if (!ON_PHONE || (p && !this.greeting.value)) this.tellPresence(p);
       },
       face: (f) => this.follow(f),
     });
@@ -246,7 +284,11 @@ export class Kiosk {
     this.greeting.value = true;
     const ready = () => this.info.value && this.stage.value && (!this.adviser.value || this.availability.value?.free) && (!this.media.value || this.sees.value);
     await Promise.race([when(ready), when(() => !!this.info.value).then(() => sleep(3500))]);
-    if (this.phase.value === 'reposo') this.start();
+    if (this.phase.value === 'reposo') {
+      // Tocó «Hable con una persona»: no tiene que pedirlo otra vez.
+      if (new URLSearchParams(location.search).has('persona')) this.choose('persona');
+      else this.start();
+    }
     this.greeting.value = false;
   }
 
@@ -295,7 +337,7 @@ export class Kiosk {
   private reportTrouble(): (() => void) | void {
     const reader = this.pinpad.value;
     const kinds = new Set(this.media.value?.getTracks().map((t) => t.kind));
-    if (SOLO || !this.awake.value || this.status.value !== 'conectado' || !reader) return;
+    if (ON_PHONE || !this.awake.value || this.status.value !== 'conectado' || !reader) return;
     const trouble: KioskTrouble[] = [];
     if (!kinds.has('video')) trouble.push('camara');
     if (!kinds.has('audio')) trouble.push('microfono');
@@ -354,8 +396,10 @@ export class Kiosk {
   /** Si no hay cara ni actividad, avisa que ya se fue (también sin cámara). */
   private checkGone(): void {
     const cut = this.phase.value === 'llamada' && this.status.value !== 'conectado' && this.call.value?.state.value !== 'conectada';
+    // En la fila, el teléfono se deja en la mesa mientras contestan.
+    if (ON_PHONE && this.position.value !== null) return;
     if ((this.phase.value !== 'avatar' && !cut) || this.eyes?.present || this.speaking.value || this.paying.value) return;
-    const limit = SOLO ? 180_000 : this.eyes?.ok ? 20_000 : 60_000;
+    const limit = ON_PHONE ? 180_000 : this.eyes?.ok ? 20_000 : 60_000;
     if (performance.now() - this.lastActivity <= limit) return;
     // Sin conexión nadie va a mandar a limpiar la pantalla, y ahí puede haber una cuenta.
     if (this.status.value === 'conectado') this.tellPresence(false);
@@ -552,9 +596,10 @@ export class Kiosk {
       this.operator.value = m.operator;
       this.call.value = call;
     });
-    if (this.paying.value) call.setCam(false);
+    if (this.paying.value && !APP) call.setCam(false);
     if (mute) call.setMic(false);
-    await Promise.all([call.setLocal(this.media.value), sleep(1500)]);
+    const real = APP && !this.adviser.value;
+    await Promise.all([real ? this.phoneCall(true) : call.setLocal(this.media.value), sleep(1500)]);
     if (this.callId !== m.callId) return;
     this.phase.value = 'llamada';
     // Los postigos se abren cuando ya hay alguien del otro lado, no antes.
@@ -582,6 +627,7 @@ export class Kiosk {
       await sleep(900);
       ended?.close();
       if (this.call.value !== ended) return; // Ya contestó otro asesor.
+      if (APP && !this.adviser.value) void this.phoneCall(false);
       batch(() => {
         this.call.value = null;
         this.operator.value = null;
@@ -601,8 +647,8 @@ export class Kiosk {
     this.payment.value = p;
     this.paymentFor.value = what;
     if (p.state === 'procesando') this.closeEar();
-    // Mientras usa la tarjeta, el asesor no ve la cámara: ni el número ni el PIN.
-    this.call.value?.setCam(!this.paying.value);
+    // Mientras usa la tarjeta, el asesor no ve la cámara: ni el número ni el PIN. En su teléfono no hay ninguna que ver.
+    if (!APP) this.call.value?.setCam(!this.paying.value);
 
     if (this.paying.value) {
       this.charge(p);

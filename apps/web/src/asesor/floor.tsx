@@ -7,7 +7,7 @@ import { Arrow, SelfView, Spinner, useNow } from './bits.tsx';
 import type { Desk, WrapUp } from './desk.ts';
 import { mediaHelp } from './mirror.tsx';
 import { Dot, Fibers, Kiosk, kioskState } from './scene.tsx';
-import { clock, customerQuotes, goalWords, hourNow, money, plural, shortName, spokenTime, summaryText, ofPlace, thePlace, troubleWords } from './words.ts';
+import { callerLine, clock, customerQuotes, goalWords, hourNow, money, plural, shortName, spokenTime, summaryText, ofPlace, thePlace, troubleWords } from './words.ts';
 
 export function Floor({ desk, addKiosk }: { desk: Desk; addKiosk?: (() => void) | undefined }) {
   const now = useNow(desk);
@@ -42,8 +42,8 @@ function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; 
   return (
     <div class="llaman">
       {wrap && <WrapLine desk={desk} wrap={wrap} />}
-      <h1>Alguien espera en {thePlace(first.kiosk.place)}</h1>
-      <p class="llaman-motivo">{goalWords(first.goal)}{first.customerCode ? `. Ya dio su código: ${first.customerCode}` : ''}</p>
+      <h1>{callerLine(first.kiosk)}</h1>
+      <p class="llaman-motivo">{goalWords(first.goal)}{first.kiosk.app ? `. Código ${first.kiosk.app.code}, comprobado con su teléfono` : first.customerCode ? `. Ya dio su código: ${first.customerCode}` : ''}</p>
       {quotes.length > 0 && (
         <ul class="llaman-dijo" aria-label="Lo que ya le dijo a Lucía">
           {quotes.map((q, i) => <li key={i}>{q}</li>)}
@@ -59,7 +59,7 @@ function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; 
         <ul class="llaman-resto" aria-label="También esperan">
           {rest.map((b) => (
             <li key={b.sessionId}>
-              <span><b>{b.kiosk.place}</b>, {goalWords(b.goal).toLowerCase()}</span>
+              <span><b>{b.kiosk.app ? `${b.kiosk.app.name}, en la app` : b.kiosk.place}</b>, {goalWords(b.goal).toLowerCase()}</span>
               <span class="cifra">{clock(now - (b.waitingSince ?? now))}</span>
               <button type="button" class="boton" disabled={cannot} onClick={() => desk.answer(b.sessionId)}>Atender aquí primero</button>
             </li>
@@ -71,10 +71,10 @@ function Waiting({ desk, first, rest, now }: { desk: Desk; first: SessionBrief; 
   );
 }
 
-/** Quien espera, de pie frente a su tótem, con las ondas del logo saliendo de la pantalla. */
+/** Quien espera: de pie frente a su tótem, o en la pantalla de su teléfono, con las ondas del logo saliendo de la pantalla. */
 function Caller({ desk, first }: { desk: Desk; first: SessionBrief }) {
   const index = Math.max(0, desk.kiosks.value?.findIndex((k) => k.id === first.kiosk.id) ?? 0);
-  return <div class="llaman-dibujo"><Kiosk state="espera" index={index} grande /></div>;
+  return <div class="llaman-dibujo"><Kiosk state="espera" index={index} grande app={!!first.kiosk.app} /></div>;
 }
 
 const PauseMark = () => <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M39 33v34M61 33v34" stroke="currentColor" stroke-width="10" stroke-linecap="round" /></svg>;
@@ -111,7 +111,7 @@ function Wrap({ desk, wrap }: { desk: Desk; wrap: WrapUp }) {
     <div class="cierre">
       <h1>{lost ? <>Se cortó <span class="tono">la llamada</span></> : <>Terminó con <span class="tono">{wrap.who ? shortName(wrap.who) : `el cliente ${ofPlace(wrap.place)}`}</span></>}</h1>
       <p>
-        {lost ? `El tótem ${ofPlace(wrap.place)} perdió la conexión. Si la persona sigue ahí, volverá a aparecer aquí.` : `Hablaron ${spokenTime(wrap.ms)}.${wrap.reason === 'colgo_cliente' ? ' El cliente colgó.' : ''}`}
+        {lost ? wrap.app ? 'Su teléfono perdió la conexión. Si vuelve a llamar, aparecerá aquí.' : `El tótem ${ofPlace(wrap.place)} perdió la conexión. Si la persona sigue ahí, volverá a aparecer aquí.` : `Hablaron ${spokenTime(wrap.ms)}.${wrap.reason === 'colgo_cliente' ? ' El cliente colgó.' : ''}`}
       </p>
       {paid > 0 && (
         <p class="cierre-pago"><i><Check size={26} /></i> <span>Pagó <b class="cifra">{money(paid)}</b>{wrap.payments.some((p) => p.simulated) ? ' (simulado)' : ''}{auth ? <>, autorización <b class="cifra">{auth}</b></> : ''}{wrap.reactivated ? '. Su internet quedó reactivado.' : '.'}</span></p>

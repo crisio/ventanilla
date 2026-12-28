@@ -37,12 +37,12 @@ export async function askSenses(c: MediaStreamConstraints): Promise<MediaStream>
 }
 
 /** Pide cámara y micrófono; si falta uno, sigue con lo que haya. */
-export async function openMedia(devices: { cameraId?: string; micId?: string; small?: boolean } = {}): Promise<LocalMedia> {
+export async function openMedia(devices: { cameraId?: string; micId?: string; small?: boolean; deaf?: boolean } = {}): Promise<LocalMedia> {
   if (!navigator.mediaDevices?.getUserMedia) return { stream: null, problem: 'no_soportado' };
   const video = { ...(devices.small ? SMALL : PORTRAIT), ...(devices.cameraId ? { deviceId: { ideal: devices.cameraId } } : {}) };
   const audio = { ...VOICE, ...(devices.micId ? { deviceId: { ideal: devices.micId } } : {}) };
   let problem: MediaProblem | null = null;
-  for (const c of [{ video, audio }, { audio }, { video }] satisfies MediaStreamConstraints[]) {
+  for (const c of (devices.deaf ? [{ video }] : [{ video, audio }, { audio }, { video }]) satisfies MediaStreamConstraints[]) {
     try {
       return { stream: await askSenses(c), problem };
     } catch (e) {

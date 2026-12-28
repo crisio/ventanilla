@@ -6,8 +6,14 @@ export const randomBytes = (n: number): Uint8Array<ArrayBuffer> => crypto.getRan
 const b64url = (b: Uint8Array): string => b.toBase64({ alphabet: 'base64url', omitPadding: true });
 const fromB64url = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.fromBase64(s, { alphabet: 'base64url' });
 
-/** 256 bits al azar. El prefijo solo dice de quién es ("vt_" tótem, "va_" asesor, "ve_" enlace para entrar). */
+/** 256 bits al azar. El prefijo solo dice de quién es ("vt_" tótem, "vc_" cliente con la app, "va_" asesor, "ve_" enlace para entrar). */
 export const randomToken = (prefix = ''): string => prefix + b64url(randomBytes(32));
+/** Parejo: se descartan los bytes que harían salir unos números más que otros. */
+export function randomDigits(n: number): string {
+  let out = '';
+  while (out.length < n) for (const b of randomBytes(n)) if (b < 250 && out.length < n) out += String(b % 10);
+  return out;
+}
 export const randomHex = (bytes: number): string => randomBytes(bytes).toHex();
 
 /** Sin I, L, O ni U: se lee en una pantalla y se escribe en otra. 32 letras = 5 bits exactos cada una. */

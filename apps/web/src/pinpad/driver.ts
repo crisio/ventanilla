@@ -106,8 +106,8 @@ export class SimulatedPinpad implements PinpadDriver {
     return job.done.promise;
   }
 
-  /** El cliente acercó una tarjeta. Devuelve false si el lector no estaba esperando una. */
-  tap(card: SimulatedCard): boolean {
+  /** El cliente acercó una tarjeta, o en su teléfono escogió con qué (`as`). Devuelve false si no se estaba esperando ninguna. */
+  tap(card: SimulatedCard, as?: { brand: string; last4: string }): boolean {
     const job = this.job;
     if (!job || this.phase.value !== 'esperando') return false;
     this.phase.value = 'leyendo';
@@ -115,7 +115,7 @@ export class SimulatedPinpad implements PinpadDriver {
       this.phase.value = 'banco';
       this.timer = setTimeout(() => {
         this.finish();
-        job.done.resolve(this.answer(card));
+        job.done.resolve({ ...this.answer(card), ...as });
       }, this.around(this.o.bankMs ?? 2200));
       job.cb.onCard();
     }, this.around(this.o.cardMs ?? 1200));

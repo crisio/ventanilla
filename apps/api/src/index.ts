@@ -1,7 +1,8 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cleanUp, createKiosk, listKiosks, listOperators, pending, receipt, recodeKiosk, removeKiosk, resolvePending, rotateBridge } from './admin.ts';
-import { closeDevices, createOperator, hubOf, identify, install, isInstalled, isLastDoor, login, loginByLink, logout, newLink, pair, readOperator, removeOperator, type Caller, type Operator } from './auth.ts';
+import { closeDevices, createOperator, hubOf, identify, install, isInstalled, isLastDoor, login, loginByLink, logout, newLink, pair, readOperator, removeOperator, type AppCaller, type Caller, type Operator } from './auth.ts';
+import { askPin, enter, home, leave, restart } from './clientes.ts';
 import { allowedOrigins, companyOf, DEMO_EAR, isSimulated, SIZE } from './config.ts';
 import { dropHiggsfield, higgsfieldStatus, saveHiggsfield, testHiggsfield } from './higgsfield.ts';
 import type { Who } from './hub-do.ts';
@@ -9,11 +10,11 @@ import { ApiError, bad, clientIp, errorResponse, forbidden, line, notFound, read
 import { activePack, createHuman, listHumans, packFile, publish, removeHuman, useHuman } from './humans.ts';
 import { dropTurn, saveTurn, testTurn, turnStatus } from './ice.ts';
 import { baseImage, choosePortrait, isSigned, orderPhotos, orderPortraits, ownPortrait, portraitImage, project, rawPhoto, rejectPhoto, savePhoto } from './photos.ts';
-import { listen, speak } from './voice.ts';
+import { listen, purseOf, speak } from './voice.ts';
 
 export { HubDO } from './hub-do.ts';
 
-type Kiosk = Extract<Caller, { kind: 'totem' }>;
+type Talker = Exclude<Caller, { kind: 'asesor' }>;
 type App = { Bindings: Env };
 type Ctx = Context<App>;
 
@@ -94,9 +95,15 @@ async function supervisor(c: Ctx): Promise<Operator> {
   if (who.role !== 'supervisor') throw forbidden('Solo un supervisor puede hacer esto.');
   return who;
 }
-async function kiosk(c: Ctx): Promise<Kiosk> {
+/** Quien habla con Lucía: un tótem, o un cliente con la app. */
+async function talker(c: Ctx): Promise<Talker> {
   const who = await caller(c);
-  if (who.kind !== 'totem') throw forbidden('Esto solo lo usa un tótem.');
+  if (who.kind === 'asesor') throw forbidden('Esto solo lo usa un tótem.');
+  return who;
+}
+async function phone(c: Ctx): Promise<AppCaller> {
+  const who = await caller(c);
+  if (who.kind !== 'app') throw forbidden('Esto solo lo usa la app.');
   return who;
 }
 const param = (c: Ctx, name: string): string => {
@@ -176,6 +183,37 @@ app.post('/api/totems/:id/puente', async (c) => {
 app.delete('/api/totems/:id', async (c) => {
   const who = await supervisor(c);
   await removeKiosk(c.env, who.operator.id, param(c, 'id'), c.req.query('forzar') === '1');
+  return c.json({ ok: true });
+});
+
+/* ───────── la app del cliente ───────── */
+
+app.post('/api/app/codigo', async (c) => {
+  await limitDoor(c, 'app');
+  return c.json(await askPin(c.env, c.req.raw, await readJson(c.req.raw)));
+});
+app.post('/api/app/entrar', async (c) => {
+  await limitDoor(c, 'app');
+  return c.json(await enter(c.env, await readJson(c.req.raw)));
+});
+app.get('/api/app/cuenta', async (c) => {
+  const who = await phone(c);
+  await throttle(c.env.RL_TOKEN, `cuenta:${who.kiosk.id}`);
+  return c.json(await home(c.env, who));
+});
+app.get('/api/app/recibos/:paymentId', async (c) => {
+  const who = await phone(c);
+  await throttle(c.env.RL_TOKEN, `recibo:${who.kiosk.id}`);
+  return c.json(await receipt(c.env, c.req.param('paymentId'), { customer: who.code }));
+});
+app.delete('/api/app/sesion', async (c) => {
+  await leave(c.env, await phone(c));
+  return c.json({ ok: true });
+});
+app.post('/api/app/reiniciar', async (c) => {
+  const who = await phone(c);
+  await throttle(c.env.RL_ACCESO, `reiniciar:${who.code}`);
+  await restart(c.env, who);
   return c.json({ ok: true });
 });
 
@@ -376,7 +414,7 @@ app.post('/api/pendientes/:kind/:id/resolver', async (c) => {
 
 app.post('/api/ticket', async (c) => {
   const who = await caller(c);
-  const id: Who = who.kind === 'totem' ? { role: 'totem', info: who.kiosk } : { role: 'asesor', info: who.operator, sid: who.sid, expiresAt: who.expiresAt, take: c.req.query('tomar') === '1' };
+  const id: Who = who.kind !== 'asesor' ? { role: 'totem', info: who.kiosk } : { role: 'asesor', info: who.operator, sid: who.sid, expiresAt: who.expiresAt, take: c.req.query('tomar') === '1' };
   await throttle(c.env.RL_TOKEN, `boleto:${id.role}:${id.info.id}`);
   const ticket = await hubOf(c.env).issueTicket(id);
   if (!ticket) throw new ApiError(409, 'en_llamada', 'Su cuenta está en una llamada en otro equipo.');
@@ -386,15 +424,15 @@ app.post('/api/ticket', async (c) => {
 /* ───────── voz ───────── */
 
 app.post('/api/voz/decir', async (c) => {
-  const who = await kiosk(c);
+  const who = await talker(c);
   await throttle(c.env.RL_VOZ, `decir:${who.kiosk.id}`);
   const { text, personal } = await readJson(c.req.raw);
-  return speak(c.env, c.executionCtx, who.kiosk.id, text, personal === true);
+  return speak(c.env, c.executionCtx, purseOf(who), text, { personal: personal === true, keep: who.kind === 'totem' });
 });
 app.post('/api/voz/escuchar', async (c) => {
-  const who = await kiosk(c);
+  const who = await talker(c);
   await throttle(c.env.RL_VOZ, `escuchar:${who.kiosk.id}`);
-  return c.json({ text: await listen(c.env, who.kiosk.id, c.req.raw) });
+  return c.json({ text: await listen(c.env, purseOf(who), c.req.raw) });
 });
 
 /**
@@ -405,14 +443,14 @@ app.post('/api/demo/escuchar', async (c) => {
   if (!isSimulated(c.env)) throw notFound('Esa dirección no existe.');
   if (!c.req.header('origin')) throw forbidden('Esto solo lo usa la demostración.');
   await throttle(c.env.RL_VOZ, `demo:${clientIp(c.req.raw)}`);
-  return c.json({ text: await listen(c.env, DEMO_EAR.who, c.req.raw, DEMO_EAR.dailyBytes) });
+  return c.json({ text: await listen(c.env, [{ who: DEMO_EAR.who, spokenChars: 0, heardBytes: DEMO_EAR.dailyBytes }], c.req.raw) });
 });
 
 /* ───────── recibos ───────── */
 
 app.get('/api/recibos/:paymentId', async (c) => {
   await throttle(c.env.RL_TOKEN, `recibo:${clientIp(c.req.raw)}`);
-  return c.json(await receipt(c.env, c.req.param('paymentId'), c.req.query('k') ?? ''));
+  return c.json(await receipt(c.env, c.req.param('paymentId'), { key: c.req.query('k') ?? '' }));
 });
 
 export default {

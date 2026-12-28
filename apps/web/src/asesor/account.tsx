@@ -6,7 +6,7 @@ import { Alert, Card, Check, Search, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Spinner, useNow } from './bits.tsx';
 import type { Desk } from './desk.ts';
 import { Dot } from './scene.tsx';
-import { clock, dueWords, firstName, money, periodWords, plural } from './words.ts';
+import { clock, dueWords, firstName, money, onPhone, periodWords, plural } from './words.ts';
 
 export function AccountPanel({ desk }: { desk: Desk }) {
   const p = desk.payment.value;
@@ -138,6 +138,7 @@ function AccountCard({ desk, account: a }: { desk: Desk; account: CustomerAccoun
   const cut = a.status === 'suspendido';
   const partial = cut && picked.length > 0 && picked.length < pending.length;
   const kiosk = desk.live.value?.brief.kiosk.id;
+  const app = !!desk.live.value?.brief.kiosk.app;
   const noReader = desk.kiosks.value?.find((k) => k.id === kiosk)?.trouble?.includes('lector');
 
   return (
@@ -159,7 +160,7 @@ function AccountCard({ desk, account: a }: { desk: Desk; account: CustomerAccoun
           {partial && <p class="cobro-nota">Con {picked.length === 1 ? 'esta factura' : 'estas facturas'} el servicio sigue suspendido: se reactiva al pagar todas.</p>}
           {noReader && <p class="problema" role="status"><Alert /> <span>El lector de este tótem no responde. Avísele a su supervisor; mientras tanto, no podrá cobrar aquí.</span></p>}
           <button class="boton boton-principal boton-cobrar" disabled={total === 0 || desk.charging.value}>
-            {desk.charging.value ? <><Spinner /> Encendiendo el lector</> : total === 0 ? 'Elija qué factura va a pagar' : <><Card size={28} /> <span>Encender lector por <span class="cifra">{money(total)}</span></span></>}
+            {desk.charging.value ? <><Spinner /> {app ? 'Mandando el cobro' : 'Encendiendo el lector'}</> : total === 0 ? 'Elija qué factura va a pagar' : <><Card size={28} /> <span>{app ? 'Cobrar en su teléfono' : 'Encender lector por'} <span class="cifra">{money(total)}</span></span></>}
           </button>
         </form>
       ) : (
@@ -197,6 +198,7 @@ function PaymentLive({ desk }: { desk: Desk }) {
   const now = useNow(desk, 500);
   const a = desk.account.value?.code === p.customerCode ? desk.account.value : null;
   const left = Math.max(0, p.expiresAt - now);
+  const app = onPhone(p);
   const on = p.state === 'esperando_tarjeta';
   const busy = p.state === 'procesando';
   const who = a ? a.name : `Cuenta ${p.customerCode}`;
@@ -252,12 +254,12 @@ function PaymentLive({ desk }: { desk: Desk }) {
   }
 
   if (p.state === 'rechazado' || p.state === 'cancelado' || p.state === 'vencido') {
-    const title = p.byHand ? 'No se cobró' : p.declineReason === READER_SILENT ? 'El lector no encendió' : p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? 'El lector se apagó solo' : 'El lector está apagado';
+    const title = p.byHand ? 'No se cobró' : p.declineReason === READER_SILENT ? 'El lector no encendió' : p.state === 'rechazado' ? (p.declineReason === CANCELLED_AT_READER ? 'No se terminó el cobro' : 'El banco no aprobó la tarjeta') : p.state === 'vencido' ? (app ? 'Se acabó el tiempo' : 'El lector se apagó solo') : app ? 'Se canceló el cobro' : 'El lector está apagado';
     return (
       <Slip tone="nada" head={<><h2>{title}</h2><Amount who={who} cents={p.amountCents} /></>}>
-        <p>{p.byHand ? 'Ya se comparó con el reporte del banco. ' : p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? 'Pasaron dos minutos sin tarjeta. ' : ''}<b>No se cobró nada.</b></p>
+        <p>{p.byHand ? 'Ya se comparó con el reporte del banco. ' : p.state !== 'vencido' && p.declineReason ? `${p.declineReason.replace(/\.$/, '')}. ` : p.state === 'vencido' ? app ? 'Pasaron dos minutos sin que pagara. ' : 'Pasaron dos minutos sin tarjeta. ' : ''}<b>No se cobró nada.</b></p>
         <button type="button" class="boton boton-principal boton-cobrar" disabled={!a || desk.charging.value} onClick={() => desk.charge(p.invoiceIds)}>
-          {desk.charging.value ? <><Spinner /> Encendiendo el lector</> : <><Card size={28} /> <span>Encender otra vez por <span class="cifra">{money(p.amountCents)}</span></span></>}
+          {desk.charging.value ? <><Spinner /> {app ? 'Mandando el cobro' : 'Encendiendo el lector'}</> : <><Card size={28} /> <span>{app ? 'Mandar otra vez' : 'Encender otra vez por'} <span class="cifra">{money(p.amountCents)}</span></span></>}
         </button>
         <button type="button" class="boton" onClick={() => desk.clearPayment()}>Volver a la cuenta</button>
       </Slip>
@@ -268,18 +270,18 @@ function PaymentLive({ desk }: { desk: Desk }) {
     <Slip head={<Amount who={who} cents={p.amountCents} />}>
       <ol class="pasos">
         <li data-paso={on ? 'ahora' : 'hecho'}>
-          <h3>Lector encendido</h3>
-          {on && <p>Se apaga en <b class="cifra" role="timer">{clock(left)}</b> si no pone la tarjeta.</p>}
+          <h3>{app ? 'El cobro está en su teléfono' : 'Lector encendido'}</h3>
+          {on && <p>{app ? 'Se cierra' : 'Se apaga'} en <b class="cifra" role="timer">{clock(left)}</b> si no {app ? 'paga' : 'pone la tarjeta'}.</p>}
         </li>
         <li data-paso={busy ? 'ahora' : 'falta'}>
-          <h3>Tarjeta puesta</h3>
+          <h3>{app ? 'Ya escogió con qué pagar' : 'Tarjeta puesta'}</h3>
           {busy && <p>El banco está contestando. Suele tardar unos segundos.</p>}
         </li>
         <li data-paso="falta"><h3>Respuesta del banco</h3></li>
       </ol>
-      {offline && <p class="problema" role="alert"><Alert /> <span>Se cortó su conexión con el servidor. El lector sigue en el tótem; en cuanto vuelva verá el resultado.</span></p>}
-      {on ? <button type="button" class="boton" disabled={offline} onClick={() => desk.cancelCharge()}>Apagar el lector</button>
-        : <p class="cobro-nota">Con la tarjeta puesta ya no se puede cancelar. Espere el resultado.</p>}
+      {offline && <p class="problema" role="alert"><Alert /> <span>Se cortó su conexión con el servidor. El cobro sigue; en cuanto vuelva verá el resultado.</span></p>}
+      {on ? <button type="button" class="boton" disabled={offline} onClick={() => desk.cancelCharge()}>{app ? 'Cancelar el cobro' : 'Apagar el lector'}</button>
+        : <p class="cobro-nota">{app ? 'El banco está contestando' : 'Con la tarjeta puesta'}: ya no se puede cancelar. Espere el resultado.</p>}
     </Slip>
   );
 }

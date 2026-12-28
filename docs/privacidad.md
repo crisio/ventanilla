@@ -13,6 +13,7 @@ Qué ve, oye y guarda Ventanilla, qué dice hoy la ley hondureña y qué avisar 
 | Lo que Lucía contesta | El texto, a Workers AI para convertirlo en voz. | Las frases fijas, sí: quedan en caché hasta 30 días sin uso. Las que nombran al cliente, repiten su código o dicen lo que debe, **no se guardan**. |
 | Código, nombre, lugar, plan, teléfono, facturas | Base de datos (Cloudflare D1). El teléfono completo nunca sale de ahí: el asesor ve los últimos 4. | Sí, sin fecha de borrado |
 | Pagos | D1: monto, autorización, marca, últimos 4. Nunca la tarjeta. | Sí, sin fecha de borrado |
+| App del cliente | El código de seis cifras, al teléfono que ya estaba registrado; en la base queda solo su huella, diez minutos. En el teléfono del cliente, su primer nombre con una inicial y una ficha al azar que lo mantiene adentro. | La ficha, hasta que salga o pasen unos 400 días sin usarla; 5 teléfonos por cliente como mucho |
 | Visitas | D1: hora, tótem, motivo, código, si habló con alguien, estrellas. Sin lo conversado. | Un año |
 | Pedidos de llamada y fallas reportadas | D1: teléfono dictado, código, motivo. | Un año después de resolverse |
 | Bitácora | D1: quién buscó, abrió o cobró. Incluye lo que el asesor escribió al buscar, que puede ser un nombre. | Dos años |
@@ -28,7 +29,7 @@ En la pantalla del tótem el cliente ve su primer nombre y una inicial, su plan 
 - **En una computadora**, el reconocimiento de voz y algunas voces de Chrome son servicios de Google, que no controlamos: mandan audio o texto a sus servidores.
 - **La cámara** solo nota que hay una cara, igual que en el tótem. Nadie se reconoce por su cara.
 
-**La app para pagar** (`/pagar/`) recuerda en el teléfono el código y las facturas inventadas; *Cambiar cuenta* borra el código. No hay dónde escribir una tarjeta.
+**La app sin servidor** (`/pagar/?demo`) recuerda en el teléfono el código y las facturas inventadas; *Cambiar cuenta* borra el código. En ninguna de las dos hay dónde escribir una tarjeta.
 
 ### La caché de voz
 
@@ -71,6 +72,8 @@ UPDATE customers SET name = 'Cliente retirado', phone = '', town = '' WHERE code
 DELETE FROM callbacks WHERE customer_code = '1002';
 DELETE FROM outages WHERE customer_code = '1002';
 UPDATE visits SET customer_code = NULL WHERE customer_code = '1002';
+DELETE FROM app_sessions WHERE customer_code = '1002';
+DELETE FROM app_pins WHERE customer_code = '1002';
 UPDATE audit SET detail = NULL WHERE action = 'cliente.buscar';
 ```
 
@@ -88,6 +91,12 @@ Investigado el 22 de diciembre de 2026, en buena parte con extractos de buscador
 - **Cámaras en un negocio:** no encontramos que estén prohibidas si apuntan hacia adentro y no a la vía pública. Ponga el aviso igual.
 
 Diseñar con consentimiento previo, lo mínimo necesario, borrado a petición y cero plantillas de rostros cubre lo que hoy rige y la dirección de los dos proyectos.
+
+## La app del cliente
+
+Antes de comprobar que es él, solo se dicen las dos últimas cifras de su teléfono: ni el nombre ni lo que debe. La cámara y el micrófono se piden hasta que toca *Hable con Lucía* o *Hable con una persona*. En la llamada, el asesor ve lo mismo que con un tótem, y además que el cliente ya comprobó su teléfono.
+
+Quien tenga ese teléfono desbloqueado puede abrir la app y ver la cuenta. *Salir* lo olvida.
 
 ## Avisos para el tótem
 

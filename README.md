@@ -15,7 +15,7 @@ Abra <http://localhost:5173/demo/>: el tótem y el asesor lado a lado, en su nav
 
 También puede abrir `/totem/` y `/asesor/` en dos pestañas del mismo navegador. En un teléfono, `/demo/` es solo el tótem: se toca «Empezar», se le deja usar la cámara y el micrófono, y Lucía le ve y le contesta. Sin permisos también se usa, tocando. De día, «Hablar con una persona» lo contesta un asesor simulado; de noche atiende Lucía sola.
 
-**La app para pagar**, en `/pagar/`, es para el teléfono del cliente: escribe su código una vez, ve lo que debe, paga y recibe su recibo. Si necesita ayuda, desde ahí mismo se abre Lucía. Es una demostración: nunca pide los datos de una tarjeta.
+**La app del cliente**, en `/pagar/`, es lo mismo desde su propio teléfono, donde esté y sin que nadie lo vincule. Entra con su código de cliente y un número de seis cifras que se le manda al teléfono que tiene registrado; después queda recordado. Ve lo que debe, paga con Apple Pay o Google Pay, habla con Lucía o llama por video a un asesor, que lo recibe en la misma fila que los tótems. Sin servidor, o con `/pagar/?demo`, todo pasa en el teléfono. Hoy los pagos son simulados y el número sale en la pantalla en lugar de mandarse, solo para los clientes de prueba: [qué falta](docs/siguiente.md#la-app-del-cliente).
 
 Las dos se instalan: en un iPhone, *Compartir → Agregar a inicio*; en Android, el botón *Instalar*. Abren a pantalla completa y también sin red.
 
@@ -27,6 +27,7 @@ Las dos se instalan: en un iPhone, *Compartir → Agregar a inicio*; en Android,
 | Lucía: detecta que hay alguien, escucha, contesta, busca la cuenta, cobra, reporta fallas, toma teléfonos | **La reactivación.** Cambia el estado en la base de Ventanilla; todavía no avisa a los equipos de la red. |
 | Reglas de cobro, firma de resultados, aprobaciones tardías y puente del pinpad, con pruebas | **El protocolo de la terminal.** Lo entrega el banco con el contrato. |
 | Usuarios, tótems, pendientes, bitácora y recibos con QR | **Los clientes.** Todos los de la demostración son inventados. |
+| App del cliente: código de un solo uso, teléfono recordado, saldo, recibos y videollamada a la misma fila | **Apple Pay y Google Pay**, y el mensaje con el código. Falta un procesador de pagos y un proveedor de WhatsApp o SMS. |
 
 Lo que falta, en orden: [docs/siguiente.md](docs/siguiente.md).
 
@@ -244,11 +245,12 @@ npm run typecheck
 cd tools/pinpad-bridge && npm test
 ```
 
-Dos recorridos en un navegador de verdad (necesitan Playwright):
+Tres recorridos en un navegador de verdad (necesitan Playwright):
 
 ```bash
 npm run e2e              # la demostración: de día con una persona, de noche con Lucía
 npm run e2e:servidor     # con Worker, base y puente: instala, agrega a alguien con enlace, vincula, cobra, recarga y se cae a medio pago
+npm run e2e:app          # la app del cliente y la consola: entra con código, paga, llama a una persona y sale
 ```
 
 Y dos del rostro realista, que no se conectan a Higgsfield ni gastan:

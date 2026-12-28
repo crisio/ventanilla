@@ -5,9 +5,10 @@ import { CODE_LENGTH, DEMO_CUSTOMERS, formatMoney, type Choice, type KioskPaymen
 import QRCode from 'qrcode';
 import type { AvatarStage } from '../avatar/types.ts';
 import type { Human } from '../humano/find.ts';
-import { IS_LOCAL, SOLO } from '../lib/config.ts';
+import { APP, IS_LOCAL, ON_PHONE, SOLO } from '../lib/config.ts';
+import { METHODS, TEST_LAST4, WALLETS, type Method } from '../pinpad/billeteras.ts';
 import { receiptUrl, remoteReceiptUrl } from '../recibo/link.ts';
-import { Backspace, Check, Contactless, Hangup, Mic, MicOff, Person, Shield, Wifi, WifiOff, X } from '../ui/icons.tsx';
+import { Backspace, Check, Contactless, Hangup, Mic, MicOff, Person, Receipt, Shield, Wifi, WifiOff, X } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
 import type { Kiosk } from './kiosk.ts';
 import type { Hearing } from './oido-fono.ts';
@@ -39,7 +40,7 @@ export function Screen({ k }: { k: Kiosk }) {
       <Shutters k={k} />
       <Counter k={k} brief={brief} onHeight={setCounter} />
       <Corner k={k} />
-      {SOLO && <Mirror k={k} />}
+      {ON_PHONE && <Mirror k={k} />}
       {k.simulated.value && <DemoBand />}
     </main>
   );
@@ -48,7 +49,8 @@ export function Screen({ k }: { k: Kiosk }) {
 /** Con el logo de ASI puesto, nadie debe irse esperando una llamada ni creyendo que pagó. */
 export const DemoBand = () => (
   <p class="cinta">
-    <span><b>Demostración:</b> nadie le va a llamar ni a cobrar.</span>
+    {/* En la app sí contesta una persona: es la misma videollamada de los tótems. */}
+    <span><b>Demostración:</b> nadie le va a {APP ? '' : 'llamar ni a '}cobrar.</span>
     <span>El sitio oficial es <b>asi.hn</b></span>
   </p>
 );
@@ -100,11 +102,11 @@ function Wall({ k }: { k: Kiosk }) {
       <button class="invitacion" data-red={!soon} onClick={() => k.start()} disabled={soon || k.phase.value !== 'reposo'}>
         <span class="invitacion-grande">{soon ? 'Un momento' : '¿Le ayudo?'}</span>
         {k.asking.value && <span class="invitacion-chica permiso">Permita la cámara y el micrófono</span>}
-        {!k.greeting.value && <span class="invitacion-chica">{!online ? 'Estamos recuperando la conexión' : SOLO ? 'Toque para empezar' : 'Acérquese o toque la pantalla'}</span>}
+        {!k.greeting.value && <span class="invitacion-chica">{!online ? 'Estamos recuperando la conexión' : ON_PHONE ? 'Toque para empezar' : 'Acérquese o toque la pantalla'}</span>}
       </button>
       <div class="aviso">
         <Shield size="6.4cqw" />
-        <p>{(!SOLO || k.media.value) && <>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.<br /></>}{k.simulated.value && <><b>Los clientes y los pagos son inventados.</b></>}</p>
+        <p>{(!ON_PHONE || k.media.value) && <>La cámara solo nota que hay alguien enfrente. No graba ni reconoce a nadie.<br /></>}{k.simulated.value && <><b>Los clientes y los pagos son inventados.</b></>}</p>
       </div>
     </div>
   );
@@ -518,7 +520,7 @@ function CallBar({ k }: { k: Kiosk }) {
         </div>
       </div>
       <p class={adviser ? 'llamada-estado llamada-dice' : 'llamada-estado'} role="status">
-        {adviser ? adviser.words.value || 'Conectando…' : st === 'inestable' ? 'La conexión está débil. Un momento, por favor.' : st === 'perdida' || st === 'conectando' ? 'Conectando…' : 'Esta llamada no se graba.'}
+        {adviser ? adviser.words.value || 'Conectando…' : APP && k.mediaProblem.value && !k.media.value?.getAudioTracks().length ? 'No le oyen: su teléfono no nos dejó usar el micrófono.' : st === 'inestable' ? 'La conexión está débil. Un momento, por favor.' : st === 'perdida' || st === 'conectando' ? 'Conectando…' : 'Esta llamada no se graba.'}
       </p>
       {!adviser && <button class="redondo" aria-pressed={!mic} onClick={() => call?.setMic(!mic)} aria-label={mic ? 'Apagar mi micrófono' : 'Encender mi micrófono'}>{mic ? <Mic size="6cqw" /> : <MicOff size="6cqw" />}</button>}
       <button class="colgar" onClick={() => k.hangUp()}><Hangup size="7cqw" />Terminar</button>
@@ -566,7 +568,7 @@ function Mirror({ k }: { k: Kiosk }) {
 
 function Payment({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
   if (pay.state === 'aprobado') return <Approved k={k} pay={pay} />;
-  if (pay.state === 'esperando_tarjeta' || pay.state === 'procesando') return <Pinpad k={k} pay={pay} />;
+  if (pay.state === 'esperando_tarjeta' || pay.state === 'procesando') return APP ? <Wallets k={k} pay={pay} /> : <Pinpad k={k} pay={pay} />;
   if (pay.uncertain) {
     return (
       <div class="cobro-no cobro-duda" role="status">
@@ -626,6 +628,35 @@ function Pinpad({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
   );
 }
 
+/** En su propio teléfono no hay lector: se paga con la billetera que ya trae. */
+function Wallets({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
+  const [with_, setWith] = useState<Method | null>(null);
+  const reader = k.pinpad.value;
+  const busy = pay.state === 'procesando';
+  const tap = (m: Method, ok = true) => {
+    if (reader?.kind === 'simulado' && reader.tap(ok ? 'aprobada' : 'rechazada', { brand: METHODS[m].brand, last4: TEST_LAST4 })) setWith(m);
+  };
+  return (
+    <div class="cobro cobro-app" data-paso={busy ? 'banco' : with_ ? 'tarjeta' : 'espera'}>
+      <p class="cobro-que">{k.paymentFor.value}{pay.customerName && <> de <strong>{pay.customerName}</strong></>}</p>
+      <p class="cobro-monto cifra" style={{ '--letras': formatMoney(pay.amountCents).length }}>{formatMoney(pay.amountCents)}</p>
+      {busy || with_ ? (
+        <p class="cobro-paso" role="status"><span class="puntos"><i /><i /><i /></span>{busy ? 'Hablando con el banco' : 'Aquí su teléfono le pide la cara o la huella'}</p>
+      ) : (
+        <>
+          <div class="billeteras">
+            {WALLETS.map((m) => <button key={m} class="billetera" aria-label={`Pagar con ${METHODS[m].name}`} onClick={() => tap(m)}><small>Pagar con</small>{METHODS[m].name}</button>)}
+            <button class="opcion" onClick={() => tap('tarjeta')}>Tarjeta de prueba</button>
+            <button class="opcion" onClick={() => k.cancelPayment()}>No pagar ahora</button>
+          </div>
+          {k.phase.value === 'llamada' && <p class="cobro-privado"><Shield size="5cqw" />El asesor no ve su tarjeta.</p>}
+          <p class="simulado">Pago simulado. No se cobra dinero real. <button class="enlace" onClick={() => tap(WALLETS[0]!, false)}>Probar un rechazo</button></p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
   const [qr, setQr] = useState('');
   const link = useComputed(() => {
@@ -645,7 +676,8 @@ function Approved({ k, pay }: { k: Kiosk; pay: KioskPayment }) {
         {pay.serviceActive && <p class="aprobado-red"><Wifi size="5.2cqw" />Internet activo</p>}
         <p class="aprobado-detalle">{[[pay.brand, pay.last4 && `•••• ${pay.last4}`].filter(Boolean).join(' '), pay.authCode && `Autorización ${pay.authCode}`].filter(Boolean).map((t) => <span key={t}>{t}</span>)}{pay.simulated && <b>Pago simulado</b>}</p>
       </div>
-      {qr && (
+      {APP && <a class="aprobado-recibo" href={link.value} target="_blank" rel="noopener"><Receipt size="8cqw" />Ver mi recibo</a>}
+      {qr && !APP && (
         <figure class="aprobado-qr" data-enlace={link.value}>
           {/* SVG generado aquí mismo a partir de nuestra propia dirección */}
           <span dangerouslySetInnerHTML={{ __html: qr }} />

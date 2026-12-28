@@ -1,4 +1,5 @@
-import { DAILY, LIFE, MODELS, SIZE } from './config.ts';
+import type { Caller } from './auth.ts';
+import { DAILY, DAILY_APP, LIFE, MODELS, SIZE } from './config.ts';
 import { sha256 } from './crypto.ts';
 import { ApiError, bad, within } from './http.ts';
 
@@ -8,15 +9,21 @@ const DAY = 24 * 60 * 60_000;
 const silent = (): ApiError => new ApiError(503, 'voz_no_disponible', 'La voz no está disponible en este momento. Puede leer el mensaje y tocar la pantalla.');
 const deaf = (): ApiError => new ApiError(503, 'voz_no_disponible', 'No se pudo escuchar bien. Puede tocar la pantalla para responder.');
 
+/** De dónde sale lo que se gasta hoy: de un tótem, o de un cliente con la app y también de lo de todas las apps juntas. */
+export interface Purse { who: string; spokenChars: number; heardBytes: number }
+export const purseOf = (who: Exclude<Caller, { kind: 'asesor' }>): Purse[] =>
+  who.kind === 'totem' ? [{ who: who.kiosk.id, ...DAILY }] : [{ who: `${DAILY_APP.who}:${who.code}`, ...DAILY_APP.each }, { who: DAILY_APP.who, ...DAILY_APP.all }];
+
 /** Suma antes de gastar: pedidos en paralelo no se cuelan por debajo del techo. */
-async function spend(env: Env, kioskId: string, spoken: number, heard: number, most = DAILY.heardBytes): Promise<void> {
-  const used = await env.DB.prepare(
+async function spend(env: Env, purses: Purse[], spoken: number, heard: number): Promise<void> {
+  const today = Math.floor(Date.now() / DAY);
+  const used = await env.DB.batch<{ spoken_chars: number; heard_bytes: number }>(purses.map((p) => env.DB.prepare(
     `INSERT INTO voice_usage (kiosk_id, day, spoken_chars, heard_bytes) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT (kiosk_id, day) DO UPDATE SET spoken_chars = spoken_chars + ?3, heard_bytes = heard_bytes + ?4
      RETURNING spoken_chars, heard_bytes`,
-  ).bind(kioskId, Math.floor(Date.now() / DAY), spoken, heard).first<{ spoken_chars: number; heard_bytes: number }>();
-  if (!used || (spoken > 0 && used.spoken_chars > DAILY.spokenChars) || (heard > 0 && used.heard_bytes > most)) {
-    throw new ApiError(429, 'voz_agotada', 'Este tótem ya usó toda la voz de hoy. Sigue funcionando con la pantalla.', 3600);
+  ).bind(p.who, today, spoken, heard)));
+  if (purses.some((p, n) => { const u = used[n]?.results[0]; return !u || (spoken > 0 && u.spoken_chars > p.spokenChars) || (heard > 0 && u.heard_bytes > p.heardBytes); })) {
+    throw new ApiError(429, 'voz_agotada', 'Ya se usó toda la voz de hoy. Todo sigue funcionando con la pantalla.', 3600);
   }
 }
 
@@ -25,9 +32,10 @@ const mp3 = (body: BodyInit, from: string): Response => new Response(body, { hea
 /**
  * Tres escalones: la caché de Cloudflare (la más rápida, pero en direcciones workers.dev
  * puede no guardar nada), D1 (dura) y al final el modelo, que es lo que cuesta.
- * Lo que nombra a un cliente va directo al modelo: ese audio no se guarda en ningún lado.
+ * Lo que nombra a un cliente va directo al modelo: ese audio no se guarda en ningún lado. Lo que pide un
+ * teléfono (`keep: false`) puede salir de lo guardado, pero no guarda nada: ahí escribe cualquiera.
  */
-export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, kioskId: string, raw: unknown, personal = false): Promise<Response> {
+export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, purses: Purse[], raw: unknown, { personal = false, keep = true } = {}): Promise<Response> {
   const text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
   if (text === '' || text.length > SIZE.speech) throw bad(`El texto debe tener entre 1 y ${SIZE.speech} letras.`);
 
@@ -52,7 +60,7 @@ export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, 
   }
 
   if (!env.AI) throw silent();
-  await spend(env, kioskId, text.length, 0);
+  await spend(env, purses, text.length, 0);
   let out: unknown;
   try {
     out = await within(env.AI.run(MODELS.tts, { text, speaker: MODELS.ttsSpeaker, encoding: 'mp3' }), LIFE.ttsMs);
@@ -63,7 +71,7 @@ export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, 
   // Los tipos dicen texto, pero el modelo devuelve el audio como flujo (o como Response si se cruzan dos llamadas).
   const stream = out instanceof Response ? (out.ok ? out.body : null) : out instanceof ReadableStream ? (out as ReadableStream<Uint8Array>) : null;
   if (!stream) throw silent();
-  if (personal) return mp3(stream, 'nuevo');
+  if (personal || !keep) return mp3(stream, 'nuevo');
 
   // El tótem empieza a recibir de una vez; la copia se guarda aparte y solo si llegó completa.
   const [now, copy] = stream.tee();
@@ -77,7 +85,7 @@ export async function speak(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'>, 
   return mp3(now, 'nuevo');
 }
 
-export async function listen(env: Env, kioskId: string, req: Request, most?: number): Promise<string> {
+export async function listen(env: Env, purses: Purse[], req: Request): Promise<string> {
   const type = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (!['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave'].includes(type)) throw new ApiError(415, 'formato_no_valido', 'El audio debe venir en formato WAV.');
   const bytes = new Uint8Array(await req.arrayBuffer());
@@ -85,7 +93,7 @@ export async function listen(env: Env, kioskId: string, req: Request, most?: num
   if (bytes.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw bad('El audio llegó dañado.');
   const { AI } = env;
   if (!AI) throw deaf();
-  await spend(env, kioskId, 0, bytes.byteLength, most);
+  await spend(env, purses, 0, bytes.byteLength);
   const audio = bytes.toBase64();
 
   const nova = async (): Promise<string> => {

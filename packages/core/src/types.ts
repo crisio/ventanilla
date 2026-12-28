@@ -61,7 +61,7 @@ export interface Payment {
   amountCents: number;
   currency: 'HNL';
   state: PaymentState;
-  /** Quién lo pidió: id del asesor o "avatar". */
+  /** Quién lo pidió: id del asesor, "avatar", o "app" si fue el cliente desde su teléfono. */
   requestedBy: string;
   createdAt: number;
   expiresAt: number;
@@ -120,6 +120,11 @@ export interface KioskInfo {
   id: string;
   name: string;
   place: string;
+  /**
+   * No es un tótem de oficina: es el teléfono de un cliente con la app. Ya comprobó de quién es,
+   * así que Lucía le habla de esa cuenta y de ninguna otra. `name` es el nombre corto: "Ramón M.".
+   */
+  app?: { code: string; name: string };
 }
 
 export interface OperatorInfo {

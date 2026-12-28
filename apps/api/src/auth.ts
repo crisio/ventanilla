@@ -1,4 +1,5 @@
 import type { KioskInfo, OperatorInfo, PeerId } from '@ventanilla/core';
+import { phoneOf } from './clientes.ts';
 import { LIFE, LOGIN, MAX_DEVICES } from './config.ts';
 import { hmac, pairingCode, randomToken, readPairingCode, sameSecret, sha256 } from './crypto.ts';
 import { auditStatement } from './data-d1.ts';
@@ -10,8 +11,11 @@ import { ApiError, bad, clientIp, line, tooMany, unauthorized, type Fields } fro
 export type Role = 'asesor' | 'supervisor';
 export type Caller =
   | { kind: 'totem'; kiosk: KioskInfo }
+  /** Un cliente con la app, que ya comprobó su teléfono. Para el hub es un tótem que solo conoce esa cuenta. */
+  | { kind: 'app'; kiosk: KioskInfo; code: string; sid: string }
   | { kind: 'asesor'; operator: OperatorInfo; role: Role; sid: string; expiresAt: number; remembered: boolean };
 export type Operator = Extract<Caller, { kind: 'asesor' }>;
+export type AppCaller = Extract<Caller, { kind: 'app' }>;
 
 /** `remembered`: el equipo queda recordado y no vuelve a pedir nada mientras se use. */
 export interface Login { token: string; operator: OperatorInfo; role: Role; expiresAt: number; remembered: boolean }
@@ -28,7 +32,7 @@ export function pepperOf(env: Env): string {
 /* ───────── fichas ───────── */
 
 export async function identify(env: Env, req: Request): Promise<Caller | null> {
-  const token = /^[Bb]earer (v[at]_[\w-]{43})$/.exec(req.headers.get('authorization') ?? '')?.[1];
+  const token = /^[Bb]earer (v[act]_[\w-]{43})$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token) return null;
   const hash = await sha256(token);
   if (token.startsWith('vt_')) {
@@ -36,22 +40,29 @@ export async function identify(env: Env, req: Request): Promise<Caller | null> {
     return kiosk && { kind: 'totem', kiosk };
   }
   const now = Date.now();
+  if (token.startsWith('vc_')) {
+    const s = await env.DB.prepare('SELECT s.id, s.customer_code AS code, s.expires_at, c.name FROM app_sessions s JOIN customers c ON c.code = s.customer_code WHERE s.token_hash = ?1 AND s.expires_at > ?2')
+      .bind(hash, now).first<{ id: string; code: string; expires_at: number; name: string }>();
+    if (!s) return null;
+    await renew(env, 'app_sessions', hash, s.expires_at, now);
+    return { kind: 'app', kiosk: phoneOf(s.id, s.code, s.name), code: s.code, sid: hash };
+  }
   const row = await env.DB.prepare(
     `SELECT o.id, o.name, o.title, o.role, s.expires_at, s.remembered FROM operator_sessions s JOIN operators o ON o.id = s.operator_id
      WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND o.disabled_at IS NULL`,
   ).bind(hash, now).first<OperatorInfo & { role: Role; expires_at: number; remembered: number }>();
   if (!row) return null;
   const remembered = row.remembered === 1;
-  const expiresAt = remembered ? await renew(env, hash, row.expires_at, now) : row.expires_at;
+  const expiresAt = remembered ? await renew(env, 'operator_sessions', hash, row.expires_at, now) : row.expires_at;
   return { kind: 'asesor', operator: { id: row.id, name: row.name, title: row.title }, role: row.role, sid: hash, expiresAt, remembered };
 }
 
 /** Alarga la sesión de un equipo recordado. La condición se repite en la escritura: veinte pedidos a la vez escriben una. */
-async function renew(env: Env, sid: string, expiresAt: number, now: number): Promise<number> {
+async function renew(env: Env, table: 'operator_sessions' | 'app_sessions', sid: string, expiresAt: number, now: number): Promise<number> {
   const next = now + LIFE.rememberedSession;
   if (expiresAt >= next - LIFE.renewEvery) return expiresAt;
   try {
-    await env.DB.prepare('UPDATE operator_sessions SET expires_at = ?2 WHERE token_hash = ?1 AND expires_at < ?3').bind(sid, next, next - LIFE.renewEvery).run();
+    await env.DB.prepare(`UPDATE ${table} SET expires_at = ?2 WHERE token_hash = ?1 AND expires_at < ?3`).bind(sid, next, next - LIFE.renewEvery).run();
     return next;
   } catch {
     // La sesión sigue siendo buena: se alarga en el próximo pedido.

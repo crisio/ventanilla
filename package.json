@@ -15,6 +15,7 @@
     "test": "npm run test --workspaces --if-present",
     "voz": "node --no-warnings --experimental-transform-types tools/voz/grabar.mjs",
     "e2e": "npm run e2e -w @ventanilla/web",
-    "e2e:servidor": "npm run e2e:servidor -w @ventanilla/web"
+    "e2e:servidor": "npm run e2e:servidor -w @ventanilla/web",
+    "e2e:app": "npm run e2e:app -w @ventanilla/web"
   }
 }

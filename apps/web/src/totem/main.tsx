@@ -3,11 +3,12 @@ import './totem.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { localTime, packFiles, type HumanPack, type KioskInfo } from '@ventanilla/core';
-import { api_, ApiError, IS_LOCAL, SOLO } from '../lib/config.ts';
+import { api_, ApiError, APP, BASE, IS_LOCAL, ON_PHONE, SOLO } from '../lib/config.ts';
 import { keepFresh } from '../lib/fresco.ts';
 import { keepOffline } from '../lib/sin-red.ts';
 import { linkKioskLocal, linkKioskRemote } from '../lib/link.ts';
 import { demoClock, demoNow } from '../lib/local-hub.ts';
+import { appKey } from '../pagar/llaves.ts';
 import { BRIDGE_HELP, BridgePinpad, loadBridgeConfig, saveBridgeConfig } from '../pinpad/driver.ts';
 import { Settings } from '../ui/icons.tsx';
 import { Logo } from '../ui/logo.tsx';
@@ -27,7 +28,12 @@ interface Paired {
   token: string;
   kiosk: KioskInfo;
 }
+/** En la app nadie lo vincula: usa la llave que ya tiene el teléfono del cliente. */
 const saved = (): Paired | null => {
+  if (APP) {
+    const k = appKey();
+    return k && { token: k.token, kiosk: { id: 'app', name: 'App', place: k.name } };
+  }
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Paired | null;
   } catch {
@@ -51,7 +57,7 @@ keepOffline();
 // Lo primero que va a decir, listo antes de que toquen el botón.
 if (IS_LOCAL) void warmUp(demoClock() === 'noche' ? 'Buenas noches' : 'Buenas');
 // Y con qué verle, cuando lo de la pantalla ya bajó.
-if (SOLO) setTimeout(() => void (started || warmEyes().catch(() => undefined)), 2500);
+if (ON_PHONE) setTimeout(() => void (started || warmEyes().catch(() => undefined)), 2500);
 
 /** Antes de atender: el mismo cielo de la espera. Todas las oficinas están en Honduras. */
 function Start({ children }: { children: ComponentChildren }) {
@@ -108,6 +114,7 @@ function App() {
   const [kiosk, setKiosk] = useState<Kiosk | null>(null);
   const [settings, setSettings] = useState(q.has('ajustes'));
 
+  if (APP && !paired) return <Reenter />;
   if (!IS_LOCAL && !paired) {
     return (
       <Pair
@@ -123,6 +130,7 @@ function App() {
     const on = () => {
       const k = boot(IS_LOCAL ? null : paired);
       started = true;
+      window.despedirse = () => k.leave();
       setKiosk(k);
       void k.powerOn();
       if (IS_LOCAL) void warmUp();
@@ -134,11 +142,11 @@ function App() {
         <Motto />
         <Face token={paired?.token ?? null} />
         <div class="encender-texto">
-          {SOLO ? (
+          {ON_PHONE ? (
             <>
-              <h1>Hola, soy <b>Lucía</b></h1>
+              <h1>{q.has('persona') ? <>Le comunico con <b>una persona</b></> : <>Hola, soy <b>Lucía</b></>}</h1>
               <button class="encender" onClick={on}>Empezar</button>
-              <p><b>Suba el volumen</b> y permita la cámara y el micrófono: así le veo y le escucho. No se guarda nada.{demoClock() === 'noche' && ' De noche atiendo yo sola.'}</p>
+              <p><b>Suba el volumen</b> y permita la cámara y el micrófono: así le {q.has('persona') ? 'ven y le escuchan' : 'veo y le escucho'}. No se guarda nada.{SOLO && demoClock() === 'noche' && ' De noche atiendo yo sola.'}</p>
             </>
           ) : (
             <>
@@ -147,13 +155,14 @@ function App() {
               <p>Pediremos permiso para la cámara y el micrófono. La cámara solo nota si hay alguien; el video sale de aquí solo durante una llamada.</p>
             </>
           )}
-          {!IS_LOCAL && <p class="nota">{paired?.kiosk.name}, {paired?.kiosk.place}</p>}
+          {!IS_LOCAL && !APP && <p class="nota">{paired?.kiosk.name}, {paired?.kiosk.place}</p>}
         </div>
-        {!IS_LOCAL && <button class="instalar" aria-label="Lector de tarjetas" title="Lector de tarjetas" onClick={() => setSettings(true)}><Settings size="55%" /></button>}
+        {!IS_LOCAL && !APP && <button class="instalar" aria-label="Lector de tarjetas" title="Lector de tarjetas" onClick={() => setSettings(true)}><Settings size="55%" /></button>}
       </Start>
     );
   }
   if (kiosk.status.value === 'no_autorizado') {
+    if (APP) return <Reenter />;
     return (
       <Pair
         note="Este tótem fue desvinculado. Pida un código nuevo a su supervisor."
@@ -170,7 +179,7 @@ function App() {
         <div class="encendido-hoja">
           <Logo alto="17cqw" tone="claro" />
           <section class="ficha">
-            <h1>Este tótem se abrió en <b>otra pantalla</b></h1>
+            <h1>{APP ? 'La app' : 'Este tótem'} se abrió en <b>otra pantalla</b></h1>
             <p>Solo una puede atender a la vez.</p>
             <button class="opcion primary" onClick={() => location.reload()}>Usar esta pantalla</button>
           </section>
@@ -180,6 +189,20 @@ function App() {
   }
   return <Screen k={kiosk} />;
 }
+
+/** La llave del teléfono ya no sirve: se vuelve a la app, que la pide de nuevo. */
+const Reenter = () => (
+  <Start>
+    <div class="encendido-hoja">
+      <Logo alto="17cqw" tone="claro" />
+      <section class="ficha">
+        <h1>Compruebe otra vez que <b>es usted</b></h1>
+        <p>Por seguridad, su sesión en este teléfono terminó.</p>
+        <a class="opcion primary" href={`${BASE}pagar/`} target="_top">Entrar a la app</a>
+      </section>
+    </div>
+  </Start>
+);
 
 /** Para quien instala: conecta esta pantalla con el programa del lector que corre en el mismo equipo. */
 function ReaderSettings({ onDone }: { onDone(): void }) {

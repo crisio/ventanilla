@@ -7,8 +7,6 @@ import { KEY_CODE, KEY_STORE } from './llaves.ts';
  * El tótem que se abre desde aquí usa los mismos datos (`lib/local-hub.ts`), así que lo que
  * se paga con Lucía también queda pagado en la app.
  */
-const TEST_CARD = { brand: 'VISA', last4: '4242' };
-
 type Shelf = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export class Wallet {
@@ -67,15 +65,15 @@ export class Wallet {
     this.reload();
   }
 
-  /** Paga todo lo pendiente con una tarjeta de prueba. No existe otra: aquí nunca se escribe una de verdad. */
-  async pay(approve: boolean, now = Date.now()): Promise<Payment> {
+  /** Paga todo lo pendiente, de mentira. Aquí nunca se escribe una tarjeta de verdad. */
+  async pay(approve: boolean, card: { brand: string; last4: string }, now = Date.now()): Promise<Payment> {
     const c = this.customer;
     const due = c?.invoices.filter((i) => i.status === 'pendiente') ?? [];
     if (!c || !due.length) throw new Error('no hay nada que pagar');
     const p: Payment = {
       id: crypto.randomUUID(), sessionId: 'app', kioskId: 'app', customerCode: c.code, invoiceIds: due.map((i) => i.id),
       amountCents: due.reduce((n, i) => n + i.amountCents, 0), currency: 'HNL', state: 'procesando', requestedBy: 'cliente',
-      createdAt: now, expiresAt: now + 60_000, nonce: crypto.randomUUID(), simulated: true, ...TEST_CARD,
+      createdAt: now, expiresAt: now + 60_000, nonce: crypto.randomUUID(), simulated: true, ...card,
     };
     await this.data.createPayment(p);
     const done: Payment = approve

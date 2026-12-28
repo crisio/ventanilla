@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_CUSTOMERS, LIMITS, READER_SILENT, type Payment } from '@ventanilla/core';
-import { accountLine, clock, dueWords, goalWords, NOT_CHARGED, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords, UNCONFIRMED } from './words.ts';
+import { accountLine, callerLine, clock, dueWords, goalWords, NOT_CHARGED, openingLine, paymentLine, periodWords, qualityWords, ofPlace, settleFromAccount, shortName, spokenTime, summaryText, thePlace, troubleWords, UNCONFIRMED } from './words.ts';
 
 /** martes 22 dic 2026, 12:30 en Tegucigalpa */
 const NOON = Date.UTC(2026, 11, 22, 18, 30);
@@ -110,7 +110,20 @@ describe('volver a medio cobro', () => {
 });
 
 it('el resumen para copiar trae el pago y marca lo simulado', () => {
-  const t = summaryText({ who: ramon.name, code: '1002', place: 'Gracias', kiosk: 'Tótem 1', ms: 192_000, payments: [pay({ state: 'aprobado', authCode: '482913', brand: 'VISA', last4: '4242' })], reactivated: true, inFlight: null }, 'Daniel Reyes', NOON);
+  const t = summaryText({ who: ramon.name, code: '1002', place: 'Gracias', kiosk: 'Tótem 1', app: false, ms: 192_000, payments: [pay({ state: 'aprobado', authCode: '482913', brand: 'VISA', last4: '4242' })], reactivated: true, inFlight: null }, 'Daniel Reyes', NOON);
   expect(t).toContain('Pago simulado aprobado: L 999.99, autorización 482913, VISA terminada en 4242');
   expect(t).toContain('Servicio reactivado');
+});
+
+describe('quien llama desde la app', () => {
+  const kiosk = { id: 'app-1', name: 'App', place: 'la app', app: { code: '1002', name: 'Ramón M.' } };
+  it('se sabe quién es antes de contestar, y nunca se le habla de un lector', () => {
+    expect(callerLine(kiosk)).toBe('Ramón M. llama desde la app');
+    expect(callerLine({ id: 'k1', name: 'Tótem 1', place: 'Oficina de Gracias' })).toBe('Alguien espera en la oficina de Gracias');
+    for (const state of ['esperando_tarjeta', 'procesando', 'aprobado', 'rechazado', 'vencido', 'cancelado'] as const) {
+      expect(paymentLine(pay({ state, kioskId: 'app-1' }), ramon.name, false)).not.toMatch(/lector|acerque/i);
+    }
+    expect(paymentLine(pay({ state: 'esperando_tarjeta', kioskId: 'app-1' }), ramon.name, false)).toBe('Ramón, ya le mandé el cobro a su teléfono, por L\u00a0999.99. Escoja ahí con qué quiere pagar.');
+    expect(summaryText({ who: ramon.name, code: '1002', place: 'la app', kiosk: 'App', app: true, ms: 1000, payments: [], reactivated: false, inFlight: null }, 'Daniel Reyes', NOON)).toContain('Llamó desde la app');
+  });
 });

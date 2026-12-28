@@ -9,7 +9,7 @@ import { Call } from '../lib/rtc.ts';
 import { keep, recall } from '../lib/store.ts';
 import { closeNotice, notify, setBadge } from './alerts.ts';
 import { startRing, stopRing } from './audio.ts';
-import { clock, doubtNotice, goalWords, settleFromAccount, type Outcome, thePlace } from './words.ts';
+import { callerLine, clock, doubtNotice, goalWords, settleFromAccount, type Outcome, whereOf } from './words.ts';
 
 /** El escritorio del asesor: lo que se sabe del hub, la llamada y la cámara. Las pantallas solo lo leen. */
 
@@ -115,14 +115,14 @@ export class Desk {
       const q = this.queue.value;
       const fresh = q.find((b) => !known.has(b.sessionId));
       known = new Set(q.map((b) => b.sessionId));
-      if (fresh && this.wantAvailable.value && !this.live.value) notify(`Alguien espera en ${thePlace(fresh.kiosk.place)}`, goalWords(fresh.goal));
+      if (fresh && this.wantAvailable.value && !this.live.value) notify(callerLine(fresh.kiosk), goalWords(fresh.goal));
       if (q.length === 0 || this.live.value) closeNotice();
     }));
     const title = () => {
       const q = this.queue.value;
       const c = this.live.value;
       const first = q[0];
-      setBadge(c ? 0 : q.length, c ? `En llamada · ${c.brief.kiosk.place}` : first ? `(${q.length}) ${first.kiosk.place} espera ${clock(this.now() - (first.waitingSince ?? this.now()))}` : null);
+      setBadge(c ? 0 : q.length, c ? `En llamada · ${whereOf(c.brief.kiosk)}` : first ? `(${q.length}) ${whereOf(first.kiosk)} espera ${clock(this.now() - (first.waitingSince ?? this.now()))}` : null);
     };
     this.stops.push(effect(title));
     const t = window.setInterval(title, 1000);
@@ -347,7 +347,7 @@ export class Desk {
     const p = this.payment.peek();
     batch(() => {
       this.wrap.value = {
-        sessionId: c.brief.sessionId, reason, who: a?.name ?? null, code: a?.code ?? null, place: c.brief.kiosk.place, kiosk: c.brief.kiosk.name,
+        sessionId: c.brief.sessionId, reason, who: a?.name ?? null, code: a?.code ?? null, place: c.brief.kiosk.place, kiosk: c.brief.kiosk.name, app: !!c.brief.kiosk.app,
         ms: this.now() - c.since, payments: this.done.payments, reactivated: this.done.reactivated,
         inFlight: p && (live(p) || p.uncertain) ? p : this.done.doubts.at(-1) ?? null,
       };
@@ -417,13 +417,13 @@ export class Desk {
   charge(invoiceIds: string[]): void {
     const a = this.account.peek();
     if (!a || invoiceIds.length === 0 || this.paying.peek() || this.charging.peek()) return;
-    if (this.status.peek() !== 'conectado') return this.say('Espere a que vuelva la conexión para encender el lector.', 'error');
+    if (this.status.peek() !== 'conectado') return this.say('Espere a que vuelva la conexión para cobrar.', 'error');
     this.charging.value = true;
     this.send({ t: 'cobrar', code: a.code, invoiceIds });
     this.later(8000, () => {
       if (!this.charging.peek()) return;
       this.charging.value = false;
-      this.say('El tótem no contestó. Intente encender el lector otra vez.', 'error');
+      this.say('No hubo respuesta. Intente cobrar otra vez.', 'error');
     });
   }
 

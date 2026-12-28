@@ -33,6 +33,7 @@ npm test -w @ventanilla/api            # Worker, Durable Object y D1 de verdad; 
 | `src/data-d1.ts` | El único archivo que conoce las tablas de clientes, facturas y pagos |
 | `src/outbox.ts` | Lo que D1 no pudo guardar se reintenta solo |
 | `src/auth.ts`, `src/admin.ts` | Entradas, enlaces, equipos recordados, vinculación, asesores, pendientes, recibos |
+| `src/clientes.ts` | La app del cliente: el código que llega al teléfono, los teléfonos recordados y su cuenta. `deliver()` es donde se conecta WhatsApp o SMS. |
 | `src/vault.ts` | La bóveda: llaves de otros servicios, cifradas en D1. Se escriben en la consola y no vuelven a salir. |
 | `src/voice.ts`, `src/interpret.ts`, `src/ice.ts` | Voz, lenguaje y TURN |
 | `src/humans.ts` | Rostros realistas: crearlos, publicarlos, ponerlos en uso y lo que bajan los tótems |
@@ -111,10 +112,16 @@ Todo es JSON, con `Authorization: Bearer <ficha>`. Los errores son `{"error":{"c
 | `POST /api/boveda/higgsfield` `{id, secret}`, `POST …/probar`, `DELETE` | supervisor | igual que las de TURN, con `{higgsfield}`. Comprobarla no gasta créditos. |
 | `GET /api/pendientes` | asesor | `{llamadas, fallas, cobros, total}`: hasta 200 de cada uno, los más viejos primero; `total` dice cuántos hay |
 | `POST /api/pendientes/:tipo/:id/resolver` | asesor | `{ok}`, o 409 si alguien ya lo resolvió |
-| `POST /api/ticket` | tótem o asesor | `{ticket}`: un uso, 30 segundos. Si esa persona atiende una llamada con otra sesión, 409 `en_llamada`; con `?tomar=1` se le da igual y la llamada pasa aquí. |
+| `POST /api/ticket` | tótem, asesor o cliente | `{ticket}`: un uso, 30 segundos. Si esa persona atiende una llamada con otra sesión, 409 `en_llamada`; con `?tomar=1` se le da igual y la llamada pasa aquí. |
+| `POST /api/app/codigo` `{code}` | cualquiera | `{request, ends, expiresAt, test?}`. `test` es el número, y solo va con cobros simulados y un cliente de prueba (`demo = 1`); a uno real, sin quién mande el mensaje, 503 `sin_mensajes`. |
+| `POST /api/app/entrar` `{request, pin}` | quien recibió el número | `{token, name, expiresAt}` |
+| `GET /api/app/cuenta` | cliente | `{account, history, company, simulated, pays, demo}` |
+| `GET /api/app/recibos/:id` | cliente | su recibo |
+| `POST /api/app/reiniciar` | cliente de prueba | `{ok}`: vuelve a deber, para repetir la demostración |
+| `DELETE /api/app/sesion` | cliente | `{ok}`: olvida este teléfono |
 | `GET /api/ws?ticket=…` | con boleto | WebSocket; los mensajes están en `packages/core/src/protocol.ts` |
-| `POST /api/voz/decir` `{text}` | tótem | `audio/mpeg`, hasta 600 letras |
-| `POST /api/voz/escuchar` (WAV, hasta 2 MB) | tótem | `{text}` |
+| `POST /api/voz/decir` `{text}` | tótem o cliente | `audio/mpeg`, hasta 600 letras |
+| `POST /api/voz/escuchar` (WAV, hasta 2 MB) | tótem o cliente | `{text}` |
 | `POST /api/demo/escuchar` (WAV, hasta 480 KB) | nadie, solo con `PAYMENTS_MODE=simulado` | `{text}`. El oído de la demostración en un teléfono. |
 | `GET /api/recibos/:id?k=…` | quien tenga el enlace | el recibo |
 

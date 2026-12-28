@@ -9,11 +9,12 @@
  * la pantalla con la tarjeta puesta, con el servidor caído y con el puente apagado. Al final, la única supervisora intenta salir.
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { alive, env, start, stop } from './encender.mjs';
 
 const web = resolve(import.meta.dirname, '..');
 const root = resolve(web, '../..');
@@ -28,35 +29,6 @@ const shots = process.env.CAPTURAS;
 if (shots) mkdirSync(shots, { recursive: true });
 const t0 = Date.now();
 const step = (s) => console.log(`  ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${s}`);
-
-const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' };
-const alive = new Set();
-/** Enciende un programa y espera a que diga que está listo. */
-function start(cmd, args, cwd, ready) {
-  const p = spawn(cmd, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
-  alive.add(p);
-  let log = '';
-  p.log = () => log;
-  return new Promise((ok, bad) => {
-    const timer = setTimeout(() => bad(new Error(`${args[1] ?? cmd} no arrancó:\n${log.slice(-1500)}`)), 40_000);
-    const on = (d) => {
-      log += d;
-      if (ready.test(log)) {
-        clearTimeout(timer);
-        ok(p);
-      }
-    };
-    p.stdout.on('data', on);
-    p.stderr.on('data', on);
-    p.on('exit', () => alive.delete(p));
-  });
-}
-const stop = (p, signal = 'SIGTERM') =>
-  new Promise((done) => {
-    if (!alive.has(p)) return done();
-    p.once('exit', done);
-    process.kill(-p.pid, signal);
-  });
 
 const state = join(tmp, 'estado');
 const wrangler = (...a) => execFileSync('npx', ['wrangler', ...a], { cwd: api, env, stdio: 'pipe' });

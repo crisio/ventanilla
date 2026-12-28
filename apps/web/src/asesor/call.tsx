@@ -70,7 +70,7 @@ function HangupConfirm({ desk, onStay, onLeave }: { desk: Desk; onStay(): void; 
   const card = desk.payment.value?.state === 'procesando';
   return (
     <div class="confirmar" role="alertdialog" aria-label="Hay un cobro en curso">
-      <p>{card ? 'Ya puso la tarjeta. Espere el resultado.' : 'Si cuelga, el lector se apaga y no se cobra.'}</p>
+      <p>{card ? 'El banco está contestando. Espere el resultado.' : 'Si cuelga, el cobro se cancela.'}</p>
       <button type="button" class="mando" ref={(b) => b?.focus()} onClick={onStay}>Seguir en la llamada</button>
       <button type="button" class="mando mando-colgar" onClick={onLeave}>Colgar de todos modos</button>
     </div>
@@ -98,9 +98,10 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
   }, [stream]);
   useEffect(() => { drawn.value = false; }, [call]);
 
+  const { app } = live.brief.kiosk;
   const paying = desk.paying.value;
   const name = desk.account.value ? firstName(desk.account.value.name) : null;
-  const cover = !media.video && paying ? (
+  const cover = !media.video && paying && !app ? (
     <div class="cortina cortina-privada">
       <Fibers />
       <span class="cortina-escudo"><Shield size={56} /></span>
@@ -111,13 +112,13 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
   ) : state === 'conectando' || !stream || (media.video && !drawn.value) ? (
     <div class="cortina">
       <Spinner />
-      <h2>{live.resumed ? 'Volviendo a la llamada' : `Abriendo la ventanilla en ${thePlace(live.brief.kiosk.place)}`}</h2>
+      <h2>{live.resumed ? 'Volviendo a la llamada' : app ? `Llamando a ${app.name}` : `Abriendo la ventanilla en ${thePlace(live.brief.kiosk.place)}`}</h2>
       <p>Mire a la cámara; aparecerá en un momento.</p>
     </div>
   ) : !media.video ? (
     <div class="cortina">
       <VideoOff size={56} />
-      <h2>El tótem no está enviando video</h2>
+      <h2>{app ? 'Su teléfono' : 'El tótem'} no está enviando video</h2>
       <p>Puede seguir por voz. Pregúntele si lo ve a usted en la pantalla.</p>
     </div>
   ) : null;
@@ -127,7 +128,7 @@ function CustomerWindow({ desk, live }: { desk: Desk; live: LiveCall }) {
       <video ref={ref} autoplay playsinline disablePictureInPicture onPlaying={(e) => { if (e.currentTarget.videoWidth) drawn.value = true; }} onResize={(e) => { if (e.currentTarget.videoWidth) drawn.value = true; }} />
       {cover}
       {!cover && (state === 'inestable' || state === 'perdida') && <p class="cliente-aviso" role="status"><Spinner /> {state === 'perdida' ? 'Se perdió la señal; intentando volver' : 'La señal va y viene'}</p>}
-      {!media.audio && !cover && <p class="cliente-aviso" role="status"><MicOff size={20} /> El tótem no está enviando sonido</p>}
+      {!media.audio && !cover && <p class="cliente-aviso" role="status"><MicOff size={20} /> {app ? 'Su teléfono' : 'El tótem'} no está enviando sonido</p>}
       {silent.value && (
         <button type="button" class="boton boton-principal cliente-sonido" onClick={() => void ref.current?.play().then(() => { silent.value = false; })}><Volume /> Escuchar al cliente</button>
       )}
@@ -227,7 +228,7 @@ function Guidebook({ desk, live }: { desk: Desk; live: LiveCall }) {
 
 function CallClock({ desk, live }: { desk: Desk; live: LiveCall }) {
   const now = useNow(desk);
-  return <p class="reloj"><b class="cifra">{clock(now - live.since)}</b><span>{live.brief.kiosk.place}, {live.brief.kiosk.name}</span></p>;
+  return <p class="reloj"><b class="cifra">{clock(now - live.since)}</b><span>{live.brief.kiosk.app ? 'Desde la app' : `${live.brief.kiosk.place}, ${live.brief.kiosk.name}`}</span></p>;
 }
 
 function Signal({ live }: { live: LiveCall }) {

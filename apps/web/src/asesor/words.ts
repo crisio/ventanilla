@@ -1,4 +1,4 @@
-import { CANCELLED_AT_READER, READER_SILENT, formatMoney, greetingFor, localTime, unconfirmed, type CustomerAccount, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
+import { CANCELLED_AT_READER, READER_SILENT, formatMoney, greetingFor, localTime, unconfirmed, type CustomerAccount, type KioskInfo, type KioskTrouble, type Payment, type SessionBrief } from '@ventanilla/core';
 import type { CallState, CallStats } from '../lib/rtc.ts';
 
 /** Todo lo que la consola dice en palabras. Funciones puras, para poder probarlas. */
@@ -24,6 +24,12 @@ export function thePlace(place: string): string {
   const article = /^(oficina|agencia|sucursal|tienda|sede|farmacia|pulpería)\b/i.test(place) ? 'la ' : /^(local|centro|mercado|quiosco|parque|banco)\b/i.test(place) ? 'el ' : '';
   return article ? article + place.charAt(0).toLowerCase() + place.slice(1) : place;
 }
+/** Quién espera. En la app ya se sabe quién es; en un tótem, solo dónde está. */
+export const callerLine = (k: KioskInfo): string => (k.app ? `${k.app.name} llama desde la app` : `Alguien espera en ${thePlace(k.place)}`);
+/** Lo mismo en la pestaña del navegador, donde cabe poco. */
+export const whereOf = (k: KioskInfo): string => k.app?.name ?? k.place;
+/** Ese cobro lo paga en su teléfono: no hay lector que encender ni apagar. */
+export const onPhone = (p: Payment): boolean => p.kioskId.startsWith('app-');
 export const ofPlace = (place: string): string => `de ${thePlace(place)}`.replace(/^de el /, 'del ');
 
 export function plural(n: number, one: string, many: string): string {
@@ -112,6 +118,12 @@ export function accountLine(a: CustomerAccount): string {
 export function paymentLine(p: Payment, customer: string | undefined, reactivated: boolean): string {
   const name = customer ? `${firstName(customer)}, ` : '';
   if (p.state !== 'aprobado' && p.uncertain) return 'El banco no nos ha confirmado su pago. Por favor no pague otra vez; lo vamos a revisar y le avisamos.';
+  if (onPhone(p)) {
+    if (p.state === 'esperando_tarjeta') return `${cap(`${name}ya le mandé el cobro a su teléfono`)}, por ${money(p.amountCents)}. Escoja ahí con qué quiere pagar.`;
+    if (p.state === 'procesando') return 'Muy bien. Deme un momento, el banco está contestando.';
+    if (p.state === 'vencido') return 'Pasó mucho tiempo y el cobro se cerró. No se le cobró nada. ¿Se lo mando otra vez?';
+    if (p.state === 'cancelado') return 'El cobro se canceló y no se le cobró nada.';
+  }
   if (unconfirmed(p)) return 'Deme un momento, estoy apagando el lector.';
   if (p.byHand && p.state !== 'aprobado') return 'Ya lo revisamos con el banco y no se le cobró nada. ¿Lo intentamos otra vez?';
   if (p.declineReason === READER_SILENT && p.state !== 'aprobado') return 'El lector no encendió. No se le cobró nada; deme un momento y lo intento otra vez.';
@@ -143,7 +155,7 @@ export type Quality = { tone: 'bien' | 'regular' | 'mal' | 'esperando'; text: st
 
 /** La señal en palabras y con un consejo, no en milisegundos. */
 export function qualityWords(state: CallState, s: CallStats | null, videoOn: boolean): Quality {
-  if (state === 'conectando') return { tone: 'esperando', text: 'Conectando con el tótem' };
+  if (state === 'conectando') return { tone: 'esperando', text: 'Conectando con el cliente' };
   if (state === 'perdida') return { tone: 'mal', text: 'Se perdió la señal', hint: 'Estamos intentando volver. No cuelgue todavía.' };
   if (state === 'inestable') return { tone: 'mal', text: 'La señal va y viene', hint: 'Hable despacio y confirme lo importante.' };
   if (!s) return { tone: 'esperando', text: 'Midiendo la señal' };
@@ -176,6 +188,8 @@ export interface Outcome {
   ms: number;
   payments: Payment[];
   reactivated: boolean;
+  /** Llamó desde la app, no desde un tótem. */
+  app: boolean;
   /** La llamada terminó sin saber si el banco cobró: hay que revisar la cuenta. */
   inFlight: Payment | null;
 }
@@ -184,7 +198,7 @@ export function summaryText(o: Outcome, operator: string, now: number): string {
   const when = new Intl.DateTimeFormat('es-HN', { timeZone: ZONE, dateStyle: 'long', timeStyle: 'short' }).format(now);
   const lines = [
     `Atención por videollamada, ${when}`,
-    `Tótem: ${o.place} (${o.kiosk})`,
+    o.app ? 'Llamó desde la app' : `Tótem: ${o.place} (${o.kiosk})`,
     `Cliente: ${o.who ? `${o.who}, código ${o.code}` : 'sin identificar'}`,
     `Atendió: ${operator}`,
     `Duración: ${spokenTime(o.ms)}`,

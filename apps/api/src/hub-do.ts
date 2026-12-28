@@ -316,7 +316,9 @@ export class HubDO extends DurableObject<Env> {
   private async stillAllowed(who: Who): Promise<boolean> {
     const { DB } = this.env;
     const found = who.role === 'totem'
-      ? DB.prepare('SELECT 1 AS ok FROM kiosks WHERE id = ?1 AND disabled_at IS NULL').bind(who.info.id)
+      ? who.info.app
+        ? DB.prepare('SELECT 1 AS ok FROM app_sessions WHERE id = ?1 AND expires_at > ?2').bind(who.info.id, Date.now())
+        : DB.prepare('SELECT 1 AS ok FROM kiosks WHERE id = ?1 AND disabled_at IS NULL').bind(who.info.id)
       : DB.prepare('SELECT 1 AS ok FROM operator_sessions s JOIN operators o ON o.id = s.operator_id WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND o.disabled_at IS NULL').bind(who.sid, Date.now());
     return (await found.first('ok')) === 1;
   }
@@ -356,7 +358,7 @@ export class HubDO extends DurableObject<Env> {
   }
   async onlineKiosks(): Promise<string[]> {
     await this.sweep();
-    return Object.values(this.hub.state.kiosks).filter((k) => k.connId).map((k) => k.id);
+    return Object.values(this.hub.state.kiosks).filter((k) => k.connId && !k.app).map((k) => k.id);
   }
 
   /* ───────── pinpad real ───────── */

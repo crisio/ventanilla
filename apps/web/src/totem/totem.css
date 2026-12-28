@@ -1565,6 +1565,65 @@ button.oido {
   font-size: inherit;
 }
 
+/* En el teléfono del cliente: sin lector, con sus billeteras. */
+.cobro-app {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cobro-app .cobro-monto {
+  font-size: min(13 * var(--w), 110 * var(--w) / var(--letras));
+}
+.cobro-app .cobro-paso {
+  display: flex;
+  align-items: center;
+  gap: calc(3 * var(--w));
+  padding-block: calc(4 * var(--w));
+}
+.billeteras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(2.4 * var(--w));
+  margin-top: calc(1.6 * var(--w));
+}
+/* La letra del sistema: en un iPhone es la de Apple y en un Android, la de Google. */
+.billetera {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: calc(1.8 * var(--w));
+  min-height: max(var(--dedo), 13.5 * var(--w));
+  padding-block: calc(3.4 * var(--w));
+  border: 0;
+  border-radius: var(--pastilla);
+  background: #000;
+  color: #fff;
+  font: 600 calc(5.6 * var(--w))/1.2 system-ui, sans-serif;
+}
+.billetera small {
+  font-size: calc(4.2 * var(--w));
+  font-weight: 400;
+}
+.billetera:active {
+  transform: scale(0.985);
+}
+.aprobado-recibo {
+  position: relative;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: calc(1 * var(--w));
+  max-width: calc(26 * var(--w));
+  padding: calc(3.4 * var(--w));
+  border-radius: calc(3.4 * var(--w));
+  background: #fff;
+  color: var(--marino);
+  font-size: calc(4 * var(--w));
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+}
+
 .cobro-no {
   display: flex;
   align-items: center;

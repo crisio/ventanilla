@@ -3,12 +3,17 @@
  * corre en este navegador: sirve para enseñarlo sin montar nada.
  */
 const api = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
-const forced = new URLSearchParams(location.search).has('demo');
+const q = new URLSearchParams(location.search);
+const forced = q.has('demo');
 
 export const API_URL = api;
 export const IS_LOCAL = forced || api === '';
 /** `?solo`: el tótem de la demostración sin consola, en un teléfono. Todo pasa en esa página. */
-export const SOLO = IS_LOCAL && new URLSearchParams(location.search).has('solo');
+export const SOLO = IS_LOCAL && q.has('solo');
+/** `?app`: el tótem que un cliente abre en su teléfono desde la app, con el servidor y su propia cuenta. */
+export const APP = !IS_LOCAL && q.has('app');
+/** Se atiende en un teléfono en la mano, no en la pantalla de una oficina. */
+export const ON_PHONE = SOLO || APP;
 export const BASE = import.meta.env.BASE_URL;
 export const page = (path: string): string => `${BASE}${path}${IS_LOCAL && api !== '' ? '?demo' : ''}`;
 

@@ -33,7 +33,11 @@ export type FromKiosk =
   | { t: 'calificar'; stars: number }
   /** La llamada lleva rato sin imagen ni sonido, aunque este tótem sí tiene conexión. */
   | { t: 'sin_senal'; callId: string }
-  | { t: 'equipo'; trouble: KioskTrouble[] };
+  | { t: 'equipo'; trouble: KioskTrouble[] }
+  /** Solo desde la app: pagar todo lo pendiente de su cuenta, sin pasar por Lucía. */
+  | { t: 'pagar' }
+  /** Solo desde la app: cerró la ventana. No hay que esperarlo. */
+  | { t: 'salir' };
 
 /* ─────────────── asesor → hub ─────────────── */
 export type FromOperator =
@@ -75,7 +79,7 @@ export type ToOperator =
   | { t: 'cobro'; payment: Payment }
   | { t: 'error'; code: ErrorCode; message: string };
 
-export type ErrorCode = 'mensaje_invalido' | 'no_permitido' | 'ya_atendido' | 'cobro_en_curso' | 'cobro_en_otro_totem' | 'cobro_por_confirmar' | 'factura_no_pendiente' | 'no_encontrado' | 'fallo_interno' | 'reemplazado';
+export type ErrorCode = 'mensaje_invalido' | 'no_permitido' | 'ya_atendido' | 'cobro_en_curso' | 'cobro_en_otro_totem' | 'cobro_por_confirmar' | 'factura_no_pendiente' | 'nada_pendiente' | 'sin_pago_en_app' | 'no_encontrado' | 'fallo_interno' | 'reemplazado';
 
 export type { TranscriptLine };
 
@@ -127,7 +131,7 @@ export function parseFromKiosk(m: unknown): FromKiosk | null {
   if (!isObj(m)) return null;
   switch (m.t) {
     case 'presencia': return bool(m.present) ? { t: 'presencia', present: m.present } : null;
-    case 'hola': case 'silencio': case 'cancelar_espera': case 'colgar': return { t: m.t };
+    case 'hola': case 'silencio': case 'cancelar_espera': case 'colgar': case 'pagar': case 'salir': return { t: m.t };
     case 'dice': return str(m.text, 500) ? { t: 'dice', text: m.text } : null;
     case 'toca':
       if (!id(m.id) || !(m.value === undefined || (typeof m.value === 'string' && /^\d{1,12}$/.test(m.value)))) return null;

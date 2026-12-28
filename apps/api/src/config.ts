@@ -72,6 +72,21 @@ export const LOGIN = {
   perUser: 25,
 };
 
+/** La app del cliente (src/clientes.ts). */
+export const APP = {
+  /** Lo que mide y dura el código que llega al teléfono, y cuántas veces se puede escribir mal. */
+  digits: 6,
+  pinMs: 10 * MIN,
+  tries: 5,
+  /** Códigos que se pueden pedir por hora: para un cliente desde un lugar, para él desde cualquiera, y desde un lugar para quien sea. */
+  windowMs: HOUR,
+  perPlaceAndCustomer: 6,
+  perCustomer: 12,
+  perPlace: 30,
+  /** Teléfonos recordados por cuenta. */
+  phones: 5,
+};
+
 export const SIZE = {
   json: 8 * 1024,
   audio: 2 * 1024 * 1024,
@@ -113,6 +128,12 @@ export const FACE = {
 export const DAILY = {
   spokenChars: 60_000,
   heardBytes: 200 * 1024 * 1024,
+};
+/** En la app entra cualquiera que tenga una cuenta: poco por cliente, y entre todos lo mismo que un tótem. */
+export const DAILY_APP = {
+  who: 'app',
+  each: { spokenChars: 8_000, heardBytes: 20 * 1024 * 1024 },
+  all: DAILY,
 };
 
 /**

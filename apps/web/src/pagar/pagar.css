@@ -164,8 +164,8 @@ button {
 .codigo {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(var(--casillas), 1fr);
+  gap: clamp(6px, 2.4vw, 10px);
   margin-top: 8px;
 }
 .codigo input {
@@ -198,6 +198,39 @@ button {
 }
 .codigo[data-mal='true'] {
   animation: niega 0.4s;
+}
+/* Cómo le llegaría el mensaje a su teléfono. */
+.mensaje {
+  display: grid;
+  gap: 4px;
+  padding: 14px 18px 16px;
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: #fff;
+  box-shadow: var(--sombra);
+  text-align: left;
+  cursor: pointer;
+  animation: llega 0.5s 0.25s var(--suave) both;
+}
+.mensaje small {
+  color: var(--tinta-2);
+  font-size: 14px;
+}
+.mensaje b {
+  color: var(--marino);
+  font-size: 22px;
+  white-space: nowrap;
+}
+.mensaje em {
+  color: var(--azul);
+  font-style: normal;
+  font-weight: 600;
+}
+@keyframes llega {
+  from {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
 }
 @keyframes niega {
   25% {
@@ -268,7 +301,7 @@ button {
   color: #05603b;
 }
 .deuda,
-.lucia,
+.ayuda,
 .pagos {
   margin-inline: 16px;
   border-radius: var(--r3);
@@ -339,14 +372,17 @@ button {
   line-height: 1.2;
 }
 
-/* Lucía, al lado: el mismo tótem de la oficina, en su teléfono. */
+/* La ayuda: el mismo tótem de la oficina, en su teléfono. */
 .lucia {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 14px;
+  width: 100%;
   padding: 14px 14px 14px 16px;
   border: 0;
+  border-radius: var(--r3);
+  background: none;
   text-align: left;
   cursor: pointer;
 }
@@ -363,6 +399,16 @@ button {
   height: 100%;
   object-fit: cover;
   object-position: 50% 30%;
+}
+.lucia + .lucia {
+  border-top: 1px solid var(--fondo-2);
+  border-radius: 0 0 var(--r3) var(--r3);
+}
+.lucia-cara.persona {
+  display: grid;
+  place-items: center;
+  border-color: var(--azul-claro);
+  color: var(--azul);
 }
 .lucia-texto {
   color: var(--tinta-2);
@@ -501,26 +547,61 @@ button {
   margin-top: -8px;
   color: var(--tinta-2);
 }
-.tarjeta {
+.total {
   position: relative;
   isolation: isolate;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  height: 112px;
   overflow: hidden;
-  padding: 16px 18px;
+  padding: 16px 20px 18px;
   border-radius: var(--r2);
   background: var(--real);
-  color: #fff;
+  color: #dbe5ff;
 }
-.tarjeta .fibras {
+.total .fibras {
   z-index: -1;
 }
-.tarjeta b {
-  font-size: 21px;
+.total p:first-of-type::first-letter {
+  text-transform: uppercase;
+}
+.total-monto {
+  color: #fff;
+  font-size: clamp(36px, 11.5vw, 48px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+/* La letra del sistema: en un iPhone es la de Apple y en un Android, la de Google. */
+.billetera {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 22px;
+  border: 0;
+  border-radius: var(--pastilla);
+  background: #000;
+  color: #fff;
+  font: 600 22px/1.2 system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+.billetera small {
+  font-size: 16px;
+  font-weight: 400;
+}
+.billetera:active {
+  transform: scale(0.985);
+}
+.esperando {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 60px;
+  color: var(--marino);
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: 0.04em;
 }
 .pagar .mal:empty {
   display: none;
@@ -566,6 +647,10 @@ button {
   background: var(--verde);
   color: #fff;
   animation: sello 0.55s var(--suave) both;
+}
+.hecho-sello.duda {
+  background: var(--marino);
+  color: var(--amarillo);
 }
 /* Las ondas de la i de ASI: la señal que vuelve. */
 .hecho-sello svg:last-child {
@@ -648,7 +733,7 @@ button {
   background: #c9d8f3;
 }
 
-:is(.principal, .segundo, .enlace, .cambiar, .lucia, .cerrar, .volver, .instalar, .pagos button):focus-visible {
+:is(.principal, .segundo, .billetera, .mensaje, .enlace, .cambiar, .lucia, .cerrar, .volver, .instalar, .pagos button):focus-visible {
   outline: 3px solid var(--azul);
   outline-offset: 2px;
 }

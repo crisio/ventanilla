@@ -1,5 +1,5 @@
 /**
- * El oído de la demostración en un teléfono.
+ * El oído en un teléfono: el de la demostración y el de la app de un cliente.
  *
  * Con el micrófono abierto, un teléfono baja el volumen de lo que suena o lo manda al auricular.
  * Por eso aquí se abre solo cuando Lucía calla y se cierra antes de que conteste: así se le oye
@@ -38,7 +38,8 @@ export class PhoneEar implements Ear {
   /** Se acabó la voz de hoy, o aquí no se ofrece. */
   private over = false;
 
-  constructor(private readonly h: Heard & { onHearing(s: Hearing): void }) {
+  /** `token`: el de la app de un cliente. Sin él se usa el oído de la demostración, que tiene su propio tope. */
+  constructor(private readonly h: Heard & { onHearing(s: Hearing): void }, private readonly token: string | null) {
     document.addEventListener('visibilitychange', this.seen);
   }
 
@@ -139,8 +140,8 @@ export class PhoneEar implements Ear {
     this.h.onHearing('entiende');
     let text = '';
     try {
-      const r = await fetch(`${API_URL}/api/demo/escuchar`, {
-        method: 'POST', headers: { 'content-type': 'audio/wav' }, body: toWav(samples, 16_000), signal: AbortSignal.timeout(9000),
+      const r = await fetch(`${API_URL}/api/${this.token ? 'voz' : 'demo'}/escuchar`, {
+        method: 'POST', headers: { 'content-type': 'audio/wav', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) }, body: toWav(samples, 16_000), signal: AbortSignal.timeout(9000),
       });
       this.over = r.status === 429 || r.status === 404 || r.status === 403;
       if (!r.ok) throw new Error(`oído ${r.status}`);

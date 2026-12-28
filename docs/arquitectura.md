@@ -11,6 +11,7 @@ flowchart LR
         P["Puente del pinpad<br/>127.0.0.1"]
         L["Terminal de tarjetas"]
     end
+    C["App del cliente<br/>/pagar/, en su teléfono"]
     A["Consola del asesor<br/>/asesor/"]
     subgraph cf["Cloudflare"]
         W["Worker<br/>API y permisos"]
@@ -26,6 +27,7 @@ flowchart LR
     S -.-> A
     T <-->|"WebSocket"| H
     A <-->|"WebSocket"| H
+    C <-->|"WebSocket"| H
     T -->|"HTTPS"| W
     A -->|"HTTPS"| W
     W --- H
@@ -116,6 +118,7 @@ Las fotos se convierten en paquete en el navegador del supervisor (`process.ts`)
 |---|---|
 | Un Durable Object para toda la organización | Dos asesores no pueden tomar la misma llamada, ni un tótem tener dos cobros, si todo pasa por el mismo lugar en orden. Aguanta de sobra decenas de tótems. |
 | El asesor manda facturas, nunca un monto | Nadie puede cobrar de más, ni por error ni a propósito. |
+| La app es un tótem más, sin vincular | Al hub le llega un cliente ya comprobado en lugar de un equipo vinculado. La fila, la llamada y el cobro son los mismos, así que no hay dos sistemas que mantener. Solo cambia que atiende una cuenta, la suya. |
 | Reglas primero, modelo de lenguaje después | "Quiero pagar" no necesita IA: es inmediato, gratis y siempre igual. El modelo solo clasifica lo que las reglas no entienden, nunca mueve dinero, y si no contesta en 4 segundos Lucía sigue sin él. |
 | Lucía se dibuja en el equipo | Sin costo por minuto y sin depender de otro servicio. |
 | Su rostro son 13 fotos, no un video | Un video se repite y no puede decir un nombre ni un monto. Mezcladas en vivo dicen cualquier frase, siguen con la mirada a quien está enfrente y pesan menos de 1 MB. Ver [El rostro](#el-rostro). |
@@ -129,6 +132,7 @@ Las fotos se convierten en paquete en el navegador del supervisor (`process.ts`)
 | Falla | Qué pasa |
 |---|---|
 | Se corta la red del tótem | 15 segundos para volver a la misma atención. Con un cobro en marcha se espera más. |
+| Se corta el teléfono de la app | 45 segundos para volver a su lugar en la fila: la gente contesta un mensaje y regresa. |
 | Se desconecta la cámara, el micrófono o el lector | La consola del asesor dice qué le falta a ese tótem. Al conectarlo otra vez, vuelve solo. |
 | Se corta el asesor | 15 segundos para volver. Si no, el cliente regresa a la fila con su hora de llegada, no al final. |
 | No hay asesores | Lucía ofrece seguir ella o pedir que lo llamen. |

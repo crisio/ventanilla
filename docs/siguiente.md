@@ -25,6 +25,19 @@ GitHub Pages sirve para la demostración, no para operar. [Sus reglas](https://d
 
 El cambio es chico: el sitio son archivos estáticos y ya hay cuenta de Cloudflare. Workers con archivos estáticos lo sirve en el mismo dominio, con cabeceras de verdad (CSP con `frame-ancestors`, HSTS). El código no cambia, solo el flujo que publica.
 
+### La app del cliente
+
+Ya funciona de punta a punta con clientes de prueba. Para uno real faltan tres cosas, y ninguna es de programar primero:
+
+1. **Quién manda el código.** Un proveedor de WhatsApp o SMS. Se conecta en un solo lugar: `deliver()`, en `apps/api/src/clientes.ts`. Mientras no exista, a un cliente real se le contesta que todavía no se puede; nunca se le enseña el código en la pantalla.
+2. **Quién cobra.** Un banco o procesador que acepte Apple Pay y Google Pay en una página web. Qué preguntarle: [pagos.md](pagos.md#pagar-desde-el-teléfono).
+3. **Un dominio propio.** Apple pide un archivo de verificación en la raíz del dominio, y en GitHub Pages esa raíz no es de este proyecto. Es el mismo cambio del punto 3.
+
+Y dos decisiones de la empresa:
+
+- **Dejar pasar la app a quien está suspendido.** Si se le cortó el internet y no tiene datos en el teléfono, no puede abrirla para pagar. El equipo que corta el servicio tiene que permitir la dirección del sitio, la de la API y las del procesador.
+- **Cuántos asesores hacen falta.** A un tótem llega quien pasa por la oficina; a la app, cualquier cliente a cualquier hora del horario.
+
 ### 4. Una semana en una oficina de verdad
 
 Con una persona al lado y cobros simulados. Hay cosas que solo se saben ahí: si el micrófono entiende el acento de la zona con la puerta abierta, si la gente mayor se acerca o le da vergüenza, cuánto tardan en contestar los asesores.

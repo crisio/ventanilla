@@ -65,7 +65,10 @@ export interface HubDeps {
   /** Pide que se llame a `tick()` a esa hora; `null` = nada pendiente. */
   wakeAt(at: number | null): void;
   ice(): Promise<IceServer[]>;
-  /** true = todavía no hay pinpad real; los cobros se marcan como simulados. */
+  /**
+   * true = todavía no hay pinpad real; los cobros se marcan como simulados. Con pinpad real la app no
+   * cobra: el resultado de Apple Pay o Google Pay lo tiene que dar el procesador, no un teléfono.
+   */
   simulated: boolean;
   /** Con pinpad real, comprueba la firma del puente. */
   verifyOutcome?(p: Payment, o: PaymentOutcome): Promise<boolean>;
@@ -128,6 +131,8 @@ export const LIMITS = {
   /** Después de despedirse: quien aparece pasado este rato es otra persona, no la misma que se movió. */
   newcomerMs: 3_000,
   graceMs: 15_000,
+  /** A un teléfono le entra una llamada, o su dueño busca la tarjeta en otra aplicación, y la página se queda sin conexión. */
+  phoneGraceMs: 45_000,
   nudgeMs: 45_000,
   transcript: 40,
   /** Cuánto se espera un resultado tardío del banco. */
@@ -148,6 +153,16 @@ const CHARGE_REFUSED: Partial<Record<ErrorCode, string>> = {
   cobro_por_confirmar: 'El banco todavía no aclara un cobro anterior de esa factura. No la cobre otra vez: revísela en Pendientes.',
   no_encontrado: 'No encontré esa cuenta.',
   factura_no_pendiente: 'Una de esas facturas ya no está pendiente.',
+  sin_pago_en_app: 'El pago desde la app todavía no está activo.',
+};
+/** Lo mismo, dicho a quien paga desde su teléfono. */
+const APP_REFUSED: Partial<Record<ErrorCode, string>> = {
+  cobro_en_curso: 'Ya hay un pago abierto. Termínelo o ciérrelo primero.',
+  cobro_por_confirmar: 'El banco todavía no confirma un pago anterior de esta factura. No la pague otra vez: ya lo estamos revisando.',
+  no_encontrado: 'Ahora no podemos ver su cuenta. Pruebe de nuevo en un momento.',
+  nada_pendiente: 'No debe nada: esa factura ya está pagada.',
+  factura_no_pendiente: 'No debe nada: esa factura ya está pagada.',
+  sin_pago_en_app: 'El pago desde la app todavía no está activo. Puede pagar en cualquiera de nuestras oficinas.',
 };
 
 export const emptyState = (): HubState => ({ kiosks: {}, operators: {}, sessions: {}, payments: {} });
@@ -165,13 +180,18 @@ export const sameBill = (p: Payment, invoiceIds: string[]): boolean => p.invoice
 /** Hasta cuándo se le espera. */
 const confirmBy = (p: Payment): number => (p.decidedAt ?? 0) + LIMITS.recentMs;
 
+/** "Ramón Antonio Mejía Rivera" → "Ramón M.": lo que puede leer cualquiera que pase detrás. */
+export function shortNameOf(name: string): string {
+  const parts = name.split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length > 2 ? 2 : 1]!.charAt(0)}.` : name;
+}
+
 export function toPublic(a: CustomerAccount): PublicAccount {
-  const parts = a.name.split(/\s+/);
   const pending = a.invoices.filter((i) => i.status === 'pendiente');
   return {
     code: a.code,
-    firstName: parts[0] ?? a.name,
-    displayName: parts.length > 1 ? `${parts[0]} ${parts[parts.length > 2 ? 2 : 1]!.charAt(0)}.` : a.name,
+    firstName: a.name.split(/\s+/)[0] ?? a.name,
+    displayName: shortNameOf(a.name),
     plan: a.plan,
     status: a.status,
     pending,
@@ -196,7 +216,7 @@ export class Hub {
       }
       this.state.kiosks[k.id] = { ...k, connId, present: prev?.present ?? false, ...(prev?.lookups ? { lookups: prev.lookups } : {}) };
       this.toKiosk(k.id, {
-        t: 'bienvenida', kiosk: { id: k.id, name: k.name, place: k.place },
+        t: 'bienvenida', kiosk: infoOf(k),
         company: { name: this.d.company.name, assistantName: this.d.company.assistantName, timeZone: this.d.company.schedule.timeZone },
         availability: this.availability(), simulated: this.d.simulated, now: this.d.now(),
       });
@@ -253,6 +273,7 @@ export class Hub {
         const s = this.sessionOf(id);
         if (s) s.kioskLostAt = now;
         await this.doubtRecent(id);
+        this.dropPhone(id);
       } else {
         const o = this.state.operators[id];
         if (!o || o.connId !== connId) return;
@@ -435,6 +456,24 @@ export class Hub {
       case 'calificar':
         if (s) s.stars = m.stars;
         return;
+      case 'pagar': {
+        if (!k.app) return;
+        s ??= await this.openSession(kioskId, true);
+        s.absentSince = null;
+        const a = await this.d.data.findCustomer(k.app.code).catch(() => null);
+        const due = a?.invoices.filter((i) => i.status === 'pendiente').map((i) => i.id) ?? [];
+        const r = !a ? 'no_encontrado' : !due.length ? 'nada_pendiente' : await this.createPayment(s, a.code, due, 'app').catch((): ErrorCode => 'fallo_interno');
+        if (typeof r !== 'string') return;
+        const text = r === 'cobro_en_otro_totem' ? `Hay un pago de esta factura abierto en otra pantalla. Espere ${inMinutes(this.minutesLeft(kioskId, due))} y pruebe de nuevo; así no se le cobra dos veces.` : APP_REFUSED[r];
+        this.fail(`totem:${kioskId}`, r, text ?? 'No pudimos abrir el pago. No se le cobró nada.');
+        return;
+      }
+      case 'salir':
+        if (!k.app || !s) return;
+        if (s.mode === 'llamada' && s.operatorId) this.toOperator(s.operatorId, { t: 'llamada_fin', reason: 'colgo_cliente' });
+        s.mode = 'avatar'; // Ya se le dijo a quien atendía.
+        await this.endSession(s);
+        return;
     }
   }
 
@@ -519,7 +558,7 @@ export class Hub {
       }
       for (const s of Object.values(this.state.sessions)) {
         if (!this.state.sessions[s.id]) continue;
-        if (s.kioskLostAt !== null && now >= s.kioskLostAt + LIMITS.graceMs && !this.livePayment(s.kioskId)) {
+        if (s.kioskLostAt !== null && now >= s.kioskLostAt + this.graceMs(s) && !this.livePayment(s.kioskId)) {
           await this.endSession(s);
           continue;
         }
@@ -549,12 +588,26 @@ export class Hub {
     }
     for (const s of Object.values(this.state.sessions)) {
       const paying = !!this.livePayment(s.kioskId);
-      if (s.kioskLostAt !== null && !paying) t.push(s.kioskLostAt + LIMITS.graceMs);
+      if (s.kioskLostAt !== null && !paying) t.push(s.kioskLostAt + this.graceMs(s));
       if (s.mode === 'llamada' && s.operatorLostAt !== null) t.push(s.operatorLostAt + LIMITS.graceMs);
       if (s.absentSince !== null && s.mode !== 'llamada' && !paying) t.push(s.absentSince + this.awayMs(s));
       if (s.mode === 'espera') t.push((s.nudgedAt ?? s.waitingSince ?? this.d.now()) + LIMITS.nudgeMs);
     }
     return t.length ? Math.min(...t) : null;
+  }
+
+  private graceMs(s: Session): number {
+    // En llamada hay un asesor viendo una imagen congelada: ahí no se le espera más que a un tótem.
+    return this.appOf(s) && s.mode !== 'llamada' ? LIMITS.phoneGraceMs : LIMITS.graceMs;
+  }
+  /** De quién es el teléfono, si no es un tótem. */
+  private appOf(s: Session): KioskInfo['app'] {
+    return this.state.kiosks[s.kioskId]?.app;
+  }
+  /** Un tótem apagado sigue en la lista de su oficina. El teléfono que se fue no tiene por qué quedarse. */
+  private dropPhone(id: string): void {
+    const k = this.state.kiosks[id];
+    if (k?.app && !k.connId && !this.sessionOf(id)) delete this.state.kiosks[id];
   }
 
   /** Cuánto se espera a quien la cámara dejó de ver. */
@@ -576,6 +629,12 @@ export class Hub {
       talkedToPerson: false, lastOperatorId: null, paidCents: 0, stars: null,
     };
     this.state.sessions[s.id] = s;
+    const own = this.appOf(s);
+    if (own) {
+      // Ya comprobó de quién es el teléfono: Lucía y el asesor lo reciben con su cuenta abierta.
+      s.customerCode = own.code;
+      await this.refreshAccount(s);
+    }
     if (!quiet) await this.assistant(s, { type: 'llega' });
     return s;
   }
@@ -591,6 +650,7 @@ export class Hub {
       id: s.id, kioskId: s.kioskId, startedAt: s.startedAt, endedAt: this.d.now(), goal: s.assistant.goal, customerCode: s.customerCode ?? s.servedCode ?? null,
       operatorId: s.lastOperatorId, talkedToPerson: s.talkedToPerson, paidCents: s.paidCents, stars: s.stars,
     });
+    this.dropPhone(s.kioskId);
     this.broadcastFloor();
   }
 
@@ -613,7 +673,9 @@ export class Hub {
     const reader = this.livePayment(s.kioskId);
     const doubts = Object.values(this.state.payments).filter((x) => x.uncertain && x.sessionId === s.id);
     const doubt = doubts.findLast((x) => !this.paidAfter(x));
+    const own = this.appOf(s);
     const ctx: Ctx = {
+      ...(own ? { app: own.code } : {}),
       company: this.d.company,
       availability: this.availability(),
       hour: localTime(now, this.d.company.schedule.timeZone).hour,
@@ -648,6 +710,12 @@ export class Hub {
     switch (e.type) {
       case 'buscar': {
         const k = this.state.kiosks[s.kioskId];
+        if (k?.app) {
+          // Diga lo que diga, desde un teléfono solo se abre la cuenta con la que entró.
+          s.customerCode = k.app.code;
+          const mine = await this.d.data.findCustomer(k.app.code).catch(() => undefined);
+          return this.assistant(s, mine === undefined ? { type: 'busqueda_fallo' } : { type: 'cuenta', account: mine && toPublic(mine) });
+        }
         const recent = (k?.lookups ?? []).filter((l) => l.at > this.d.now() - 60 * 60_000);
         if (recent.length >= LIMITS.lookupsPerHour || recent.filter((l) => !l.found).length >= LIMITS.missesPerHour) {
           this.log('avatar', 'cliente.bloqueado', e.code, s.kioskId);
@@ -747,6 +815,8 @@ export class Hub {
 
   /** En la llamada el asesor pudo abrir otra cuenta o cobrar: Lucía sigue con la de ahora, no con la de antes. */
   private async refreshAccount(s: Session): Promise<void> {
+    // En la app el cliente vuelve siempre a la suya, haya abierto la que haya abierto el asesor.
+    s.customerCode = this.appOf(s)?.code ?? s.customerCode;
     if (!s.customerCode) return;
     const a = await this.d.data.findCustomer(s.customerCode).catch(() => undefined);
     if (a !== undefined) s.assistant = { ...s.assistant, account: a ? toPublic(a) : null };
@@ -756,6 +826,7 @@ export class Hub {
 
   private async createPayment(s: Session, code: string, invoiceIds: string[], by: string): Promise<Payment | ErrorCode> {
     if (this.livePayment(s.kioskId)) return 'cobro_en_curso';
+    if (!this.d.simulated && this.appOf(s)) return 'sin_pago_en_app';
     const a = await this.d.data.findCustomer(code);
     if (!a) return 'no_encontrado';
     const chosen = a.invoices.filter((i) => i.status === 'pendiente' && invoiceIds.includes(i.id));
@@ -1018,7 +1089,7 @@ export class Hub {
   private brief(s: Session): SessionBrief {
     const k = this.state.kiosks[s.kioskId];
     return {
-      sessionId: s.id, kiosk: { id: s.kioskId, name: k?.name ?? '', place: k?.place ?? '' }, startedAt: s.startedAt, mode: s.mode,
+      sessionId: s.id, kiosk: k ? infoOf(k) : { id: s.kioskId, name: '', place: '' }, startedAt: s.startedAt, mode: s.mode,
       goal: s.assistant.goal, transcript: s.transcript.slice(-12),
       ...(s.waitingSince !== null ? { waitingSince: s.waitingSince } : {}),
       ...(s.customerCode ? { customerCode: s.customerCode } : {}),
@@ -1030,7 +1101,8 @@ export class Hub {
   private broadcastFloor(): void {
     const availability = this.availability();
     const queue = this.queue();
-    const kiosks: KioskStatus[] = Object.values(this.state.kiosks).map((k) => {
+    // Los teléfonos no son tótems que cuidar: se ven en la fila cuando piden a alguien.
+    const kiosks: KioskStatus[] = Object.values(this.state.kiosks).filter((k) => !k.app).map((k) => {
       const s = this.sessionOf(k.id);
       const op = s?.operatorId ? this.state.operators[s.operatorId]?.name : undefined;
       return { id: k.id, name: k.name, place: k.place, online: !!k.connId, present: k.present, session: s?.mode ?? null, ...(op ? { operatorName: op } : {}), ...(k.trouble?.length ? { trouble: k.trouble } : {}) };
@@ -1082,6 +1154,8 @@ function split(p: PeerId): ['totem' | 'asesor', string] {
   const i = p.indexOf(':');
   return [p.slice(0, i) as 'totem' | 'asesor', p.slice(i + 1)];
 }
+
+const infoOf = (k: KioskInfo): KioskInfo => ({ id: k.id, name: k.name, place: k.place, ...(k.app ? { app: k.app } : {}) });
 
 function kioskView(p: Payment): KioskPayment {
   const { requestedBy: _r, sessionId: _s, ...rest } = p;
