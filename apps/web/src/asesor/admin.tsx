@@ -35,10 +35,15 @@ const when = (at: number): string => unbroken(new Intl.DateTimeFormat('es-HN', {
 type Tab = 'pendientes' | 'totems' | 'rostro' | 'asesores' | 'llaves';
 const TABS: [Tab, string][] = [['pendientes', 'Pendientes'], ['totems', 'Tótems'], ['rostro', 'Rostro'], ['asesores', 'Asesores'], ['llaves', 'Llaves']];
 
-export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
+/** Por dónde se entra: el menú de siempre, o directo a agregar el primer tótem. */
+export type AdminDoor = 'menu' | 'totem';
+
+export function Admin({ s, door, onClose }: { s: Session; door: AdminDoor; onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const boss = s.role === 'supervisor';
-  const tab = useSignal<Tab>(boss && atelier.peek() !== null ? 'rostro' : 'pendientes');
+  const tab = useSignal<Tab>(door === 'totem' ? 'totems' : boss && atelier.peek() !== null ? 'rostro' : 'pendientes');
+  /** Solo al llegar: si cambia de pestaña y vuelve, ve la lista. */
+  const straight = useRef(door === 'totem');
   const studio = boss && tab.value === 'rostro' && atelier.value !== null;
   useEffect(() => ref.current?.showModal(), []);
   // En un teléfono angosto no caben todas, y se puede llegar a Llaves desde el taller.
@@ -54,14 +59,14 @@ export function Admin({ s, onClose }: { s: Session; onClose(): void }) {
         {boss && (
           <div class="pestanas" role="tablist">
             {TABS.map(([id, label]) => (
-              <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab.value === id} aria-controls="cajon-panel" onClick={() => { tab.value = id; }}>
+              <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab.value === id} aria-controls="cajon-panel" onClick={() => { straight.current = false; tab.value = id; }}>
                 {label}{id === 'pendientes' && pendingCount.value > 0 && <b class="cuenta-n">{pendingCount.value}</b>}
               </button>
             ))}
           </div>
         )}
         <div class="cajon-panel" id="cajon-panel" {...(boss ? { role: 'tabpanel', 'aria-labelledby': `tab-${tab.value}` } : {})}>
-          {tab.value === 'pendientes' ? <PendingList s={s} /> : tab.value === 'totems' ? <Kiosks s={s} /> : tab.value === 'rostro' ? <Faces s={s} /> : tab.value === 'asesores' ? <Agents s={s} /> : <Vault s={s} />}
+          {tab.value === 'pendientes' ? <PendingList s={s} /> : tab.value === 'totems' ? <Kiosks s={s} straight={straight.current} /> : tab.value === 'rostro' ? <Faces s={s} /> : tab.value === 'asesores' ? <Agents s={s} /> : <Vault s={s} />}
         </div>
       </div>}
     </dialog>
@@ -163,7 +168,7 @@ function PendingList({ s }: { s: Session }) {
 
 /* ───────── tótems ───────── */
 
-function Kiosks({ s }: { s: Session }) {
+function Kiosks({ s, straight }: { s: Session; straight: boolean }) {
   const list = useSignal<KioskRow[] | null>(null);
   const error = useSignal<string | null>(null);
   const pairing = useSignal<(Pairing & { name: string }) | null>(null);
@@ -188,7 +193,10 @@ function Kiosks({ s }: { s: Session }) {
       error.value = words(e);
     }
   };
-  useEffect(() => void attempt(async () => undefined), []);
+  useEffect(() => {
+    // Si ya hay uno esperando su código, primero se ve ese: quizás solo falta vincularlo.
+    void attempt(async () => undefined).then(() => { if (straight && list.value?.length === 0) adding.value = true; });
+  }, []);
   const add = (e: TargetedSubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     void attempt(async () => {

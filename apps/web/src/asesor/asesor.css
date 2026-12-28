@@ -1219,6 +1219,11 @@ h1 {
   right: 0;
   bottom: calc(var(--l) / 2);
   left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 24px;
   padding-inline: 24px;
   color: var(--tinta);
   font-size: 19px;

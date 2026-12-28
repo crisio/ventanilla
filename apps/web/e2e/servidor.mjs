@@ -241,8 +241,8 @@ try {
   await desk.getByRole('button', { name: 'Cerrar', exact: true }).click();
   step('cerrar todos sus equipos lo sacó, y su enlace tampoco sirve ya');
 
-  await desk.getByRole('button', { name: /Administrar/ }).click();
-  await desk.getByRole('tab', { name: 'Tótems' }).click();
+  await snap(desk, '00z-sin-totems');
+  // Sin tótems, el botón está ahí mismo y lleva directo a los datos.
   await desk.getByRole('button', { name: 'Agregar un tótem' }).click();
   await desk.getByLabel('Lugar').fill('Santa Rosa de Copán');
   await desk.getByLabel('Nombre', { exact: true }).fill('Tótem de la entrada');

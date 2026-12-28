@@ -136,7 +136,7 @@ Sin esto las llamadas funcionan en la mayoría de las redes, pero no en todas.
 
 ### 7. El primer tótem
 
-En `/asesor/`: *Administrar → Agregar un tótem*. En el equipo del tótem, abra `/totem/` y escriba el código de 8 caracteres antes de 15 minutos. Después, deje el equipo listo con [docs/quiosco.md](docs/quiosco.md).
+En `/asesor/`: *Agregar un tótem* (después del primero, en *Administrar → Tótems*). En el equipo del tótem, abra `/totem/` y escriba el código de 8 caracteres antes de 15 minutos. Después, deje el equipo listo con [docs/quiosco.md](docs/quiosco.md).
 
 ### 8. Sus clientes
 

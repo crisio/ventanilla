@@ -51,7 +51,7 @@ La interfaz escala con el ancho de la pantalla, así que mida con una regla en e
 
 ## Vincular el tótem
 
-1. En `/asesor/`, un supervisor entra a *Administrar* y toca *Agregar un tótem*. Sale un código de 8 caracteres que sirve una vez y dura 15 minutos.
+1. En `/asesor/`, un supervisor toca *Agregar un tótem*: el primero, en la misma pantalla de espera; los demás, en *Administrar → Tótems*. Sale un código de 8 caracteres que sirve una vez y dura 15 minutos.
 2. En el tótem, abra `https://totem.su-dominio.hn/totem/`, escriba el código y toque *Encender*.
 3. Llame desde otra computadora con sesión en `/asesor/` y compruebe video, sonido en los dos sentidos y un cobro simulado.
 

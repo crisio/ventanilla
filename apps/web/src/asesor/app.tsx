@@ -1,10 +1,10 @@
-import { useSignal } from '@preact/signals';
+import { type Signal, useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { IS_LOCAL } from '../lib/config.ts';
 import { Alert, Settings, Volume, VolumeOff, WifiOff, X } from '../ui/icons.tsx';
 import { Wordmark } from '../ui/logo.tsx';
 import { Access } from './access.tsx';
-import { Admin, pendingCount, refreshPending } from './admin.tsx';
+import { Admin, type AdminDoor, pendingCount, refreshPending } from './admin.tsx';
 import { chime, ringOn } from './audio.ts';
 import { Arrow, Spinner } from './bits.tsx';
 import { CallScreen } from './call.tsx';
@@ -72,21 +72,27 @@ function Console({ s }: { s: Session }) {
   if (status === 'en_llamada') return <Elsewhere desk={desk} />;
   return (
     <>
-      {live ? <CallScreen desk={desk} live={live} /> : (
-        <div class="oficina">
-          <Bar s={s} />
-          <NetStrip desk={desk} />
-          {desk.ready.value ? <Floor desk={desk} /> : <Mirror desk={desk} />}
-        </div>
-      )}
+      {live ? <CallScreen desk={desk} live={live} /> : <Office s={s} />}
       <Messages desk={desk} />
     </>
   );
 }
 
-function Bar({ s }: { s: Session }) {
+/** Lo que se ve entre llamadas. */
+function Office({ s }: { s: Session }) {
   const { desk } = s;
-  const admin = useSignal(false);
+  const admin = useSignal<AdminDoor | null>(null);
+  return (
+    <div class="oficina">
+      <Bar s={s} admin={admin} />
+      <NetStrip desk={desk} />
+      {desk.ready.value ? <Floor desk={desk} addKiosk={!IS_LOCAL && s.role === 'supervisor' ? () => { admin.value = 'totem'; } : undefined} /> : <Mirror desk={desk} />}
+    </div>
+  );
+}
+
+function Bar({ s, admin }: { s: Session; admin: Signal<AdminDoor | null> }) {
+  const { desk } = s;
   const on = desk.wantAvailable.value;
   const n = pendingCount.value;
   const bell = ringOn.value ? 'Timbre encendido' : 'Timbre apagado';
@@ -106,14 +112,14 @@ function Bar({ s }: { s: Session }) {
           {ringOn.value ? <Volume /> : <VolumeOff />}<span>{bell}</span>
         </button>
         {!IS_LOCAL && (
-          <button type="button" class="boton boton-texto" aria-label={n > 0 ? `${drawer}, ${n} por resolver` : drawer} title={drawer} onClick={() => { admin.value = true; }}>
+          <button type="button" class="boton boton-texto" aria-label={n > 0 ? `${drawer}, ${n} por resolver` : drawer} title={drawer} onClick={() => { admin.value = 'menu'; }}>
             <Settings /><span>{drawer}</span>{n > 0 && <b class="cuenta-n">{n}</b>}
           </button>
         )}
         <p class="barra-quien" data-disponible={desk.ready.value && on ? '' : undefined}><i aria-hidden="true">{initials(desk.operator.name)}</i><b>{desk.operator.name}</b><span>{desk.operator.title}</span></p>
         <Leave s={s} />
       </div>
-      {admin.value && <Admin s={s} onClose={() => { admin.value = false; }} />}
+      {admin.value && <Admin s={s} door={admin.value} onClose={() => { admin.value = null; }} />}
     </header>
   );
 }

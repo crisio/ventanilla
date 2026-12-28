@@ -9,7 +9,7 @@ import { mediaHelp } from './mirror.tsx';
 import { Dot, Fibers, Kiosk, kioskState } from './scene.tsx';
 import { clock, customerQuotes, goalWords, hourNow, money, plural, shortName, spokenTime, summaryText, ofPlace, thePlace, troubleWords } from './words.ts';
 
-export function Floor({ desk }: { desk: Desk }) {
+export function Floor({ desk, addKiosk }: { desk: Desk; addKiosk?: (() => void) | undefined }) {
   const now = useNow(desk);
   const queue = desk.queue.value;
   const first = queue[0];
@@ -27,7 +27,7 @@ export function Floor({ desk }: { desk: Desk }) {
           : <Paused desk={desk} />}
         {first ? <Caller desk={desk} first={first} /> : desk.wantAvailable.value ? <Ready desk={desk} /> : <Dot waves="apagadas" class="punto-pausa"><PauseMark /></Dot>}
       </section>
-      <Kiosks desk={desk} now={now} />
+      <Kiosks desk={desk} now={now} add={addKiosk} />
     </main>
   );
 }
@@ -180,7 +180,7 @@ function Ready({ desk }: { desk: Desk }) {
 
 /* ───────── abajo: los tótems, conectados por el mismo hilo ───────── */
 
-function Kiosks({ desk, now }: { desk: Desk; now: number }) {
+function Kiosks({ desk, now, add }: { desk: Desk; now: number; add?: (() => void) | undefined }) {
   const list = desk.kiosks.value;
   const since = new Map(desk.queue.value.map((b) => [b.kiosk.id, b.waitingSince]));
   const n = list?.length ?? 0;
@@ -188,9 +188,10 @@ function Kiosks({ desk, now }: { desk: Desk; now: number }) {
     <section class="totems" aria-label="Tótems" style={{ '--n': n }} data-franja={n > 0 && (n > 5 || desk.queue.value.length > 0 || !!desk.wrap.value?.inFlight) ? '' : undefined}>
       {list && list.length === 0 && <Kiosk state="vacio" />}
       {list && list.length === 0 && (
-        <p class="totems-vacio">
-          {IS_LOCAL ? <>Todavía no hay ningún tótem encendido. <a href={page('totem/')} target="_blank" rel="noopener">Abrir el tótem en otra ventana</a></> : 'Todavía no hay ningún tótem conectado. Un supervisor los agrega desde Administrar.'}
-        </p>
+        <div class="totems-vacio">
+          {add ? <><p>Todavía no hay ningún tótem conectado.</p><button type="button" class="boton boton-principal" onClick={add}>Agregar un tótem</button></>
+            : <p>{IS_LOCAL ? <>Todavía no hay ningún tótem encendido. <a href={page('totem/')} target="_blank" rel="noopener">Abrir el tótem en otra ventana</a></> : 'Todavía no hay ningún tótem conectado. Un supervisor los agrega desde Administrar.'}</p>}
+        </div>
       )}
       <ul>
         {list?.map((k, i) => {
